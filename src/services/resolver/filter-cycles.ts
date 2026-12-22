@@ -6,7 +6,7 @@
  */
 
 import type { Cycle, Product, SnapshotIndex } from '@/services/snapshot/snapshot-types.js';
-import { contract, numericParts, startsWithNumbers, words } from './normalize.js';
+import { contract, isDottedNumber, numericParts, startsWithNumbers, words } from './normalize.js';
 import { EDITION_WORDS } from './resolver-tables.js';
 import { keepWindowsEdition } from './windows-cycles.js';
 
@@ -121,7 +121,7 @@ function holdsWords({ keys }: Cycle, spoken: readonly string[], isOwn: IsOwn): b
     keys.nameTokens.includes(word) ||
     keys.labelTokens.includes(word) ||
     (keys.numbers !== null &&
-      isNumber(word) &&
+      isDottedNumber(word) &&
       startsWithNumbers(keys.numbers, numericParts(word)));
   const holdsPair = (start: number) => {
     const [first, second] = [spoken[start], spoken[start + 1]];
@@ -133,10 +133,8 @@ function holdsWords({ keys }: Cycle, spoken: readonly string[], isOwn: IsOwn): b
 /** Whether a number is a patch of the release a cycle is named after. */
 function isPatchOf({ keys }: Cycle, word: string): boolean {
   return (
-    keys.numbers !== null && isNumber(word) && startsWithNumbers(numericParts(word), keys.numbers)
+    keys.numbers !== null &&
+    isDottedNumber(word) &&
+    startsWithNumbers(numericParts(word), keys.numbers)
   );
-}
-
-function isNumber(word: string): boolean {
-  return /^\d+(?:\.\d+)*$/.test(word);
 }

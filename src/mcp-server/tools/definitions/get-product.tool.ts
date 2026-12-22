@@ -7,17 +7,6 @@
 import { tool, z } from '@cyanheads/mcp-ts-core';
 import { JsonRpcErrorCode } from '@cyanheads/mcp-ts-core/errors';
 import { escapeMarkdownInline, markdownLink } from '@cyanheads/mcp-ts-core/utils';
-import { findProductNote } from '@/services/lifecycle/product-notes.js';
-import {
-  phaseLabels,
-  readSupport,
-  STATUSES,
-  type SupportStatus,
-} from '@/services/lifecycle/support-status.js';
-import { filterCycles, searchWords } from '@/services/resolver/filter-cycles.js';
-import { resolve } from '@/services/resolver/resolve.js';
-import type { Resolution } from '@/services/resolver/resolver-types.js';
-import type { Cycle, Product } from '@/services/snapshot/snapshot-types.js';
 import {
   cycleFields,
   LatestSchema,
@@ -30,10 +19,15 @@ import {
   toProductCandidates,
   toProductFacts,
   toSupportPhases,
-} from '../shared/cycle-schemas.js';
-import { explainOutcome } from '../shared/guidance.js';
-import { cutPage, limitInput, nextOffsetOutput, offsetInput } from '../shared/list-page.js';
-import { optionalText } from '../shared/optional-text.js';
+} from '@/mcp-server/tools/shared/cycle-schemas.js';
+import { explainOutcome } from '@/mcp-server/tools/shared/guidance.js';
+import {
+  cutPage,
+  limitInput,
+  nextOffsetOutput,
+  offsetInput,
+} from '@/mcp-server/tools/shared/list-page.js';
+import { optionalText } from '@/mcp-server/tools/shared/optional-text.js';
 import {
   code,
   codeList,
@@ -44,8 +38,19 @@ import {
   renderProductFacts,
   renderSupportPhase,
   yesNo,
-} from '../shared/render-lifecycle.js';
-import { metaFields, metaTrailer, readCatalog } from '../shared/response-meta.js';
+} from '@/mcp-server/tools/shared/render-lifecycle.js';
+import { metaFields, metaTrailer, readCatalog } from '@/mcp-server/tools/shared/response-meta.js';
+import { findProductNote } from '@/services/lifecycle/product-notes.js';
+import {
+  phaseLabels,
+  readSupport,
+  STATUSES,
+  type SupportStatus,
+} from '@/services/lifecycle/support-status.js';
+import { filterCycles, searchWords } from '@/services/resolver/filter-cycles.js';
+import { resolve } from '@/services/resolver/resolve.js';
+import type { Resolution } from '@/services/resolver/resolver-types.js';
+import type { Cycle, Product } from '@/services/snapshot/snapshot-types.js';
 
 const TOOL = 'lifecycle_get_product';
 

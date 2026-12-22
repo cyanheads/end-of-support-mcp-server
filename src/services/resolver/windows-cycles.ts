@@ -6,7 +6,7 @@
  */
 
 import type { Cycle, Product, SnapshotIndex } from '@/services/snapshot/snapshot-types.js';
-import { fromCandidates, matched } from './cycle-hit.js';
+import { elsewhere, fromCandidates, matched } from './cycle-hit.js';
 import {
   EDITION_WORDS,
   FLOATING_WORDS,
@@ -101,7 +101,7 @@ function findClientCycle(
       : withoutNumber(product, words);
   }
 
-  let left = cycles.filter((cycle) => isServicePack(cycle, parts.servicePack));
+  let left = cycles.filter((cycle) => fitsServicePack(cycle, parts.servicePack));
   if (version) left = left.filter((cycle) => partsOf(cycle)[0] === version);
   if (release) left = left.filter((cycle) => partsOf(cycle).includes(release));
   if (servicingYear) {
@@ -173,7 +173,7 @@ function findServerCycle(product: Product, cycles: readonly Cycle[], parts: Wind
       (cycle) => partsOf(cycle)[0] === year && partsOf(cycle).includes('r2') === words.has('r2'),
     );
     // Only the last service pack of 2008 is recorded, and an earlier one ended sooner.
-    const recordsPacks = named.some((cycle) => partsOf(cycle).some((part) => /^sp\d$/.test(part)));
+    const recordsPacks = named.some((cycle) => packsOf(cycle).length > 0);
     const packed = named.filter((cycle) => partsOf(cycle).includes(servicePack ?? ''));
     return fromCandidates(servicePack && recordsPacks ? packed : named, 'name');
   }
@@ -218,19 +218,20 @@ function noCycleWithBuild(
   );
 }
 
-function elsewhere(product?: Product): CycleHit {
-  return { kind: 'none', nearest: [], ...(product && { elsewhere: product }) };
-}
-
 function names(words: ReadonlySet<string>, ...wanted: readonly string[]): boolean {
   return wanted.some((word) => words.has(word));
 }
 
 /** Only the last service pack of an old version is recorded, so an earlier one is a different build. */
-function isServicePack(cycle: Cycle, servicePack: string | undefined): boolean {
+function fitsServicePack(cycle: Cycle, servicePack: string | undefined): boolean {
   if (!servicePack) return true;
-  const recorded = partsOf(cycle).filter((part) => /^sp\d$/.test(part));
+  const recorded = packsOf(cycle);
   return recorded.length === 0 || recorded.includes(servicePack);
+}
+
+/** The service packs a cycle's name records: `sp2`. */
+function packsOf(cycle: Cycle): string[] {
+  return partsOf(cycle).filter((part) => /^sp\d$/.test(part));
 }
 
 function partsOf(cycle: Cycle): string[] {

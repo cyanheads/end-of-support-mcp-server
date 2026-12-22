@@ -10,8 +10,7 @@ import {
   type ScopeRequest,
   type SupportScope,
 } from '@/services/lifecycle/support-scope.js';
-import { catalogIndex, productNamed } from '../../helpers/catalog.js';
-import { namesOf } from '../../helpers/lifecycle.js';
+import { catalogIndex, namesOf, productNamed } from '../../helpers/catalog.js';
 
 const ALL_POSTGRES = namesOf(productNamed('postgresql').cycles);
 const SQL_SERVER_2016 = ['13.0-sp3-acp', '13.0-sp3', '13.0-sp2', '13.0-sp1', '13.0'];

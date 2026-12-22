@@ -5,6 +5,8 @@
  * @module services/lifecycle/product-notes
  */
 
+import { LINUX_TAG } from '@/services/resolver/resolver-tables.js';
+
 /** A note as shown to the caller. */
 export interface Note {
   readonly id: string;
@@ -209,6 +211,6 @@ export function findVersionHint(product: {
 }): string | null {
   const system =
     FIND_VERSION_PRODUCTS.get(product.name) ??
-    (product.tags.includes('linux-distribution') ? 'Linux' : undefined);
+    (product.tags.includes(LINUX_TAG) ? 'Linux' : undefined);
   return system ? FIND_VERSION[system] : null;
 }

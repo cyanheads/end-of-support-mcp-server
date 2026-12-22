@@ -6,7 +6,7 @@
 
 import { findVersionHint } from '@/services/lifecycle/product-notes.js';
 import { hasStandardSupport, listSupported } from '@/services/lifecycle/support-status.js';
-import { isCpe, isPurl } from '@/services/resolver/identifiers.js';
+import { isIdentifier } from '@/services/resolver/identifiers.js';
 import { words } from '@/services/resolver/normalize.js';
 import { JAVA_TAG } from '@/services/resolver/resolver-tables.js';
 import type { Resolution } from '@/services/resolver/resolver-types.js';
@@ -152,8 +152,7 @@ function explainProductNotFound(
       ? ` Closest: ${labels}. If one of those is what this is, send its product value${withVersion}.`
       : ` Closest: ${labels}. If that is what this is, send product "${first.name}"${withVersion}.`;
   // A scanner's identifier is never a computer, and an inventory can hold hundreds of them.
-  const isIdentifier = isCpe(input.trim()) || isPurl(input.trim());
-  const advice = isIdentifier
+  const advice = isIdentifier(input.trim())
     ? ' Search for the software by name with lifecycle_search_products.'
     : host
       ? ` The text also names ${host.cycle ? nameCycle(host.product, host.cycle) : host.product.label}, which is in the catalog. Check that as its own item${host.cycle ? '' : ' with its version'}.`

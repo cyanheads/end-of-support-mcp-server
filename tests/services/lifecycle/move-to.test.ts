@@ -15,8 +15,8 @@ import {
   type Phase,
   readSupport,
 } from '@/services/lifecycle/support-status.js';
-import { catalogIndex, productNamed, TODAY } from '../../helpers/catalog.js';
-import { cycleOf, namesOf } from '../../helpers/lifecycle.js';
+import { catalogIndex, namesOf, productNamed, TODAY } from '../../helpers/catalog.js';
+import { cycleOf } from '../../helpers/lifecycle.js';
 
 interface Targets {
   newest?: string;

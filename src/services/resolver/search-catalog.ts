@@ -13,7 +13,7 @@ import {
   type TextReading,
 } from './filter-cycles.js';
 import { findProduct } from './find-product.js';
-import { isCpe, isPurl } from './identifiers.js';
+import { isIdentifier, isPurl } from './identifiers.js';
 import { compact } from './normalize.js';
 
 /** What a search can ask for. Filters combine with AND. */
@@ -86,7 +86,7 @@ export function byName(a: Product, b: Product): number {
 /** The products a CPE or package URL names, whatever version it carries. */
 function withIdentifier(index: SnapshotIndex, identifier: string): Set<Product> {
   const text = identifier.trim();
-  if (!isCpe(text) && !isPurl(text)) return new Set();
+  if (!isIdentifier(text)) return new Set();
   const found = findProduct(index, withoutVersion(text), '');
   if (found.kind === 'none') return new Set();
   return new Set(found.kind === 'product' ? [found.product] : found.products);

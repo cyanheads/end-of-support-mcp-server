@@ -2,7 +2,7 @@
  * @fileoverview The reference behind the other tools: what their values mean, how text is matched,
  * where to read a version, which categories and tags exist, and how fresh the catalog is. Every miss
  * leads here, so what can be answered without a loaded catalog is.
- * @module mcp-server/tools/definitions/list-reference
+ * @module mcp-server/tools/definitions/list-reference.tool
  */
 
 import { tool, z } from '@cyanheads/mcp-ts-core';

@@ -76,6 +76,9 @@ export const JAVA_GROUP_NAMES: readonly string[] = [
 /** Tag the source puts on every Java distribution. */
 export const JAVA_TAG = 'java-distribution';
 
+/** Tag the source puts on every Linux distribution. */
+export const LINUX_TAG = 'linux-distribution';
+
 /** Other names that cover several products. */
 export const PRODUCT_GROUPS: ReadonlyMap<string, readonly string[]> = new Map([
   ['vsphere', ['esxi', 'vcenter']],

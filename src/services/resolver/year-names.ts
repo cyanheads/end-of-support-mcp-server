@@ -9,6 +9,7 @@ import type { Cycle, Product, SnapshotIndex } from '@/services/snapshot/snapshot
 import { BRANCH_COMPONENTS, newestPatch } from './build-number.js';
 import {
   contract,
+  isDottedNumber,
   joinText,
   looksLikeVersion,
   numericParts,
@@ -116,7 +117,7 @@ function isNumberOf(
 ): boolean {
   const isServer = product.name === 'windows-server';
   if (isServer && SERVER_RELEASES.get(year) === word) return true;
-  if (!/^\d+(?:\.\d+)*$/.test(word)) return false;
+  if (!isDottedNumber(word)) return false;
   const numbers = numericParts(word);
   return cycles.some((cycle) => {
     const newest = newestPatch(cycle);

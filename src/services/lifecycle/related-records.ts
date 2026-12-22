@@ -7,6 +7,7 @@
 
 import { contract, joinText, words } from '@/services/resolver/normalize.js';
 import { resolve } from '@/services/resolver/resolve.js';
+import { LINUX_TAG } from '@/services/resolver/resolver-tables.js';
 import type { HostSystem, Resolution } from '@/services/resolver/resolver-types.js';
 import type { Cycle, Product, SnapshotIndex } from '@/services/snapshot/snapshot-types.js';
 
@@ -21,9 +22,6 @@ export interface RelatedRecord {
   readonly product: Product;
   readonly relation: Relation;
 }
-
-/** Tag the source puts on every Linux distribution. */
-export const LINUX_TAG = 'linux-distribution';
 
 const REBUILD_NOTE =
   'CentOS, CentOS Stream, AlmaLinux, Rocky Linux, and Oracle Linux packages carry the same tag. If the host runs one of those, check that system instead. EPEL and vendor repositories use it too, and the dates of RHEL do not cover their packages.';

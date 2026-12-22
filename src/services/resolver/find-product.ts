@@ -27,7 +27,7 @@ import {
   modelTokens,
   words,
 } from './normalize.js';
-import { type HitDetails, toIdentifierHit, toProductHit } from './product-hit.js';
+import { type HitDetails, TEXT, toIdentifierHit, toMiss, toProductHit } from './product-hit.js';
 import { readCycle } from './read-cycle.js';
 import {
   CPE_PRODUCTS,
@@ -49,15 +49,11 @@ import { findByYear, isYearName, orServer, suggestByYear } from './year-names.js
 
 const MAX_NAME_WORDS = 5;
 
-/** A miss names at most this many products. */
-const MAX_CLOSEST = 3;
-
 /** A vendor with more products than this says nothing about which one is meant. */
 const MAX_VENDOR_PRODUCTS = 12;
 
 const IMAGE_TAG = /^\w[\w.-]*$/;
 
-const TEXT: InputForm = { kind: 'text' };
 const MISS: ProductHit = { kind: 'none', closest: [] };
 
 /** Finds the product `text` names. `version` is the caller's separate version text. */
@@ -384,10 +380,6 @@ function findNamesWithin(index: SnapshotIndex, text: string): Product[] {
     }
   }
   return found;
-}
-
-function toMiss(closest: readonly Product[]): ProductHit {
-  return { kind: 'none', closest: [...new Set(closest)].slice(0, MAX_CLOSEST) };
 }
 
 function trimPunctuation(token: string): string {

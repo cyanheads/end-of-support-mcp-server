@@ -6,7 +6,8 @@
 
 import type { Cycle, Product } from '@/services/snapshot/snapshot-types.js';
 import { fromCandidates, matched, oneOf } from './cycle-hit.js';
-import { compareNumbers, numericParts, startsWithNumbers } from './normalize.js';
+import { nearestCycles } from './cycle-numbers.js';
+import { numericParts, startsWithNumbers } from './normalize.js';
 import type { CycleHit } from './resolver-types.js';
 
 const CYCLE_NAME =
@@ -85,13 +86,7 @@ function findByNumber(
     return rest.length === 0 && addsZeros ? fromCandidates(cycles, 'version') : oneOf(cycles);
   }
 
-  const ordered = runtimes.toSorted((a, b) => compareNumbers(a.numbers, b.numbers));
-  const above = ordered.find((runtime) => compareNumbers(runtime.numbers, numbers) > 0);
-  const below = ordered.findLast((runtime) => compareNumbers(runtime.numbers, numbers) < 0);
-  return {
-    kind: 'none',
-    nearest: [above, below].flatMap((runtime) => (runtime ? [runtime.cycle] : [])),
-  };
+  return { kind: 'none', nearest: nearestCycles(runtimes, numbers) };
 }
 
 /**

@@ -55,3 +55,8 @@ export function productNamed(name: string): Product {
   if (!product) throw new Error(`The fixture has no product named ${name}.`);
   return product;
 }
+
+/** The names of products or cycles, in order. */
+export function namesOf(items: Iterable<{ readonly name: string }>): string[] {
+  return [...items].map(({ name }) => name);
+}

@@ -5,8 +5,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { filterCycles, searchWords } from '@/services/resolver/filter-cycles.js';
-import { catalogIndex, productNamed } from '../../helpers/catalog.js';
-import { namesOf } from '../../helpers/lifecycle.js';
+import { catalogIndex, namesOf, productNamed } from '../../helpers/catalog.js';
 
 function filter(product: string, text: string): string[] {
   return namesOf(filterCycles(catalogIndex(), productNamed(product), text));

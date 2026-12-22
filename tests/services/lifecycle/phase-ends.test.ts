@@ -12,8 +12,8 @@ import {
 } from '@/services/lifecycle/phase-ends.js';
 import { PHASES, type Phase } from '@/services/lifecycle/support-status.js';
 import type { Cycle, Product } from '@/services/snapshot/snapshot-types.js';
-import { catalogIndex, productNamed, TODAY } from '../../helpers/catalog.js';
-import { cycleOf, namesOf } from '../../helpers/lifecycle.js';
+import { catalogIndex, namesOf, productNamed, TODAY } from '../../helpers/catalog.js';
+import { cycleOf } from '../../helpers/lifecycle.js';
 
 const NEXT_90_DAYS = { from: '2026-12-22', to: '2027-03-22' };
 

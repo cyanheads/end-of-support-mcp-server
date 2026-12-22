@@ -10,7 +10,7 @@ import { findCycle } from './find-cycle.js';
 import { type HostSplit, splitHost } from './find-host.js';
 import { findProduct } from './find-product.js';
 import { findManaged } from './find-service.js';
-import { isCpe, isPurl } from './identifiers.js';
+import { isIdentifier } from './identifiers.js';
 import { joinText, words } from './normalize.js';
 import { readCycle } from './read-cycle.js';
 import { SEPARATE_MAC_EDITIONS } from './resolver-tables.js';
@@ -25,13 +25,13 @@ import { readInstalled } from './version-token.js';
  */
 export function resolve(index: SnapshotIndex, product: string, version = ''): Resolution {
   const productText = tidy(product);
-  const isIdentifier = isCpe(productText) || isPurl(productText);
-  const named: HostSplit = isIdentifier ? { text: productText } : splitHost(index, productText);
+  const isScanned = isIdentifier(productText);
+  const named: HostSplit = isScanned ? { text: productText } : splitHost(index, productText);
   const versionText = tidy(version);
   const sent = splitHost(index, versionText);
 
   const text = named.text || productText;
-  const managed = isIdentifier
+  const managed = isScanned
     ? undefined
     : findManaged(
         index,

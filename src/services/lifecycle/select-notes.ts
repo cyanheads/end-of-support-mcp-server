@@ -4,6 +4,7 @@
  * @module services/lifecycle/select-notes
  */
 
+import { LINUX_TAG } from '@/services/resolver/resolver-tables.js';
 import type { InputForm } from '@/services/resolver/resolver-types.js';
 import type { Product } from '@/services/snapshot/snapshot-types.js';
 import type { Replacement } from './move-to.js';
@@ -14,7 +15,7 @@ import {
   getGeneralNote,
   type Note,
 } from './product-notes.js';
-import { isPackaged, LINUX_TAG, type RelatedRecord } from './related-records.js';
+import { isPackaged, type RelatedRecord } from './related-records.js';
 import {
   type CycleSupport,
   listSupported,

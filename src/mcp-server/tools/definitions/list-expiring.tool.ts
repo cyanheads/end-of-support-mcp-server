@@ -7,6 +7,34 @@
 import { tool, z } from '@cyanheads/mcp-ts-core';
 import { JsonRpcErrorCode } from '@cyanheads/mcp-ts-core/errors';
 import { escapeMarkdownInline, markdownLink } from '@cyanheads/mcp-ts-core/utils';
+import {
+  categoryInput,
+  explainUnknownFilter,
+  tagInput,
+} from '@/mcp-server/tools/shared/catalog-filters.js';
+import {
+  CycleRefSchema,
+  productFields,
+  statusSchema,
+  toCycleRef,
+} from '@/mcp-server/tools/shared/cycle-schemas.js';
+import { explainUnresolved, nameCycle } from '@/mcp-server/tools/shared/guidance.js';
+import {
+  cutPage,
+  limitInput,
+  nextOffsetOutput,
+  offsetInput,
+} from '@/mcp-server/tools/shared/list-page.js';
+import { optionalText, withoutBlanks } from '@/mcp-server/tools/shared/optional-text.js';
+import {
+  code,
+  codeList,
+  plural,
+  renderCycleRef,
+  renderDays,
+  renderPageLine,
+} from '@/mcp-server/tools/shared/render-lifecycle.js';
+import { metaFields, metaTrailer, readCatalog } from '@/mcp-server/tools/shared/response-meta.js';
 import { addDays, isCalendarDate } from '@/services/lifecycle/calendar-date.js';
 import { findRenewalTarget } from '@/services/lifecycle/move-to.js';
 import {
@@ -26,25 +54,6 @@ import {
 import { daysBetween, PHASES, readSupport } from '@/services/lifecycle/support-status.js';
 import { inCategory, withTag } from '@/services/resolver/search-catalog.js';
 import type { Cycle, SnapshotIndex } from '@/services/snapshot/snapshot-types.js';
-import { categoryInput, explainUnknownFilter, tagInput } from '../shared/catalog-filters.js';
-import {
-  CycleRefSchema,
-  productFields,
-  statusSchema,
-  toCycleRef,
-} from '../shared/cycle-schemas.js';
-import { explainUnresolved, nameCycle } from '../shared/guidance.js';
-import { cutPage, limitInput, nextOffsetOutput, offsetInput } from '../shared/list-page.js';
-import { optionalText, withoutBlanks } from '../shared/optional-text.js';
-import {
-  code,
-  codeList,
-  plural,
-  renderCycleRef,
-  renderDays,
-  renderPageLine,
-} from '../shared/render-lifecycle.js';
-import { metaFields, metaTrailer, readCatalog } from '../shared/response-meta.js';
 
 const TOOL = 'lifecycle_list_expiring';
 

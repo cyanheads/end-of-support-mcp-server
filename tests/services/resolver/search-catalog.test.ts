@@ -11,8 +11,7 @@ import {
   type SearchFilters,
   searchCatalog,
 } from '@/services/resolver/search-catalog.js';
-import { catalogIndex } from '../../helpers/catalog.js';
-import { namesOf } from '../../helpers/lifecycle.js';
+import { catalogIndex, namesOf } from '../../helpers/catalog.js';
 
 const search = (filters: SearchFilters): CatalogSearch => searchCatalog(catalogIndex(), filters);
 

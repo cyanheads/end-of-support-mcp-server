@@ -6,8 +6,8 @@
 
 import type { Cycle, Product, SnapshotIndex } from '@/services/snapshot/snapshot-types.js';
 import { BRANCH_COMPONENTS, cyclesInBranch, isBuild } from './build-number.js';
-import { cyclesOf, findsCycle, fromCandidates, matched, oneOf } from './cycle-hit.js';
-import { listNumbers, sharesScale } from './cycle-numbers.js';
+import { cyclesOf, elsewhere, findsCycle, fromCandidates, matched, oneOf } from './cycle-hit.js';
+import { listNumbers, nearestCycles, sharesScale } from './cycle-numbers.js';
 import { findModel } from './find-model.js';
 import { findRuntime } from './find-runtime.js';
 import {
@@ -298,7 +298,7 @@ function findByToken(
   const named = findNamedProduct(index, product, before, 'end');
   const isKernel = (named ?? product).name === 'linux';
   const other = (isKernel && findSystemRelease(index, product, before, token)) || named;
-  if (other) return { kind: 'none', nearest: [], elsewhere: other };
+  if (other) return elsewhere(other);
 
   const spoken = new Set(nameWords(text));
   return (
@@ -485,17 +485,13 @@ function findNearest(product: Product, numbers: readonly number[]): Cycle[] {
       .map(({ cycle }) => cycle)
       .toReversed();
   }
-  const ordered = product.cycles
-    .flatMap((cycle) => {
-      const own = [cycle.keys.numbers ?? [], ...listNumbers(cycle)].find(
-        (other) => other.length > 0 && sharesScale(other, numbers),
-      );
-      return own ? [{ cycle, numbers: own }] : [];
-    })
-    .toSorted((a, b) => compareNumbers(a.numbers, b.numbers));
-  const above = ordered.find((other) => compareNumbers(other.numbers, numbers) > 0);
-  const below = ordered.findLast((other) => compareNumbers(other.numbers, numbers) < 0);
-  return [above, below].flatMap((other) => (other ? [other.cycle] : []));
+  const placed = product.cycles.flatMap((cycle) => {
+    const own = [cycle.keys.numbers ?? [], ...listNumbers(cycle)].find(
+      (other) => other.length > 0 && sharesScale(other, numbers),
+    );
+    return own ? [{ cycle, numbers: own }] : [];
+  });
+  return nearestCycles(placed, numbers);
 }
 
 function sameNumbers(a: readonly number[], b: readonly number[]): boolean {

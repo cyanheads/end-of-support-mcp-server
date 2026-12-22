@@ -3,7 +3,7 @@
  * @module services/resolver/cycle-hit
  */
 
-import type { Cycle } from '@/services/snapshot/snapshot-types.js';
+import type { Cycle, Product } from '@/services/snapshot/snapshot-types.js';
 import type { CycleHit, MatchedBy } from './resolver-types.js';
 
 /** A hit on one cycle. */
@@ -18,6 +18,11 @@ export function matched(
 /** An answer that stays open between cycles, even when only one is left to offer. */
 export function oneOf(cycles: readonly Cycle[]): CycleHit {
   return cycles.length > 0 ? { kind: 'ambiguous', cycles } : { kind: 'none', nearest: [] };
+}
+
+/** Nothing of this product fits. `product` is the other one the text names, when one is known. */
+export function elsewhere(product?: Product): CycleHit {
+  return { kind: 'none', nearest: [], ...(product && { elsewhere: product }) };
 }
 
 /** A hit on whatever is left of a selection: one cycle matches, several are ambiguous. */

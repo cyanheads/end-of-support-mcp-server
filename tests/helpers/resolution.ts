@@ -6,8 +6,7 @@
 
 import { resolve } from '@/services/resolver/resolve.js';
 import type { CycleHit, Resolution } from '@/services/resolver/resolver-types.js';
-import type { Cycle, Product } from '@/services/snapshot/snapshot-types.js';
-import { catalogIndex } from './catalog.js';
+import { catalogIndex, namesOf } from './catalog.js';
 
 /** A resolution with every product and cycle replaced by its name. Absent parts are left out. */
 export interface Outline {
@@ -51,18 +50,18 @@ function details(found: Resolution): Partial<Outline> {
       return {
         cycle: found.cycle.name,
         by: found.by,
-        alternatives: names(found.alternatives),
+        alternatives: namesOf(found.alternatives),
         ...(found.installed && {
           installed: found.installed.numbers.join('.') + found.installed.suffix,
         }),
       };
     case 'ambiguous_cycle':
-      return { cycles: names(found.cycles) };
+      return { cycles: namesOf(found.cycles) };
     case 'version_needed':
       return {};
     case 'cycle_not_found':
       return {
-        nearest: names(found.nearest),
+        nearest: namesOf(found.nearest),
         ...(found.elsewhere && { elsewhere: found.elsewhere.name }),
       };
     case 'ambiguous_product':
@@ -72,7 +71,7 @@ function details(found: Resolution): Partial<Outline> {
         ),
       };
     case 'product_not_found':
-      return { closest: names(found.closest) };
+      return { closest: namesOf(found.closest) };
     default:
       return found satisfies never;
   }
@@ -80,9 +79,5 @@ function details(found: Resolution): Partial<Outline> {
 
 function cyclesOf(hit: CycleHit): string[] {
   if (hit.kind === 'matched') return [hit.cycle.name];
-  return hit.kind === 'ambiguous' ? names(hit.cycles) : [];
-}
-
-function names(items: readonly (Cycle | Product)[]): string[] {
-  return items.map(({ name }) => name);
+  return hit.kind === 'ambiguous' ? namesOf(hit.cycles) : [];
 }

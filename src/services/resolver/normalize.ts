@@ -77,6 +77,11 @@ export function joinText(...parts: readonly (string | undefined)[]): string {
     .join(' ');
 }
 
+/** Whether a word is a number and nothing else: `8`, `17.9`. */
+export function isDottedNumber(word: string): boolean {
+  return /^\d+(?:\.\d+)*$/.test(word);
+}
+
 /** Splits a dotted number into components. Zero padding is dropped, so `17.09` equals `17.9`. */
 export function numericParts(dotted: string): number[] {
   return dotted.split('.').map(Number);

@@ -25,11 +25,6 @@ export function cycleOf(product: Product, name: string): Cycle {
   return cycle;
 }
 
-/** The names of products or cycles, in order. */
-export function namesOf(items: Iterable<{ readonly name: string }>): string[] {
-  return [...items].map(({ name }) => name);
-}
-
 /** The support of a cycle of the fixture on a day. */
 export function supportOf(product: string, cycle: string, checkedOn = TODAY): CycleSupport {
   const found = productNamed(product);

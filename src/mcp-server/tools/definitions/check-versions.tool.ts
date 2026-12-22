@@ -1,7 +1,7 @@
 /**
  * @fileoverview The tool most callers use: whether devices, systems, software, and AI models are still
  * supported, until when, and what to move to, for a batch of names and versions as people have them.
- * @module mcp-server/tools/definitions/check-versions
+ * @module mcp-server/tools/definitions/check-versions.tool
  */
 
 import { tool, z } from '@cyanheads/mcp-ts-core';

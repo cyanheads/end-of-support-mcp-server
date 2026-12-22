@@ -5,11 +5,19 @@
  */
 
 import { JsonRpcErrorCode } from '@cyanheads/mcp-ts-core/errors';
-import { createFetchMock, type FetchMockResponder } from '@cyanheads/mcp-ts-core/testing';
+import type { FetchMockResponder } from '@cyanheads/mcp-ts-core/testing';
 import { logger } from '@cyanheads/mcp-ts-core/utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SnapshotService } from '@/services/snapshot/snapshot-service.js';
 import { CATALOG_URL, type CatalogBody, catalogBody, NOW } from '../../helpers/catalog.js';
+import {
+  advance,
+  answer,
+  refused,
+  settle,
+  silent,
+  upstream,
+} from '../../helpers/scripted-upstream.js';
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
@@ -44,27 +52,13 @@ function sampleWithBad(size: number, bad: number) {
 const ok = (body: unknown, etag = 'W/"first"') => Response.json(body, { headers: { etag } });
 const notModified = () => new Response(null, { status: 304 });
 const serverError = () => new Response('upstream broke', { status: 500 });
-/** Fails without being retried at once, so one load is one request. */
-const refused = () => new Response('gone', { status: 404 });
 const html = () =>
   new Response('<!doctype html><title>Be right back</title>', {
     headers: { 'content-type': 'text/html' },
   });
 const truncated = () => new Response(JSON.stringify(sample()).slice(0, 5000));
 
-/** Never answers, and fails the way `fetch` does once the request is aborted. */
-const silent: FetchMockResponder = (request) =>
-  new Promise((_, reject) => {
-    request.signal.addEventListener('abort', () => reject(request.signal.reason), { once: true });
-  });
-
-const upstream = createFetchMock();
 const services: SnapshotService[] = [];
-
-/** Answers the next requests in order. A request beyond them fails as unhandled. */
-function answer(...responses: FetchMockResponder[]) {
-  upstream.route(...responses.map((respond) => ({ match: CATALOG_URL, once: true, respond })));
-}
 
 /** Answers every request that no {@link answer} is left for. */
 function answerAlways(respond: FetchMockResponder) {
@@ -75,16 +69,6 @@ function createService(): SnapshotService {
   const service = new SnapshotService({ now: () => new Date() });
   services.push(service);
   return service;
-}
-
-/** Lets everything that is ready finish, without moving the clock. */
-async function settle() {
-  for (let turn = 0; turn < 20; turn++) await new Promise((done) => setImmediate(done));
-}
-
-async function advance(ms: number) {
-  await vi.advanceTimersByTimeAsync(ms);
-  await settle();
 }
 
 async function startAndSettle(): Promise<SnapshotService> {

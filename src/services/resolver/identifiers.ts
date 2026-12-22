@@ -41,6 +41,11 @@ export function isPurl(text: string): boolean {
   return /^pkg:/i.test(text);
 }
 
+/** Whether the text is an identifier a scanner writes, and not a name: a CPE or a package URL. */
+export function isIdentifier(text: string): boolean {
+  return isCpe(text) || isPurl(text);
+}
+
 /** Reads a CPE 2.2 URI or 2.3 formatted string. The part (`a`, `o`, `h`) is ignored. */
 export function parseCpe(text: string): CpeName {
   const fields = text

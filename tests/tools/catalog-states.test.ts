@@ -6,7 +6,6 @@
 
 import type { AnyToolDefinition } from '@cyanheads/mcp-ts-core';
 import { JsonRpcErrorCode } from '@cyanheads/mcp-ts-core/errors';
-import { createFetchMock, type FetchMockResponder } from '@cyanheads/mcp-ts-core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { checkVersionsTool } from '@/mcp-server/tools/definitions/check-versions.tool.js';
 import { getProductTool } from '@/mcp-server/tools/definitions/get-product.tool.js';
@@ -14,7 +13,15 @@ import { listExpiringTool } from '@/mcp-server/tools/definitions/list-expiring.t
 import { listReferenceTool } from '@/mcp-server/tools/definitions/list-reference.tool.js';
 import { searchProductsTool } from '@/mcp-server/tools/definitions/search-products.tool.js';
 import { initSnapshotService, type SnapshotService } from '@/services/snapshot/snapshot-service.js';
-import { CATALOG_URL, catalogBody, NOW } from '../helpers/catalog.js';
+import { catalogBody, NOW } from '../helpers/catalog.js';
+import {
+  advance,
+  answer,
+  refused,
+  settle,
+  silent,
+  upstream,
+} from '../helpers/scripted-upstream.js';
 import { callTool, failTool } from '../helpers/tool-calls.js';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -30,13 +37,7 @@ const CATALOG_CALLS: readonly (readonly [string, AnyToolDefinition, Record<strin
   ),
 ];
 
-const upstream = createFetchMock();
 let service: SnapshotService | undefined;
-
-/** Answers the next requests in order. */
-function answer(...responses: FetchMockResponder[]) {
-  upstream.route(...responses.map((respond) => ({ match: CATALOG_URL, once: true, respond })));
-}
 
 /** The products named, as a whole catalog. */
 function catalogOf(...names: string[]) {
@@ -44,28 +45,9 @@ function catalogOf(...names: string[]) {
   return { ...catalogBody(), result, total: result.length };
 }
 
-/** Fails without being retried at once, so one load is one request. */
-const refused = () => new Response('gone', { status: 404 });
-
-/** Never answers, and fails the way `fetch` does once the request is aborted. */
-const silent: FetchMockResponder = (request) =>
-  new Promise((_, reject) => {
-    request.signal.addEventListener('abort', () => reject(request.signal.reason), { once: true });
-  });
-
-/** Lets everything that is ready finish, without moving the clock. */
-async function settle() {
-  for (let turn = 0; turn < 20; turn++) await new Promise((done) => setImmediate(done));
-}
-
 async function start() {
   service = initSnapshotService({ now: () => new Date() });
   service.start();
-  await settle();
-}
-
-async function advance(ms: number) {
-  await vi.advanceTimersByTimeAsync(ms);
   await settle();
 }
 

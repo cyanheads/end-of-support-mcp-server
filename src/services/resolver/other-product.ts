@@ -5,6 +5,7 @@
  */
 
 import type { Product, SnapshotIndex } from '@/services/snapshot/snapshot-types.js';
+import { elsewhere } from './cycle-hit.js';
 import { words } from './normalize.js';
 import { EDITION_WORDS, QUALIFIERS } from './resolver-tables.js';
 import type { CycleHit } from './resolver-types.js';
@@ -25,7 +26,7 @@ export function orOtherProduct(
   const other =
     findNamedProduct(index, product, spoken, 'start') ??
     findNamedProduct(index, product, spoken.slice(0, Math.max(number, 0)), 'end');
-  return other ? { kind: 'none', nearest: [], elsewhere: other } : hit;
+  return other ? elsewhere(other) : hit;
 }
 
 /**

@@ -7,7 +7,16 @@
 
 import type { Product, SnapshotIndex } from '@/services/snapshot/snapshot-types.js';
 import { findProduct } from './find-product.js';
+import {
+  findBuild,
+  LINK_WORDS,
+  type LocatedService,
+  locateServices,
+  withoutLinks,
+  withoutServices,
+} from './locate-services.js';
 import { compact, contract, fold, joinText, looksLikeVersion, words } from './normalize.js';
+import { TEXT, toMiss } from './product-hit.js';
 import { readCycle } from './read-cycle.js';
 import {
   EDITION_WORDS,
@@ -16,45 +25,14 @@ import {
   JAVA_WORDS,
   QUALIFIERS,
 } from './resolver-tables.js';
-import type { InputForm, ProductHit } from './resolver-types.js';
+import type { ProductHit } from './resolver-types.js';
 import {
   isRunBy,
   JAVA_SOFTWARE,
   type ManagedService,
   RUNTIME_LANGUAGES,
-  SERVICE_BUILDS,
-  SERVICE_NAMES,
   SERVICE_PRODUCTS,
 } from './service-tables.js';
-
-const TEXT: InputForm = { kind: 'text' };
-
-/** Longest service name, as in `Amazon Managed Streaming for Apache Kafka`. */
-const MAX_NAME_WORDS = 6;
-
-/** A miss names at most this many products. */
-const MAX_CLOSEST = 3;
-
-const PROVIDERS = [
-  ...['alibaba', 'amazon', 'aws', 'azure', 'cloud', 'gcp', 'google', 'microsoft'],
-] as const;
-
-/** Words that tie a service to the software, or say who provides it, and mean nothing without it. */
-const LINK_WORDS: ReadonlySet<string> = new Set([
-  ...['a', 'an', 'our', 'the'],
-  ...['at', 'by', 'for', 'in', 'inside', 'on', 'under', 'via', 'within'],
-  ...['deployed', 'hosted', 'managed', 'provided', 'running', 'runs'],
-  ...['app', 'cluster', 'clusters', 'database', 'databases', 'db', 'engine', 'function'],
-  ...['functions', 'instance', 'instances', 'prod', 'production', 'runtime', 'service'],
-  ...PROVIDERS,
-]);
-
-/** Words that lead from a service to its software. In front of the service they say it is elsewhere. */
-const LINKS_AFTER_SERVICE: ReadonlySet<string> = new Set(['from', 'using', 'with']);
-
-/** An instance class, a region, a deployment, or an architecture. */
-const DETAIL =
-  /^(?:(?:[a-z]+\.)?[a-z]\d[a-z]*\.(?:nano|micro|small|medium|large|\d*xlarge|metal)(?:\.search)?|[a-z]{2}(?:-gov)?-[a-z]+-?\d[a-z]?|(?:multi|single)-az|arm64|aarch64|amd64|x86_64)$/;
 
 /** Signs that put the two side by side or lead from one to the other. */
 const OTHER_SIGN = /[&→⇒≠]|[-=]>|!=/;
@@ -140,10 +118,6 @@ export function findManaged(
   if (isMentioned) return toMiss([...listSoftware(found, running), ...known]);
   if (service) return toServiceHit(index, service, software.name, found, all);
   return toMiss(known.length > 0 ? known : [software.product]);
-}
-
-function toMiss(closest: readonly Product[]): ProductHit {
-  return { kind: 'none', closest: [...new Set(closest)].slice(0, MAX_CLOSEST) };
 }
 
 /**
@@ -316,116 +290,4 @@ function toServiceHit(
     ? { phrase: toVersion(first), version: toVersion(other) }
     : { phrase: toVersion(found.phrase), version: toVersion(found.version) };
   return { kind: 'product', product, source, ...texts };
-}
-
-/* ---------- services in a text ---------- */
-
-interface ServiceBuild {
-  readonly service: ManagedService;
-  readonly software?: string;
-  /** The version alone: `v1.29.3-eks-adc7111`. */
-  readonly text: string;
-}
-
-/** Finds a version in the form only a service prints. */
-function findBuild(text: string): ServiceBuild | undefined {
-  for (const { pattern, service: name, software } of SERVICE_BUILDS) {
-    const match = pattern.exec(text);
-    const service = SERVICE_NAMES.get(name);
-    if (match && service) return { service, text: match[0], ...(software && { software }) };
-  }
-  return;
-}
-
-/** The source's product that a service's name is a name of. */
-interface NamedProduct {
-  /** Whether the name is that of the whole service, as `Amazon OpenSearch Service` is. */
-  readonly isGeneric: boolean;
-  readonly product: Product;
-}
-
-interface LocatedService {
-  readonly end: number;
-  readonly product?: NamedProduct & { readonly end: number };
-  readonly service: ManagedService;
-  readonly start: number;
-}
-
-/**
- * Finds the services in a text, the longest name first, each with the words that lead to it. A name is
- * whole words, never part of one: `rds-replica-3` is a machine.
- */
-function locateServices(index: SnapshotIndex, text: string): LocatedService[] {
-  const tokens = [...text.matchAll(/[^\s(),;:="'[\]@]+/g)].map(({ 0: word, index: start }) => ({
-    start,
-    end: start + word.length,
-    key: compact(word),
-  }));
-  const keyAt = (at: number) => tokens[at]?.key ?? '';
-  const found: LocatedService[] = [];
-  let free = 0;
-  for (let first = 0; first < tokens.length; first++) {
-    for (let count = Math.min(MAX_NAME_WORDS, tokens.length - first); count > 0; count--) {
-      const name = tokens.slice(first, first + count);
-      const named = findService(
-        index,
-        name.map(({ key }) => key),
-      );
-      const nameEnd = name.at(-1)?.end;
-      if (!named || nameEnd === undefined) continue;
-      let from = first;
-      let to = first + count - 1;
-      while (from > free && LINK_WORDS.has(keyAt(from - 1))) from--;
-      while (LINK_WORDS.has(keyAt(to + 1)) || LINKS_AFTER_SERVICE.has(keyAt(to + 1))) to++;
-      const { product, service } = named;
-      found.push({
-        service,
-        start: tokens[from]?.start ?? 0,
-        end: tokens[to]?.end ?? text.length,
-        ...(product && { product: { ...product, end: nameEnd } }),
-      });
-      first = to;
-      free = to + 1;
-      break;
-    }
-  }
-  return found;
-}
-
-function findService(
-  index: SnapshotIndex,
-  name: readonly string[],
-): { product?: NamedProduct; service: ManagedService } | undefined {
-  const key = name.join('');
-  const [product, ...others] = index.names.get(key) ?? [];
-  const own = product && others.length === 0 ? SERVICE_PRODUCTS.get(product.name) : undefined;
-  if (product && own) {
-    const isProvided = PROVIDERS.some((provider) => provider === name[0]);
-    const isGeneric = SERVICE_NAMES.has(isProvided ? name.slice(1).join('') : key);
-    return { product: { isGeneric, product }, service: own };
-  }
-  const service = SERVICE_NAMES.get(key);
-  return service && { service };
-}
-
-/** The text without its services and install details. It may be cut shorter than the one they are from. */
-function withoutServices(text: string, located: readonly LocatedService[]): string {
-  let left = '';
-  let from = 0;
-  for (const { end, start } of located) {
-    left += `${text.slice(from, start)} `;
-    from = end;
-  }
-  return (left + text.slice(from))
-    .replace(/[^\s(),;]+/g, (token) => (DETAIL.test(token.toLowerCase()) ? '' : token))
-    .replace(/\([ ,;]*\)/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-/** The text without the link words and punctuation in front. */
-function withoutLinks(text: string): string {
-  const [, ...tokens] = ` ${text}`.split(/[\s(),;]+/);
-  const start = tokens.findIndex((token) => token !== '' && !LINK_WORDS.has(compact(token)));
-  return start < 0 ? '' : tokens.slice(start).join(' ');
 }

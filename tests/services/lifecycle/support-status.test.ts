@@ -15,14 +15,8 @@ import {
   readSupport,
 } from '@/services/lifecycle/support-status.js';
 import type { UpstreamRelease } from '@/services/snapshot/upstream-schema.js';
-import { catalogBody, catalogIndex, productNamed, TODAY } from '../../helpers/catalog.js';
-import {
-  cycleOf,
-  namesOf,
-  phaseOf,
-  productWithRelease,
-  supportOf,
-} from '../../helpers/lifecycle.js';
+import { catalogBody, catalogIndex, namesOf, productNamed, TODAY } from '../../helpers/catalog.js';
+import { cycleOf, phaseOf, productWithRelease, supportOf } from '../../helpers/lifecycle.js';
 
 describe('the last day of a phase', () => {
   it.each<[string, string, Phase, string, string, string]>([
