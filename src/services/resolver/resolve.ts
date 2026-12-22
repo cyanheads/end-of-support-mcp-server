@@ -6,13 +6,16 @@
 
 import type { Product, SnapshotIndex } from '@/services/snapshot/snapshot-types.js';
 import { findsCycle } from './cycle-hit.js';
+import { findCycle } from './find-cycle.js';
 import { type HostSplit, splitHost } from './find-host.js';
 import { findProduct } from './find-product.js';
+import { findManaged } from './find-service.js';
 import { isCpe, isPurl } from './identifiers.js';
-import { joinText } from './normalize.js';
+import { joinText, words } from './normalize.js';
 import { readCycle } from './read-cycle.js';
 import { SEPARATE_MAC_EDITIONS } from './resolver-tables.js';
 import type { HostSystem, ProductHit, Resolution } from './resolver-types.js';
+import { tidy } from './tidy-text.js';
 import { readInstalled } from './version-token.js';
 
 /**
@@ -24,10 +27,21 @@ export function resolve(index: SnapshotIndex, product: string, version = ''): Re
   const productText = tidy(product);
   const isIdentifier = isCpe(productText) || isPurl(productText);
   const named: HostSplit = isIdentifier ? { text: productText } : splitHost(index, productText);
-  const sent = splitHost(index, tidy(version));
+  const versionText = tidy(version);
+  const sent = splitHost(index, versionText);
 
-  const found = findProduct(index, named.text || productText, sent.text);
-  const host = chooseHost(found, named, sent);
+  const text = named.text || productText;
+  const managed = isIdentifier
+    ? undefined
+    : findManaged(
+        index,
+        { text, whole: productText, host: named.host?.product },
+        { text: sent.text, whole: versionText, host: sent.host?.product },
+      );
+  const hit = managed ?? findProduct(index, text, sent.text);
+  const own = readOwnSystem(index, hit, sent);
+  const found = own ?? hit;
+  const host = own ? chooseHost(found, named) : chooseHost(found, named, sent);
   const details = host ? { host } : {};
 
   if (found.kind === 'none') {
@@ -37,12 +51,19 @@ export function resolve(index: SnapshotIndex, product: string, version = ''): Re
   return toCycle(index, found, details);
 }
 
-/** Collapses whitespace, and drops the Scala version from a Kafka archive name. */
-function tidy(text: string): string {
-  return text
-    .replace(/\s+/g, ' ')
-    .trim()
-    .replace(/\bkafka_2\.\d+(?:\.\d+)?-(?=\d)/i, 'kafka ');
+/**
+ * `MacBook running Sonoma` sent for macOS: the system cut from the version is the one asked about, so
+ * its words are the version. A release in front of it is another one: `22.04 on Ubuntu 20.04`.
+ */
+function readOwnSystem(
+  index: SnapshotIndex,
+  found: ProductHit,
+  { host, system, text }: HostSplit,
+): ProductHit | undefined {
+  if (found.kind !== 'product' || host?.product !== found.product || !system) return;
+  const [first] = words(text).filter((word) => !found.product.terms.nameWords.has(word));
+  if (first !== undefined && findsCycle(findCycle(index, found.product, first))) return;
+  return { ...found, version: system };
 }
 
 /**

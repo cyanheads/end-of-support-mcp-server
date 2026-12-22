@@ -199,6 +199,74 @@ describe('images', () => {
     expect(outline(image)).toMatchObject({ outcome: 'matched', product, cycle });
   });
 
+  it.each([
+    ['registry.access.redhat.com/ubi9/ubi-minimal:9.4', '9'],
+    ['registry.access.redhat.com/ubi9/ubi-minimal', '9'],
+    ['registry.access.redhat.com/ubi8/ubi:8.10-1052', '8'],
+    ['registry.access.redhat.com/ubi8:latest', '8'],
+    ['registry.access.redhat.com/ubi10/ubi-micro', '10'],
+    ['registry.redhat.io/ubi9/ubi-init:9.4', '9'],
+    ['registry.redhat.io/ubi9-minimal@sha256:ab12', '9'],
+    ['redhat/ubi8', '8'],
+    ['redhat/ubi9-micro:9.4-15', '9'],
+    ['docker.io/redhat/ubi10-init:latest', '10'],
+    ['pkg:docker/redhat/ubi8@8.10', '8'],
+    ['pkg:oci/ubi-minimal@sha256:ab12?repository_url=registry.access.redhat.com/ubi9&tag=9.4', '9'],
+  ])('%s is a base image of RHEL %s', (image, cycle) => {
+    expect(outline(image)).toMatchObject({ outcome: 'matched', product: 'rhel', cycle });
+  });
+
+  it.each([
+    'registry.access.redhat.com/ubi8/nodejs-18:1-71',
+    'registry.redhat.io/ubi9/openjdk-17:1.18',
+    'acme/ubi9:1.0',
+    'registry.example.com/ubi9/ubi-minimal:9.4',
+  ])('%s is not a base image of RHEL itself', (image) => {
+    expect(outline(image)).toMatchObject({ outcome: 'product_not_found' });
+  });
+
+  it.each([
+    ['public.ecr.aws/lambda/python:3.9', 'python3.9'],
+    ['public.ecr.aws/lambda/python:3.12-arm64', 'python3.12'],
+    ['public.ecr.aws/lambda/python:3.9.2024.01.05.16-x86_64', 'python3.9'],
+    ['public.ecr.aws/lambda/nodejs:18', 'nodejs18.x'],
+    ['public.ecr.aws/lambda/nodejs:18.2024.01.05.16', 'nodejs18.x'],
+    ['public.ecr.aws/lambda/java:17', 'java17'],
+    ['public.ecr.aws/lambda/java:8', 'java8'],
+    ['public.ecr.aws/lambda/java:8.al2', 'java8.al2'],
+    ['public.ecr.aws/lambda/java:8.al2-x86_64', 'java8.al2'],
+    ['public.ecr.aws/lambda/dotnet:8', 'dotnet8'],
+    ['public.ecr.aws/lambda/dotnet:core3.1', 'dotnetcore3.1'],
+    ['public.ecr.aws/lambda/dotnet:5.0', 'dotnet5.0'],
+    ['public.ecr.aws/lambda/ruby:3.3', 'ruby3.3'],
+    ['public.ecr.aws/lambda/go:1', 'go1.x'],
+    ['public.ecr.aws/lambda/provided:al2023', 'provided.al2023'],
+    ['public.ecr.aws/lambda/provided:al2.2024.01.05.16', 'provided.al2'],
+    ['amazon/aws-lambda-python:3.9', 'python3.9'],
+    ['docker.io/amazon/aws-lambda-nodejs:18', 'nodejs18.x'],
+  ])('%s is the Lambda runtime %s', (image, cycle) => {
+    expect(outline(image)).toMatchObject({ outcome: 'matched', product: 'aws-lambda', cycle });
+  });
+
+  it('of a Lambda runtime need a tag that says which', () => {
+    const python = 'public.ecr.aws/lambda/python';
+    for (const image of [python, `${python}:latest`, 'public.ecr.aws/lambda/nodejs:latest']) {
+      expect(outline(image), image).toEqual({ outcome: 'version_needed', product: 'aws-lambda' });
+    }
+    expect(outline(python, '3.9')).toMatchObject({ outcome: 'matched', cycle: 'python3.9' });
+    expect(outline(`${python}:3.5`)).toMatchObject({
+      outcome: 'cycle_not_found',
+      product: 'aws-lambda',
+    });
+  });
+
+  it.each(['public.ecr.aws/lambda/acme:3.9', 'public.ecr.aws/acme/lambda/python:3.9'])(
+    '%s is no image of Lambda',
+    (image) => {
+      expect(outline(image).outcome).toBe('product_not_found');
+    },
+  );
+
   it('are told from a server banner', () => {
     expect(resolveText('nginx/1.22.1')).toMatchObject({ source: { kind: 'text' } });
   });
@@ -213,8 +281,13 @@ describe('a cycle whose name holds the name of another product', () => {
     expect(outline(text)).toMatchObject({ outcome: 'matched', product, cycle, by: 'name' });
   });
 
-  it.each(['AWS Lambda dotnet4', 'AWS Lambda ubuntu'])('%s is no such name', (text) => {
-    expect(outline(text)).toMatchObject({ outcome: 'product_not_found' });
+  it('is a miss when there is no such name', () => {
+    expect(outline('AWS Lambda ubuntu').outcome).toBe('product_not_found');
+    // The words still say that a .NET runtime of Lambda is meant.
+    expect(outline('AWS Lambda dotnet4')).toMatchObject({
+      outcome: 'cycle_not_found',
+      product: 'aws-lambda',
+    });
   });
 });
 
@@ -241,6 +314,111 @@ describe('names of other products', () => {
 
   it('name every product a text mentions', () => {
     expect(outline('Python Django 3.2').closest).toEqual(['python', 'django']);
+  });
+});
+
+describe('"SQL" and "Server" beside a year', () => {
+  it.each([
+    ['SQL 2019', undefined, 'mssqlserver', '15.0'],
+    ['SQL 2022 Standard', undefined, 'mssqlserver', '16.0'],
+    ['Microsoft SQL 2019', undefined, 'mssqlserver', '15.0'],
+    ['SQL 2016 SP3', undefined, 'mssqlserver', '13.0-sp3'],
+    ['SQL', '2019', 'mssqlserver', '15.0'],
+    ['Server 2022 Datacenter', undefined, 'windows-server', '2022'],
+    ['Server 2016', undefined, 'windows-server', '2016'],
+    ['Server 2012 R2', undefined, 'windows-server', '2012-r2'],
+    ['Microsoft Server 2019', undefined, 'windows-server', '2019'],
+    ['Server Standard 2019', undefined, 'windows-server', '2019'],
+    ['server', '2022', 'windows-server', '2022'],
+    ['Server 2016 Standard', undefined, 'windows-server', '2016'],
+    ['Server 2019 LTSC (1809)', undefined, 'windows-server', '2019'],
+    ['Server', '2019 (Build 17763.5329)', 'windows-server', '2019'],
+    ['SQL', '2019 (15.0.4316.3) CU17', 'mssqlserver', '15.0'],
+    ['SQL 2019 Developer Edition (x64)', undefined, 'mssqlserver', '15.0'],
+    ['SQL 2017 Web', undefined, 'mssqlserver', '14.0'],
+    ['SQL 2019 Std', undefined, 'mssqlserver', '15.0'],
+    ['Server 2019 Std', undefined, 'windows-server', '2019'],
+    ['Server 2019 VM', undefined, 'windows-server', '2019'],
+    ['SQL 2008R2SP3', undefined, 'mssqlserver', '10.50-sp3'],
+    ['SQL', 'Server 2019 for billing', 'mssqlserver', '15.0'],
+  ])('%s %s is %s %s', (text, version, product, cycle) => {
+    expect(outline(text, version)).toMatchObject({ outcome: 'matched', product, cycle });
+  });
+
+  it.each([
+    ['Server', 'Dell PowerEdge R740, purchased 2019', 'windows-server'],
+    ['Server', 'nginx 2019', 'windows-server'],
+    ['Server', 'Debian 2019', 'windows-server'],
+    ['Server', '2019-01', 'windows-server'],
+    ['server 2022-01-01', undefined, 'windows-server'],
+    ['Server 2019 rack 4', undefined, 'windows-server'],
+    ['Server 2012 Enterprise', undefined, 'windows-server'],
+    ['Server for NFS 2019', undefined, 'windows-server'],
+    ['SQL', 'Oracle 2019', 'mssqlserver'],
+    ['SQL 2019 dump of MySQL', undefined, 'mssqlserver'],
+    ['SQL', '2019 14.0.1000.169', 'mssqlserver'],
+    ['SQL 2025 Web', undefined, 'mssqlserver'],
+    ['SQL Workbench 2019', undefined, 'mssqlserver'],
+  ])('and a word nothing explains is a miss that names it: %s %s', (text, version, closest) => {
+    const found = outline(text, version);
+    expect(found.outcome).toBe('product_not_found');
+    expect(found.closest).toContain(closest);
+  });
+
+  it.each(['SQL Express 2014', 'SQL Server Express 2014', 'SQL Server 2014 Express'])(
+    '%s is every service pack of SQL Server 2014',
+    (text) => {
+      const found = outline(text);
+      expect(found).toMatchObject({ outcome: 'ambiguous_cycle', product: 'mssqlserver' });
+      expect(found.cycles?.toSorted()).toEqual(['12.0', '12.0-sp1', '12.0-sp2', '12.0-sp3']);
+    },
+  );
+
+  it.each([
+    ['SQL', undefined],
+    ['Server', undefined],
+    ['SQL Server', 'server'],
+    ['SQL 15', undefined],
+    ['SQL 15.0', undefined],
+    ['SQL', '15.0.4316.3'],
+    ['SQL 2023', undefined],
+    ['SQL Workbench 2019', undefined],
+    ['SQL Server Management Studio 2019', undefined],
+    ['Server 5', undefined],
+    ['Server 2004', undefined],
+    ['Server 2011', undefined],
+    ['Server 23H2', undefined],
+    ['Minecraft Server 2019', undefined],
+    ['Server for NFS 2019', undefined],
+  ])('%s %s is no match', (text, version) => {
+    expect(outline(text, version)).not.toHaveProperty('cycle');
+    if (text !== 'SQL Server') expect(outline(text, version).outcome).toBe('product_not_found');
+  });
+});
+
+describe('names in command output and package names', () => {
+  it.each([
+    ['rustc 1.75.0 (82e1608df 2023-12-21)', undefined, 'rust', '1.75'],
+    ['rustc 1.77.0-nightly (3f28fe133 2024-01-12)', undefined, 'rust', '1.77'],
+    ['amzn2023', undefined, 'amazon-linux', '2023'],
+    ['UBI 9', undefined, 'rhel', '9'],
+    ['SQL2016SP3', undefined, 'mssqlserver', '13.0-sp3'],
+    ['amzn2', undefined, 'amazon-linux', '2'],
+    ['linux-image-5.15.0-91-generic', undefined, 'linux', '5.15'],
+    ['linux-image-6.1.0-17-amd64', undefined, 'linux', '6.1'],
+    ['linux-image-unsigned-6.5.0-14-generic', undefined, 'linux', '6.5'],
+    ['linux-headers-5.15.0-91-generic', undefined, 'linux', '5.15'],
+    ['vmlinuz-5.15.0-91-generic', undefined, 'linux', '5.15'],
+  ])('%s is %s %s %s', (text, version, product, cycle) => {
+    expect(outline(text, version)).toMatchObject({ outcome: 'matched', product, cycle });
+  });
+
+  it.each([
+    'linux-firmware-20230919',
+    'linux-tools-common',
+    'pkg:deb/debian/postgresql-15-postgis-3@3.3',
+  ])('%s is not the software itself', (text) => {
+    expect(outline(text)).not.toHaveProperty('cycle');
   });
 });
 

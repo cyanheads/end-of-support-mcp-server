@@ -6,6 +6,7 @@
 
 /** Names people use that the source lacks, by product. A name the source has always wins. */
 export const PRODUCT_ALIASES: ReadonlyMap<string, readonly string[]> = new Map([
+  ['amazon-linux', ['amzn']],
   ['amazon-aurora-mysql', ['aurora mysql']],
   ['amazon-aurora-postgresql', ['aurora postgresql', 'aurora postgres']],
   ['amazon-elasticache-redis', ['elasticache redis']],
@@ -18,7 +19,19 @@ export const PRODUCT_ALIASES: ReadonlyMap<string, readonly string[]> = new Map([
   ['erlang', ['erlang/otp']],
   ['fortios', ['fortigate fortios']],
   ['ibm-db2', ['db2']],
-  ['linux', ['kernel']],
+  // Packages of the kernel, whose name goes on with its version: `linux-image-5.15.0-91-generic`.
+  [
+    'linux',
+    [
+      'kernel',
+      'linux headers',
+      'linux image',
+      'linux image unsigned',
+      'linux modules',
+      'linux modules extra',
+      'vmlinuz',
+    ],
+  ],
   ['macos', ['os x', 'mac os', 'mac os x']],
   ['mssqlserver', ['sql server', 'ms sql', 'ms sql server']],
   ['nexus', ['nexus repository manager']],
@@ -26,9 +39,25 @@ export const PRODUCT_ALIASES: ReadonlyMap<string, readonly string[]> = new Map([
   ['opensuse', ['opensuse leap']],
   ['oracle-database', ['oracle db']],
   ['panos', ['pan os']],
+  ['rhel', ['ubi', 'universal base image', 'red hat universal base image']],
+  ['rust', ['rustc']],
   ['sles', ['suse linux enterprise']],
   ['windows', ['win']],
   ['windows-server', ['windows nt server']],
+]);
+
+/** Words that name a Microsoft product only beside a year it has: `SQL 2019`, `Server 2022`. */
+export const YEAR_NAMES: ReadonlyMap<string, string> = new Map([
+  ['microsoft server', 'windows-server'],
+  ['microsoft sql', 'mssqlserver'],
+  ['server', 'windows-server'],
+  ['sql', 'mssqlserver'],
+]);
+
+/** Short names of cycles, by product. `Exchange SE` is the Subscription Edition. */
+export const CYCLE_ALIASES: ReadonlyMap<string, ReadonlyMap<string, string>> = new Map([
+  ['msexchange', new Map([['se', 'subscription']])],
+  ['sharepoint', new Map([['se', 'subscription']])],
 ]);
 
 /** Names of the Java group. The group is every product tagged {@link JAVA_TAG}. */
@@ -391,6 +420,7 @@ export const EDITION_WORDS: ReadonlyMap<string, ReadonlySet<string>> = new Map(
           'azure',
           'core',
           'datacenter',
+          'enterprise',
           'essentials',
           'foundation',
           'hyper-v',
@@ -403,6 +433,51 @@ export const EDITION_WORDS: ReadonlyMap<string, ReadonlySet<string>> = new Map(
     ] satisfies [string, string[]][]
   ).map(([product, editions]) => [product, new Set(editions)]),
 );
+
+/**
+ * Editions of the products named by a year, with the first and last year of the releases that had
+ * them. Beside a short name such as `Windows 2008` a word counts only for a release it was sold for.
+ */
+export const YEAR_EDITIONS: ReadonlyMap<
+  string,
+  ReadonlyMap<string, readonly [first: number, last: number]>
+> = new Map([
+  [
+    'windows-server',
+    new Map([
+      ['advanced', [2000, 2000]],
+      ['azure', [2022, Infinity]],
+      ['core', [2008, Infinity]],
+      ['datacenter', [2000, Infinity]],
+      ['dc', [2000, Infinity]],
+      ['enterprise', [2003, 2008]],
+      ['essentials', [2012, Infinity]],
+      ['evaluation', [2008, Infinity]],
+      ['foundation', [2008, 2012]],
+      // `Hyper-V Server`, split at its hyphen.
+      ['hyper', [2008, 2019]],
+      ['standard', [2003, Infinity]],
+      ['std', [2003, Infinity]],
+      ['web', [2003, 2008]],
+    ]),
+  ],
+  [
+    'mssqlserver',
+    new Map([
+      ['business', [2012, 2014]],
+      ['datacenter', [2008, 2008]],
+      ['developer', [2000, Infinity]],
+      ['enterprise', [2000, Infinity]],
+      ['evaluation', [2000, Infinity]],
+      ['express', [2005, Infinity]],
+      ['intelligence', [2012, 2014]],
+      ['standard', [2000, Infinity]],
+      ['std', [2000, Infinity]],
+      ['web', [2008, 2022]],
+      ['workgroup', [2000, 2008]],
+    ]),
+  ],
+]);
 
 /** Words that turn a product's name into that of a different product, wherever they stand. */
 export const SEPARATE_PRODUCT_WORDS: ReadonlyMap<string, ReadonlySet<string>> = new Map([

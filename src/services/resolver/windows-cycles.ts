@@ -25,6 +25,14 @@ const NAMED_VERSIONS = new Map([
 
 const CONSUMER_EDITIONS = ['home', 'pro', 'professional', 'workstation', 'workstations'];
 const VOLUME_EDITIONS = ['enterprise', 'education'];
+/** Editions and servicing channels that only Windows itself has. Old servers had an Enterprise one. */
+const CLIENT_EDITIONS = [
+  ...CONSUMER_EDITIONS,
+  ...['education', 'iot', 'lts', 'ltsb', 'ltsc', 'premium', 'starter', 'ultimate'],
+];
+
+/** The years of Windows Server. 2004 is a release of Windows, and of Server without a year. */
+const SERVER_YEAR = /\b(?:2000|2003|2008|2012|2016|2019|202[25-9]|20[3-9]\d)\b/;
 
 /** The parts of a Windows text, in lowercase. */
 interface WindowsText {
@@ -40,15 +48,7 @@ interface WindowsText {
 
 /** Finds the cycle of a product in the Windows family. `text` must be folded and contracted. */
 export function findWindowsCycle(index: SnapshotIndex, product: Product, text: string): CycleHit {
-  const parts: WindowsText = {
-    text,
-    words: new Set(text.match(/[a-z0-9.]+/g) ?? []),
-    build: /(?<!\d)[12]\d{4}(?!\d)/.exec(text)?.[0] ?? /\b[56]\.\d\.(\d{4})\b/.exec(text)?.[1],
-    release: /\b(?:2\dh[12]|1[5-9]0[3-9]|1511|2004)\b/.exec(text)?.[0],
-    track: /\b(?:2\dh[12]|1[5-9]0[3-9]|1511|2004) \(?([ew])\b/.exec(text)?.[1],
-    servicePack: /\bsp\d\b/.exec(text)?.[0],
-  };
-
+  const parts = readParts(text);
   const matching = product.cycles.filter(
     (cycle) => parts.build === undefined || buildOf(cycle) === parts.build,
   );
@@ -56,6 +56,26 @@ export function findWindowsCycle(index: SnapshotIndex, product: Product, text: s
   return product.name === 'windows'
     ? findClientCycle(index, product, matching, parts)
     : findServerCycle(product, matching, parts);
+}
+
+/**
+ * The cycles of the Windows edition a text names, such as `ltsc` or `pro`, by the same rules a whole
+ * version is read with. Empty when it names none. `text` must be folded and contracted.
+ */
+export function keepWindowsEdition(cycles: readonly Cycle[], text: string): readonly Cycle[] {
+  const edition = keepEdition(cycles, readParts(text));
+  return edition.named === 'none' ? [] : edition.cycles;
+}
+
+function readParts(text: string): WindowsText {
+  return {
+    text,
+    words: new Set(text.match(/[a-z0-9.]+/g) ?? []),
+    build: /(?<!\d)[12]\d{4}(?!\d)/.exec(text)?.[0] ?? /\b[56]\.\d\.(\d{4})\b/.exec(text)?.[1],
+    release: /\b(?:2\dh[12]|1[5-9]0[3-9]|1511|2004)\b/.exec(text)?.[0],
+    track: /\b(?:2\dh[12]|1[5-9]0[3-9]|1511|2004) \(?([ew])\b/.exec(text)?.[1],
+    servicePack: /\bsp\d\b/.exec(text)?.[0],
+  };
 }
 
 /* ---------- Windows ---------- */
@@ -71,9 +91,15 @@ function findClientCycle(
   if (names(words, ...(SEPARATE_PRODUCT_WORDS.get('windows') ?? []))) return elsewhere();
 
   const version = findClientVersion(parts);
-  const servicing = /\blts[bc]\D{0,4}(20\d\d)\b|\b(20\d\d)\D{0,4}lts[bc]\b/.exec(text);
+  const servicing = /\blts[bc]\D{0,4}(20\d\d)\b|\b(20\d\d)\D{0,20}lts[bc]\b/.exec(text);
   const servicingYear = servicing?.[1] ?? servicing?.[2];
-  if (!build && !version && !release && !servicingYear) return withoutNumber(product, words);
+  if (!build && !version && !release && !servicingYear) {
+    // `2019 laptop`, `2000 SP4`: the year may be one of the server, but the text does not settle it.
+    const isServerYear = SERVER_YEAR.test(text) && !names(words, ...CLIENT_EDITIONS);
+    return isServerYear
+      ? elsewhere(index.byName.get('windows-server'))
+      : withoutNumber(product, words);
+  }
 
   let left = cycles.filter((cycle) => isServicePack(cycle, parts.servicePack));
   if (version) left = left.filter((cycle) => partsOf(cycle)[0] === version);
@@ -88,14 +114,17 @@ function findClientCycle(
     );
   }
   const edition = keepEdition(left, parts);
-  const by: MatchedBy = build ? 'build' : edition.named ? 'edition' : 'name';
+  const by: MatchedBy = build ? 'build' : edition.named === 'one' ? 'edition' : 'name';
   return fromCandidates(edition.cycles, by);
 }
 
 function findClientVersion({ text, words }: WindowsText): string | undefined {
   for (const [name, version] of NAMED_VERSIONS) if (words.has(name)) return version;
-  return /(?<![\d.])(?:7|8\.1|8|10|11)(?![\d.])/.exec(text)?.[0];
+  return /(?<![\d.])(?:7|8\.1|8|10|11)(?![\d.])/.exec(text.replace(DATE, ' '))?.[0];
 }
+
+/** `2022-10-05`, `10/11/2022`: the month of a date is no version of Windows. */
+const DATE = /\b(?:20\d\d[-/.]\d\d?(?:[-/.]\d\d?)?|\d\d?[-/.]\d\d?[-/.]20\d\d)\b/g;
 
 /**
  * Keeps the cycles of the edition the text names. `w` cycles are Home and Pro, `e` cycles Enterprise
@@ -104,28 +133,28 @@ function findClientVersion({ text, words }: WindowsText): string | undefined {
 function keepEdition(
   cycles: readonly Cycle[],
   { track, words }: WindowsText,
-): { cycles: readonly Cycle[]; named: boolean } {
+): { cycles: readonly Cycle[]; named: 'none' | 'one' | 'several' } {
   const isLongTerm = names(words, 'ltsc', 'ltsb', 'lts');
   const left = isLongTerm ? cycles.filter((cycle) => partsOf(cycle).includes('lts')) : cycles;
   const without = (...tracks: string[]) =>
     left.filter((cycle) => !partsOf(cycle).some((part) => tracks.includes(part)));
 
   if (words.has('iot')) {
-    return { named: true, cycles: left.filter((cycle) => partsOf(cycle).includes('iot')) };
+    return { named: 'one', cycles: left.filter((cycle) => partsOf(cycle).includes('iot')) };
   }
   // `Pro Education` is one edition. Any other pair contradicts itself, so both tracks stay open.
   const isConsumer = track === 'w' || names(words, ...CONSUMER_EDITIONS);
   const isVolume = track === 'e' || names(words, ...VOLUME_EDITIONS);
   const isProEducation = words.has('education') && !names(words, 'home', 'enterprise');
   if (isConsumer && isVolume && !isProEducation)
-    return { named: false, cycles: without('iot', 'lts') };
+    return { named: 'several', cycles: without('iot', 'lts') };
   if (isConsumer) {
-    return { named: true, cycles: without('e', 'lts', 'iot') };
+    return { named: 'one', cycles: without('e', 'lts', 'iot') };
   }
   if (isVolume) {
-    return { named: true, cycles: isLongTerm ? without('w', 'iot') : without('w', 'iot', 'lts') };
+    return { named: 'one', cycles: isLongTerm ? without('w', 'iot') : without('w', 'iot', 'lts') };
   }
-  return { named: isLongTerm, cycles: left };
+  return { named: isLongTerm ? 'one' : 'none', cycles: left };
 }
 
 /* ---------- Windows Server ---------- */
@@ -136,15 +165,17 @@ function keepEdition(
  */
 function findServerCycle(product: Product, cycles: readonly Cycle[], parts: WindowsText): CycleHit {
   const { build, release, servicePack, text, words } = parts;
-  const year = /\b(?:2000|2003|2008|2012|2016|2019|202[25-9]|20[3-9]\d)\b/.exec(text)?.[0];
+  const year = SERVER_YEAR.exec(text)?.[0];
   const isSeparateRelease = release !== undefined && SERVER_RELEASES.get(year ?? '') !== release;
 
   if (year && !isSeparateRelease) {
     const named = cycles.filter(
       (cycle) => partsOf(cycle)[0] === year && partsOf(cycle).includes('r2') === words.has('r2'),
     );
+    // Only the last service pack of 2008 is recorded, and an earlier one ended sooner.
+    const recordsPacks = named.some((cycle) => partsOf(cycle).some((part) => /^sp\d$/.test(part)));
     const packed = named.filter((cycle) => partsOf(cycle).includes(servicePack ?? ''));
-    return fromCandidates(packed.length > 0 ? packed : named, 'name');
+    return fromCandidates(servicePack && recordsPacks ? packed : named, 'name');
   }
   if (release) {
     const [named] = cycles.filter((cycle) => partsOf(cycle)[0] === release);

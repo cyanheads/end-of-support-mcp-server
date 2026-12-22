@@ -32,14 +32,16 @@ export function compact(text: string): string {
 
 /**
  * Folds the text and shortens spelled-out patch levels to the form release names use: `service pack
- * 3` and `sp 3` to `sp3`, `12c release 2` to `12c r2`. A release followed by a dotted number is a version, as in
- * `release 8.9`, and stays.
+ * 3` and `sp 3` to `sp3`, `12c release 2` to `12c r2`, `2012R2` to `2012 r2`, `2008R2SP1` to `2008 r2
+ * sp1`. A release followed by a dotted number is a version, as in `release 8.9`, and stays.
  */
 export function contract(text: string): string {
   return fold(text)
     .replace(/\bservice pack (\d)/g, 'sp$1')
     .replace(/\bcumulative update (\d)/g, 'cu$1')
     .replace(/\b(cu|sp) (?=\d)/g, '$1')
+    .replace(/\b(20\d\d)[ -]?(r\d)(?=[a-z])/g, '$1 $2 ')
+    .replace(/\b(20\d\d)(?=(?:r|sp)\d(?!\d))/g, '$1 ')
     .replace(/\b(\d\w{0,7}) release (\d)\b(?!\.)/g, '$1 r$2')
     .replace(/\bupdate (\d)/g, 'u$1')
     .replace(/\btechnology level (\d)/g, 'tl$1');

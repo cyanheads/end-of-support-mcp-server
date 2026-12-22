@@ -21,6 +21,7 @@ import {
   SEPARATE_MAC_EDITIONS,
   SEPARATE_PRODUCT_WORDS,
   WINDOWS_FAMILY,
+  YEAR_EDITIONS,
 } from '@/services/resolver/resolver-tables.js';
 import { catalogBody, catalogIndex, productNamed } from '../../helpers/catalog.js';
 import { outline } from '../../helpers/resolution.js';
@@ -51,6 +52,7 @@ describe('server tables', () => {
     ['repositories', IMAGE_REPOSITORIES.values()],
     ['Java vendors', JAVA_VENDOR_MARKERS.map(([, product]) => product)],
     ['editions', EDITION_WORDS.keys()],
+    ['editions of a year', YEAR_EDITIONS.keys()],
     ['separate products', SEPARATE_PRODUCT_WORDS.keys()],
     ['Mac editions', SEPARATE_MAC_EDITIONS],
     ['build numbers', BUILD_NUMBERED],

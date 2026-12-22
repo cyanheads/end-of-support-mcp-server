@@ -33,6 +33,11 @@ describe('normalization', () => {
     ['sp', 'sp'],
     ['update 2', 'u2'],
     ['12c Release 2', '12c r2'],
+    ['2012R2', '2012 r2'],
+    ['2008R2SP2', '2008 r2 sp2'],
+    ['2008-R2SP1', '2008 r2 sp1'],
+    ['2012 R2Standard', '2012 r2 standard'],
+    ['r535', 'r535'],
     ['release 8.9', 'release 8.9'],
     ['8 release 8.9', '8 release 8.9'],
   ])('contracts "%s" to "%s"', (text, short) => {

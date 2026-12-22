@@ -2298,7 +2298,10 @@
     "product": "gcr.io/distroless/nodejs20-debian12",
     "expect": { "outcome": "product_not_found" }
   },
-  { "product": "public.ecr.aws/lambda/python:3.9", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "public.ecr.aws/lambda/python:3.9",
+    "expect": { "outcome": "matched", "product": "aws-lambda", "cycle": "python3.9" }
+  },
   { "product": "amazon/aws-cli:2.13", "expect": { "outcome": "product_not_found" } },
   {
     "product": "opensearchproject/opensearch:2.11.0",
@@ -3416,7 +3419,10 @@
     "expect": { "outcome": "matched", "product": "macos", "cycle": "10.9" }
   },
   { "product": "MacBook Pro M1 Ventura", "expect": { "outcome": "product_not_found" } },
-  { "product": "PRETTY_NAME=\"Ubuntu 20.04.6 LTS\"", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "PRETTY_NAME=\"Ubuntu 20.04.6 LTS\"",
+    "expect": { "outcome": "matched", "product": "ubuntu", "cycle": "20.04" }
+  },
   {
     "product": "Red Hat Enterprise Linux Server release 7.9 (Maipo)",
     "expect": { "outcome": "matched", "product": "rhel", "cycle": "7" }

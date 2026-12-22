@@ -9,8 +9,18 @@ import { BRANCH_COMPONENTS, cyclesInBranch, isBuild } from './build-number.js';
 import { cyclesOf, findsCycle, fromCandidates, matched, oneOf } from './cycle-hit.js';
 import { listNumbers, sharesScale } from './cycle-numbers.js';
 import { findModel } from './find-model.js';
-import { compact, compareNumbers, contract, fold, startsWithNumbers, words } from './normalize.js';
-import { FLOATING_WORDS, QUALIFIERS, WINDOWS_FAMILY } from './resolver-tables.js';
+import { findRuntime } from './find-runtime.js';
+import {
+  compact,
+  compareNumbers,
+  contract,
+  fold,
+  numericParts,
+  startsWithNumbers,
+  words,
+} from './normalize.js';
+import { findDistribution, findNamedProduct, orOtherProduct } from './other-product.js';
+import { CYCLE_ALIASES, FLOATING_WORDS, QUALIFIERS, WINDOWS_FAMILY } from './resolver-tables.js';
 import type { CycleHit } from './resolver-types.js';
 import { type LocatedToken, readVersionTokens } from './version-token.js';
 import { findWindowsCycle } from './windows-cycles.js';
@@ -34,6 +44,9 @@ export function findCycle(index: SnapshotIndex, product: Product, version: strin
   }
   const exact = findByName(product, text);
   if (exact) return exact;
+
+  const runtime = product.name === 'aws-lambda' ? findRuntime(product, text) : undefined;
+  if (runtime) return runtime;
 
   const named = findByCodename(product, text);
   if (named) return agreeWithNumber(index, product, named);
@@ -69,12 +82,22 @@ function findByName(product: Product, text: string): CycleHit | undefined {
   const keys = new Set(
     spellings.flatMap((key) => [key, key.replace(/^(?:version|release|ver|v)(?=\d)/, '')]),
   );
+  // `java8` is a runtime of AWS Lambda, and `Java 8` is what three of them are called.
+  const isIdentifier = (cycle: Cycle) => product.name !== 'aws-lambda' || text.includes(cycle.name);
   for (const field of ['name', 'label', 'baseLabel'] as const) {
-    const hits = product.cycles.filter((cycle) => keys.has(cycle.keys[field]));
+    const hits = product.cycles.filter(
+      (cycle) => keys.has(cycle.keys[field]) && (field !== 'name' || isIdentifier(cycle)),
+    );
     const [first, ...rest] = hits;
     if (!first) continue;
     if (rest.length > 0) return { kind: 'ambiguous', cycles: hits };
-    return withServicePacks(product, first) ?? matched(first, 'name', finerCycles(product, first));
+    // `Java 8 (AL1)` says more than `Java 8`, which its other builds are called as well.
+    const isWrittenOut =
+      !first.keys.numbers && field === 'label' && first.keys.label !== first.keys.baseLabel;
+    return (
+      withServicePacks(product, first) ??
+      matched(first, 'name', isWrittenOut ? [] : finerCycles(product, first))
+    );
   }
   return;
 }
@@ -108,10 +131,10 @@ function isServicePack(cycle: Cycle): boolean {
   return cycle.keys.suffix.some((word) => /^sp\d/.test(word));
 }
 
-/** Other cycles under the same number: `4.7.1` and `4.7.2` for `4.7`. */
+/** Other cycles under the same number or name: `4.7.1` for `4.7`, `java11.al2023` for `java11`. */
 function finerCycles(product: Product, cycle: Cycle): Cycle[] {
   const { numbers } = cycle.keys;
-  if (!numbers) return [];
+  if (!numbers) return product.cycles.filter(({ name }) => name.startsWith(`${cycle.name}.`));
   return product.cycles.filter(
     (other) =>
       other !== cycle && other.keys.numbers && startsWithNumbers(other.keys.numbers, numbers),
@@ -132,9 +155,12 @@ interface NamedCycles {
  */
 function findByCodename(product: Product, text: string): NamedCycles | undefined {
   const own = withoutOwnName(product, codenameWords(text));
-  const codenames = product.cycles.flatMap((cycle) =>
-    cycle.codename ? [{ cycle, name: codenameWords(fold(cycle.codename)) }] : [],
-  );
+  const aliases = [...(CYCLE_ALIASES.get(product.name) ?? [])];
+  const codenames = product.cycles.flatMap((cycle) => {
+    const names = aliases.filter(([, name]) => name === cycle.name).map(([alias]) => alias);
+    if (cycle.codename) names.push(cycle.codename);
+    return names.map((name) => ({ cycle, name: codenameWords(fold(name)) }));
+  });
   // A codename may be a number itself, as Visual Studio's are, so the start is looked at first.
   const leads = codenames.filter(({ name }) => name.every((word, at) => own[at] === word));
   const followsNumber = leads.length === 0 && /^v?\d/.test(own[0] ?? '');
@@ -199,10 +225,35 @@ function findByWords(index: SnapshotIndex, product: Product, text: string): Cycl
   if (own.length === 0) return onlyCycle(product);
   const named = product.cycles.filter(
     ({ keys, name }) =>
-      own.every((word) => keys.words.has(word) || QUALIFIERS.has(word)) &&
-      words(name.replace(/[-_]/g, ' ')).every((word) => own.includes(word)),
+      own.every((word) => keys.words.has(word) || QUALIFIERS.has(word) || PATCH_LEVEL.test(word)) &&
+      nameWords(name).every((word) => own.includes(word)),
   );
-  return orOtherProduct(index, product, text, fromCandidates(named, 'name'));
+  const hit = named.length > 0 ? fromCandidates(named, 'name') : findUnfinished(product, text);
+  return orOtherProduct(index, product, text, hit ?? { kind: 'none', nearest: [] });
+}
+
+/** What can follow a release's name without changing it: `Subscription Edition RTM`, `CU2`. */
+const PATCH_LEVEL = /^(?:rtm|(?:cu|su|kb)\d+)$/;
+
+function nameWords(name: string): string[] {
+  return words(name.replace(/[-_]/g, ' '));
+}
+
+/**
+ * Looks for cycles named in words that hold all of the text: `Standard 7` is `standard-7-sp1`, the
+ * only service pack recorded for it. A name with any other word left unsaid is only a candidate.
+ */
+function findUnfinished(product: Product, text: string): CycleHit | undefined {
+  const own = withoutOwnName(product, nameWords(text)).filter((word) => !QUALIFIERS.has(word));
+  if (own.length === 0) return;
+  const holding = product.cycles.filter(
+    ({ keys }) => !keys.numbers && own.every((word) => keys.words.has(word)),
+  );
+  const [only, ...others] = holding.filter(({ name }) =>
+    nameWords(name).every((word) => own.includes(word) || /^sp\d+$/.test(word)),
+  );
+  if (only && others.length === 0) return matched(only, 'name');
+  return holding.length > 0 ? oneOf(holding) : undefined;
 }
 
 function withoutOwnName(product: Product, spoken: readonly string[]): readonly string[] {
@@ -243,21 +294,40 @@ function findByToken(
   text: string,
   token: LocatedToken,
 ): CycleHit {
-  const other = findNamedProduct(index, product, wordsBefore(product, text, token), 'end');
+  const before = wordsBefore(product, text, token);
+  const named = findNamedProduct(index, product, before, 'end');
+  const isKernel = (named ?? product).name === 'linux';
+  const other = (isKernel && findSystemRelease(index, product, before, token)) || named;
   if (other) return { kind: 'none', nearest: [], elsewhere: other };
 
-  const spoken = new Set(words(text.replace(/[-_]/g, ' ')));
+  const spoken = new Set(nameWords(text));
   return (
     findByNumberWord(product, token) ??
     findByPrefix(product, token, spoken) ??
     findByLabelNumber(product, token, spoken) ??
+    findBySoftwareNumber(product, token) ??
     findByBuild(product, product.cycles, token, BRANCH_COMPONENTS) ??
     findCoarser(product, token) ??
+    findUnfinished(product, text) ??
     orOtherProduct(index, product, text, {
       kind: 'none',
       nearest: findNearest(product, token.numbers),
     })
   );
+}
+
+/**
+ * The distribution that a number behind the word Linux is a release of: `CentOS Linux 7`. When it has
+ * no such release the number is the kernel's.
+ */
+function findSystemRelease(
+  index: SnapshotIndex,
+  product: Product,
+  before: readonly string[],
+  token: LocatedToken,
+): Product | undefined {
+  const system = findDistribution(index, product, before);
+  return system && findsCycle(findCycle(index, system, token.text)) ? system : undefined;
 }
 
 /** The words in front of a number that may name the product it belongs to. */
@@ -316,6 +386,17 @@ function findByLabelNumber(
   return group.length > 0
     ? chooseVariant(product, group, token, token.numbers.length, spoken)
     : undefined;
+}
+
+/**
+ * Cycles that give the version of the software they run beside their own number: Aurora `3 (MySQL 8.0)`.
+ */
+function findBySoftwareNumber(product: Product, token: LocatedToken): CycleHit | undefined {
+  const group = product.cycles.filter(({ label }) => {
+    const number = /\([\p{L} ]+ (?<number>\d+(?:\.\d+)+)\)$/u.exec(label)?.groups?.number;
+    return number !== undefined && startsWithNumbers(token.numbers, numericParts(number));
+  });
+  return group.length > 0 ? fromCandidates(group, 'version') : undefined;
 }
 
 /**
@@ -419,53 +500,4 @@ function findNearest(product: Product, numbers: readonly number[]): Cycle[] {
 
 function sameNumbers(a: readonly number[], b: readonly number[]): boolean {
   return a.length === b.length && startsWithNumbers(a, b);
-}
-
-/* ---------- other products ---------- */
-
-/** Turns a miss into one that names the other product, when the text begins with or names one. */
-function orOtherProduct(
-  index: SnapshotIndex,
-  product: Product,
-  text: string,
-  hit: CycleHit,
-): CycleHit {
-  if (hit.kind !== 'none' || hit.elsewhere) return hit;
-  const spoken = words(text);
-  const number = spoken.findIndex((word) => /\d/.test(word));
-  const other =
-    findNamedProduct(index, product, spoken, 'start') ??
-    findNamedProduct(index, product, spoken.slice(0, Math.max(number, 0)), 'end');
-  return other ? { kind: 'none', nearest: [], elsewhere: other } : hit;
-}
-
-/**
- * The other product whose name stands at one end of the words. A name that is part of this product's
- * own, or of its cycles, is not another product: `PostgreSQL` in Amazon RDS for PostgreSQL.
- */
-function findNamedProduct(
-  index: SnapshotIndex,
-  product: Product,
-  spoken: readonly string[],
-  end: 'end' | 'start',
-): Product | undefined {
-  for (let count = Math.min(MAX_NAME_WORDS, spoken.length); count > 0; count--) {
-    const name = end === 'start' ? spoken.slice(0, count) : spoken.slice(-count);
-    const [other, ...rest] = index.names.get(name.join('')) ?? [];
-    if (!other) continue;
-    return rest.length > 0 || other === product || isOwnName(product, other, name)
-      ? undefined
-      : other;
-  }
-  return;
-}
-
-function isOwnName(product: Product, other: Product, name: readonly string[]): boolean {
-  const { nameWords, vocabulary } = product.terms;
-  // Some distributions have `linux` in an alias, but on its own it names the kernel.
-  if (product.category === 'os' && other.name === 'linux') return false;
-  if (name.every((word) => nameWords.has(word) || vocabulary.has(word))) return true;
-  return [other.name, other.label, ...other.aliases].some((spelling) =>
-    words(spelling).every((word) => nameWords.has(word)),
-  );
 }

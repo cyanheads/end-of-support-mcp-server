@@ -6,7 +6,7 @@
 
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import type { UpstreamRelease } from '@/services/snapshot/upstream-schema.js';
+import type { UpstreamProduct, UpstreamRelease } from '@/services/snapshot/upstream-schema.js';
 import { catalogBody, productNamed } from '../../helpers/catalog.js';
 import { type Outline, outline } from '../../helpers/resolution.js';
 
@@ -20,42 +20,77 @@ const cases: ResolverCase[] = JSON.parse(
   readFileSync(new URL('../../fixtures/resolver-cases.json', import.meta.url), 'utf8'),
 );
 const products = catalogBody().result;
-const releases = products.flatMap((product) =>
-  product.releases.map((release) => ({ product, release })),
-);
+
+/** One case per product, so no test walks the whole catalog. */
+const catalog = products.map((product) => [product.name, product] as const);
+
+/** The longest list one case asks for. Phone makers have hundreds of models. */
+const CHUNK_SIZE = 100;
+
+/** Every release, in one case for each product or for each part of a long one. */
+const releaseChunks = products.flatMap((product) => {
+  const { name, releases } = product;
+  const starts = releases.flatMap((_, i) => (i % CHUNK_SIZE === 0 ? [i] : []));
+  return starts.map((start) => ({
+    name,
+    product,
+    releases: releases.slice(start, start + CHUNK_SIZE),
+    title: starts.length > 1 ? `${name} from ${start}` : name,
+  }));
+});
 
 /** Cycles whose bare name people use for a whole series, so naming one exactly does not settle it. */
-const SERIES_NAMES = [
-  'mssqlserver 10.00',
-  'mssqlserver 10.50-r2',
-  'mssqlserver 11.0',
-  'mssqlserver 12.0',
-  'mssqlserver 13.0',
-  'mssqlserver 9.0',
-  'samsung-galaxy-tab galaxy-tab-active',
-  'samsung-mobile galaxy-z-flip',
-  'samsung-mobile gear-s',
-  'surface go',
-  'surface pro',
-  'windows-server 2003',
-];
+const SERIES_NAMES: ReadonlyMap<string, readonly string[]> = new Map([
+  ['mssqlserver', ['10.00', '10.50-r2', '11.0', '12.0', '13.0', '9.0']],
+  ['samsung-galaxy-tab', ['galaxy-tab-active']],
+  ['samsung-mobile', ['galaxy-z-flip', 'gear-s']],
+  ['surface', ['go', 'pro']],
+  ['windows-server', ['2003']],
+]);
+
+/** Cycles that are also what the product is called: `SQLite 3`, `pgAdmin 4`. */
+const PRODUCT_NAMES: ReadonlyMap<string, readonly string[]> = new Map([
+  ['pgadmin', ['4']],
+  ['sqlite', ['3']],
+]);
+
+/** Cycles whose newest patch belongs to a finer one, or to the plain one beside an LTS. */
+const COVERED_PATCHES: ReadonlyMap<string, readonly string[]> = new Map([
+  ['amazon-rds-mysql', ['8.0']],
+  ['horizon', ['7']],
+  ['mulesoft-runtime', ['4.6-lts', '4.9-lts']],
+  ['unity', ['2021']],
+]);
 
 /** Every product a result names as an answer. */
 const productsIn = (found: Outline) =>
   found.product ? [found.product] : Object.keys(found.candidates ?? {});
 
-/** The cycles, as `product cycle`, that `ask` does not match. */
+/** The names of the releases that `ask` does not match. */
 function unmatched(
-  listed: typeof releases,
-  ask: (product: string, release: UpstreamRelease) => Outline,
+  product: UpstreamProduct,
+  releases: readonly UpstreamRelease[],
+  ask: (release: UpstreamRelease) => Outline,
 ): string[] {
-  return listed
-    .filter(({ product, release }) => {
-      const found = ask(product.name, release);
+  return releases
+    .filter((release) => {
+      const found = ask(release);
       return found.product !== product.name || found.cycle !== release.name;
     })
-    .map(({ product, release }) => `${product.name} ${release.name}`)
+    .map(({ name }) => name)
     .toSorted();
+}
+
+/** The releases whose newest patch counts on from their name. */
+function listPatched({ name: product, releases }: UpstreamProduct): UpstreamRelease[] {
+  // Editions of Windows share a build, and a model has no patches.
+  if (product === 'windows' || productNamed(product).hasModels) return [];
+  return releases.filter(({ latest, name }) => {
+    const number = /^\d+(?:\.\d+)*/.exec(name)?.[0];
+    // Java before 5 has a test of its own.
+    if (product === 'oracle-jdk' && /^1\./.test(name)) return false;
+    return number !== undefined && latest && `${latest.name}.`.startsWith(`${number}.`);
+  });
 }
 
 describe('recorded cases', () => {
@@ -77,31 +112,24 @@ describe('recorded cases', () => {
 });
 
 describe('every product of the catalog', () => {
-  it('is found by its name, label, and aliases', () => {
-    const lost = products.flatMap(({ aliases, label, name }) =>
-      [name, label, ...aliases].filter((spelling) => outline(spelling).product !== name),
-    );
+  it.each(catalog)('%s is found by its name, label, and aliases', (_, product) => {
+    const { aliases, label, name } = product;
+    const lost = [name, label, ...aliases].filter((spelling) => outline(spelling).product !== name);
     expect(lost).toEqual([]);
   });
 
-  it('is found by each of its CPEs and purls', () => {
-    const lost = products.flatMap(({ identifiers, name }) =>
-      identifiers
-        .filter(({ type }) => type === 'cpe' || type === 'purl')
-        .filter(({ id }) => !productsIn(outline(id)).includes(name))
-        .map(({ id }) => `${name}: ${id}`),
-    );
+  it.each(catalog)('%s is found by each of its CPEs and purls', (_, { identifiers, name }) => {
+    const lost = identifiers
+      .filter(({ type }) => type === 'cpe' || type === 'purl')
+      .filter(({ id }) => !productsIn(outline(id)).includes(name));
     expect(lost).toEqual([]);
   });
 
-  it.each<[string, (name: string, label: string, cycle: string) => string]>([
-    ['between its name and the version', (_, label, cycle) => `${label} zqxj ${cycle}`],
-    ['in front of its name', (_, label, cycle) => `zqxj ${label} ${cycle}`],
-    ['as the namespace of its image', (name) => `zqxj/${name}:1.2.3`],
-  ])('is missed when an unknown word stands %s', (_, write) => {
-    const found = products
-      .map(({ label, name, releases: [newest] }) => write(name, label, newest?.name ?? '1'))
-      .filter((text) => !outline(text).outcome.endsWith('_not_found'));
+  it.each(catalog)('%s is missed beside an unknown word', (_, { label, name, releases }) => {
+    const cycle = releases[0]?.name ?? '1';
+    const found = [`${label} zqxj ${cycle}`, `zqxj ${label} ${cycle}`, `zqxj/${name}:1.2.3`].filter(
+      (text) => !outline(text).outcome.endsWith('_not_found'),
+    );
     expect(found).toEqual([]);
   });
 
@@ -119,58 +147,61 @@ describe('every product of the catalog', () => {
 });
 
 describe('every cycle of the catalog', () => {
-  it('is found by its name, except the twelve that name a series', () => {
-    expect(releases).toHaveLength(9618);
-    expect(unmatched(releases, (product, { name }) => outline(product, name))).toEqual(
-      SERIES_NAMES,
-    );
-  });
-
-  it('keeps itself among the candidates when its name means a series', () => {
-    for (const listed of SERIES_NAMES) {
-      const [product = '', cycle] = listed.split(' ');
-      const found = outline(product, cycle);
-      expect(found.outcome, listed).toBe('ambiguous_cycle');
-      expect(found.cycles, listed).toContain(cycle);
+  it('is covered by the tests below', () => {
+    expect(releaseChunks.flatMap(({ releases }) => releases)).toHaveLength(9618);
+    expect([...SERIES_NAMES.values()].flat()).toHaveLength(12);
+    expect(products.flatMap(listPatched).length).toBeGreaterThan(6000);
+    const names = new Set(products.map(({ name }) => name));
+    for (const exceptions of [SERIES_NAMES, PRODUCT_NAMES, COVERED_PATCHES]) {
+      expect([...exceptions.keys()].filter((name) => !names.has(name))).toEqual([]);
     }
   });
 
-  it('is found when its name follows the product in one text', () => {
-    // `SQLite 3` and `pgAdmin 4` are also what the products are called.
-    const alsoProductNames = ['pgadmin 4', 'sqlite 3'];
-    expect(unmatched(releases, (product, { name }) => outline(`${product} ${name}`))).toEqual(
-      [...SERIES_NAMES, ...alsoProductNames].toSorted(),
-    );
+  /** The exceptions among the releases of one case. */
+  const among = (releases: readonly UpstreamRelease[], exceptions: readonly string[] = []) =>
+    exceptions.filter((exception) => releases.some(({ name }) => name === exception));
+
+  it.each(releaseChunks)('of $title is found by its name', ({ name, product, releases }) => {
+    const lost = unmatched(product, releases, (release) => outline(name, release.name));
+    expect(lost).toEqual(among(releases, SERIES_NAMES.get(name)));
   });
 
-  it('is found by its newest patch', () => {
-    const numbered = releases.filter(({ product, release: { latest, name } }) => {
-      const number = /^\d+(?:\.\d+)*/.exec(name)?.[0];
-      const isScaled = number && latest && `${latest.name}.`.startsWith(`${number}.`);
-      // Editions of Windows share a build, and Java before 5 has a test of its own.
-      const isApart =
-        product.name === 'windows' || (product.name === 'oracle-jdk' && /^1\./.test(name));
-      return isScaled && !isApart && !productNamed(product.name).hasModels;
-    });
-    expect(numbered.length).toBeGreaterThan(6000);
-    // A finer cycle, or the plain one beside an LTS, covers the newest patch of these.
-    expect(unmatched(numbered, (product, { latest }) => outline(product, latest?.name))).toEqual([
-      'amazon-rds-mysql 8.0',
-      'horizon 7',
-      'mulesoft-runtime 4.6-lts',
-      'mulesoft-runtime 4.9-lts',
-      'unity 2021',
-    ]);
-  });
+  it.each([...SERIES_NAMES].flatMap(([name, cycles]) => cycles.map((cycle) => [name, cycle])))(
+    'stays among the candidates when its name means a series: %s %s',
+    (product, cycle) => {
+      const found = outline(product, cycle);
+      expect(found.outcome).toBe('ambiguous_cycle');
+      expect(found.cycles).toContain(cycle);
+    },
+  );
 
-  it('is an answer to its codename', () => {
-    const lost = releases
-      .filter(({ release: { codename } }) => codename)
-      .filter(({ product, release: { codename, name } }) => {
-        const { cycle, cycles = [] } = outline(product.name, codename ?? '');
+  it.each(releaseChunks)(
+    'of $title is found when its name follows the product',
+    ({ name, product, releases }) => {
+      const lost = unmatched(product, releases, (release) => outline(`${name} ${release.name}`));
+      expect(lost).toEqual(among(releases, SERIES_NAMES.get(name) ?? PRODUCT_NAMES.get(name)));
+    },
+  );
+
+  it.each(catalog.filter(([, product]) => listPatched(product).length > 0))(
+    'of %s is found by its newest patch',
+    (name, product) => {
+      const lost = unmatched(product, listPatched(product), ({ latest }) =>
+        outline(name, latest?.name),
+      );
+      expect(lost).toEqual(COVERED_PATCHES.get(name) ?? []);
+    },
+  );
+
+  it.each(catalog.filter(([, { releases }]) => releases.some(({ codename }) => codename)))(
+    'of %s is an answer to its codename',
+    (product, { releases }) => {
+      const lost = releases.filter(({ codename, name }) => {
+        if (!codename) return false;
+        const { cycle, cycles = [] } = outline(product, codename);
         return cycle !== name && !cycles.includes(name);
-      })
-      .map(({ product, release }) => `${product.name} ${release.name} '${release.codename}'`);
-    expect(lost).toEqual([]);
-  });
+      });
+      expect(lost.map(({ name }) => name)).toEqual([]);
+    },
+  );
 });

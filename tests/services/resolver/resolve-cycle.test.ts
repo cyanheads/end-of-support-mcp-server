@@ -367,6 +367,151 @@ describe('Windows', () => {
     });
   });
 
+  it.each([
+    ['Windows 2016', undefined, '2016'],
+    ['Windows 2019 Standard', undefined, '2019'],
+    ['Windows 2022 Datacenter', undefined, '2022'],
+    ['Windows 2019 Std', undefined, '2019'],
+    ['Windows 2019 DC VM', undefined, '2019'],
+    ['Windows 2012 R2', undefined, '2012-r2'],
+    ['Win2012R2', undefined, '2012-r2'],
+    ['Windows Server 2012R2', undefined, '2012-r2'],
+    ['Microsoft Windows 2008', undefined, '2008-sp2'],
+    ['Windows 2008 Enterprise', undefined, '2008-sp2'],
+    ['Windows 2000 Server', undefined, '2000'],
+    ['Windows', 'Server 2019', '2019'],
+    ['Windows', '2022', '2022'],
+    ['windows', '2019 (1809)', '2019'],
+    ['Windows 2019', '10.0.17763', '2019'],
+    ['Windows 2019', '10.0.17763.5329', '2019'],
+    ['Windows', '2019 (OS Build 17763.5329)', '2019'],
+    ['Windows 2012 R2', '6.3.9600', '2012-r2'],
+    ['Windows 2022 21H2', undefined, '2022'],
+    ['Windows 2022 Datacenter Azure Edition', undefined, '2022'],
+    ['Windows 2019 Standard Edition 64-bit', undefined, '2019'],
+    ['Windows 2016 Datacenter Evaluation x86_64', undefined, '2016'],
+    ['Windows Web Server 2008 SP2', undefined, '2008-sp2'],
+    ['Windows 2000 Advanced Server', undefined, '2000'],
+    ['Windows', 'Server 2019, purchased in May', '2019'],
+    ['cpe:/o:microsoft:windows_2003_server:-:sp2', undefined, '2003-sp2'],
+  ])('with a year of Windows Server is that release: %s %s', (text, version, cycle) => {
+    expect(outline(text, version)).toMatchObject({
+      outcome: 'matched',
+      product: 'windows-server',
+      cycle,
+    });
+  });
+
+  it.each([
+    ['Windows', 'laptop from 2019'],
+    ['Windows', 'Dell XPS 2019'],
+    ['Windows', 'installed 2019'],
+    ['Windows', '2019, purchased'],
+    ['Windows', '2022.05'],
+    ['Windows', '2022-10-05'],
+    ['Windows', 'installed 10/11/2022'],
+    ['Windows 2022 laptop', undefined],
+    ['Windows 2019 VM on Dell', undefined],
+    ['Windows 2016 Nano', undefined],
+    ['Windows 2019 2022', undefined],
+    ['Windows 2019 R2 build 20348', undefined],
+    ['Windows Enterprise 2012', undefined],
+    ['Windows Enterprise 2019', undefined],
+    ['Windows Enterprise 2022', undefined],
+    ['Windows Enterprise 2025', undefined],
+    ['Windows 2019 Web', undefined],
+  ])(
+    'with a year and a word nothing explains only names Windows Server: %s %s',
+    (text, version) => {
+      expect(outline(text, version)).toEqual({
+        outcome: 'cycle_not_found',
+        product: 'windows',
+        nearest: [],
+        elsewhere: 'windows-server',
+      });
+    },
+  );
+
+  const banner = (build: string, year: string) =>
+    `Microsoft Windows [Version ${build}]\n(c) ${year} Microsoft Corporation. All rights reserved.`;
+
+  it.each([
+    ['windows', banner('6.2.9200', '2012'), '8'],
+    [banner('6.2.9200', '2012'), undefined, '8'],
+    ['windows', banner('10.0.18362.1', '2019'), '10-1903'],
+    ['windows', 'OS Build 19045.3803 installed 2022', '10-22h2'],
+    ['windows', '22H2 (OS Build 19045.3803) installed 2022-10-05', '10-22h2'],
+  ])(
+    'with a year that is no version is the client release beside it: %s %s',
+    (text, version, cycle) => {
+      expect(outline(text, version)).toMatchObject({
+        outcome: 'matched',
+        product: 'windows',
+        cycle,
+      });
+    },
+  );
+
+  it.each([
+    [banner('10.0.18363.1556', '2019'), ['10-1909-e', '10-1909-w']],
+    [banner('10.0.14393', '2016'), ['10-1607-e', '10-1607-e-lts', '10-1607-w']],
+    [
+      'Version 1607 (OS Build 14393.0) © 2016 Microsoft Corporation. All rights reserved.',
+      ['10-1607-e', '10-1607-e-lts', '10-1607-w'],
+    ],
+    ['1809 installed 2019', ['10-1809-e', '10-1809-e-lts', '10-1809-w']],
+    ['24H2 2025', ['11-24h2-e', '11-24h2-e-lts', '11-24h2-iot-lts', '11-24h2-w']],
+    ['build 26100 2025', ['11-24h2-e', '11-24h2-e-lts', '11-24h2-iot-lts', '11-24h2-w']],
+    [
+      '21H2 2022',
+      ['10-21h2-e', '10-21h2-e-lts', '10-21h2-iot-lts', '10-21h2-w', '11-21h2-e', '11-21h2-w'],
+    ],
+  ])('with a year behind a client release is every edition of that: %s', (version, cycles) => {
+    const found = outline('windows', version);
+    expect(found).toMatchObject({ outcome: 'ambiguous_cycle', product: 'windows' });
+    expect(sorted(found.cycles)).toEqual(cycles);
+  });
+
+  it.each([
+    ['Windows 2019 LTSC', undefined, '10-1809-e-lts'],
+    ['Windows 2019 Enterprise LTSC', undefined, '10-1809-e-lts'],
+    ['windows 2016 ltsb', undefined, '10-1607-e-lts'],
+    ['Windows', '2019 LTSC', '10-1809-e-lts'],
+    ['Windows 10 2016 LTSB', undefined, '10-1607-e-lts'],
+    ['Windows 2004', undefined, '10-2004'],
+  ])(
+    'with a servicing channel or a client release stays Windows: %s %s',
+    (text, version, cycle) => {
+      expect(outline(text, version)).toMatchObject({
+        outcome: 'matched',
+        product: 'windows',
+        cycle,
+      });
+    },
+  );
+
+  it.each([
+    'Windows 2019 Pro',
+    'Windows 2019 Enterprise',
+    'Windows 2000 Professional',
+    'Windows IoT 2019',
+    'Windows 2017',
+  ])('names no release: %s', (text) => {
+    expect(outline(text)).not.toHaveProperty('cycle');
+  });
+
+  it.each(['Windows 2000', 'win2k', 'Windows 2000 SP4'])(
+    'of 2000 was both, so %s is a miss that names Windows Server',
+    (text) => {
+      expect(outline(text)).toEqual({
+        outcome: 'cycle_not_found',
+        product: 'windows',
+        nearest: [],
+        elsewhere: 'windows-server',
+      });
+    },
+  );
+
   it('Windows Server version 1809 is also what 2019 is built on', () => {
     expect(outline('Windows Server, version 1809')).toMatchObject({
       cycle: '1809-sac',
@@ -415,12 +560,130 @@ describe('Windows', () => {
     },
   );
 
-  it.each(['Windows XP SP2', 'Windows 10 LTSC 2020', 'Windows 10 25H2', 'Windows Server 2019 R2'])(
-    '%s is no recorded release',
-    (text) => {
-      expect(outline(text).outcome).toBe('cycle_not_found');
-    },
-  );
+  it.each([
+    'Windows XP SP2',
+    'Windows Server 2008 SP1',
+    'Windows 10 LTSC 2020',
+    'Windows 10 25H2',
+    'Windows Server 2019 R2',
+  ])('%s is no recorded release', (text) => {
+    expect(outline(text).outcome).toBe('cycle_not_found');
+  });
+
+  it.each([
+    ['Windows Server 2008R2SP1', '2008-r2-sp1'],
+    ['Windows Server 2008 R2SP1', '2008-r2-sp1'],
+    ['win2k8r2sp1', '2008-r2-sp1'],
+    ['Windows Server 2012R2SP1', '2012-r2'],
+    ['Windows Server 2012R2Datacenter', '2012-r2'],
+    ['Windows Server 2008R2x64', '2008-r2-sp1'],
+    ['Windows 2012R2Standard', '2012-r2'],
+  ])('keeps the R2 joined to what follows it: %s is %s', (text, cycle) => {
+    expect(outline(text)).toMatchObject({ outcome: 'matched', product: 'windows-server', cycle });
+  });
+});
+
+describe('2k and one or two digits', () => {
+  it.each([
+    ['win2k8r2', undefined, 'windows-server', '2008-r2-sp1'],
+    ['Win2k8 R2', undefined, 'windows-server', '2008-r2-sp1'],
+    ['win 2k8', undefined, 'windows-server', '2008-sp2'],
+    ['w2k8', undefined, 'windows-server', '2008-sp2'],
+    ['W2K12R2', undefined, 'windows-server', '2012-r2'],
+    ['Windows 2k8', undefined, 'windows-server', '2008-sp2'],
+    ['windows', '2k8 r2', 'windows-server', '2008-r2-sp1'],
+    ['Windows Server 2k19', undefined, 'windows-server', '2019'],
+    ['win2k12r2', undefined, 'windows-server', '2012-r2'],
+    ['win2k19', undefined, 'windows-server', '2019'],
+    ['Server 2k16', undefined, 'windows-server', '2016'],
+    ['win2k server', undefined, 'windows-server', '2000'],
+    ['SQL Server 2k19', undefined, 'mssqlserver', '15.0'],
+    ['SQL 2k17', undefined, 'mssqlserver', '14.0'],
+    ['mssql', '2k22', 'mssqlserver', '16.0'],
+    ['Office 2k7', undefined, 'office', '2007'],
+    ['Office 2k10', undefined, 'office', '2010'],
+    ['Exchange 2k7', undefined, 'msexchange', '2007'],
+    ['Exchange 2k13', undefined, 'msexchange', '2013'],
+  ])('%s %s is a year: %s %s', (text, version, product, cycle) => {
+    expect(outline(text, version)).toMatchObject({ outcome: 'matched', product, cycle });
+  });
+
+  it('SQL Server 2k8 is every release of 2008', () => {
+    expect(outline('SQL Server 2k8')).toEqual(outline('SQL Server 2008'));
+    expect(outline('SQL Server 2k8').outcome).toBe('ambiguous_cycle');
+  });
+
+  it.each(['win2k10', 'win2k11'])('%s is never Windows 10 or 11', (text) => {
+    expect(outline(text).outcome).toBe('cycle_not_found');
+  });
+
+  it('is left alone inside another word', () => {
+    expect(outline('nginx', '1.24.0-abc2k8')).toMatchObject({ cycle: '1.24' });
+    expect(outline('kubernetes', 'v1.29.3-eks-a2k8f1')).toMatchObject({ cycle: '1.29' });
+  });
+});
+
+describe('SE', () => {
+  it.each([
+    ['Exchange SE', undefined, 'msexchange'],
+    ['Exchange Server SE', undefined, 'msexchange'],
+    ['msexchange', 'SE', 'msexchange'],
+    ['Microsoft Exchange Server SE RTM', undefined, 'msexchange'],
+    ['SharePoint Server SE', undefined, 'sharepoint'],
+    ['SharePoint SE', undefined, 'sharepoint'],
+  ])('%s %s is the Subscription Edition', (text, version, product) => {
+    expect(outline(text, version)).toMatchObject({
+      outcome: 'matched',
+      product,
+      cycle: 'subscription',
+    });
+  });
+
+  it('beside another year leaves both open', () => {
+    const found = outline('Exchange 2019 SE');
+    expect(found.outcome).toBe('ambiguous_cycle');
+    expect(sorted(found.cycles)).toEqual(['2019', 'subscription']);
+  });
+
+  it('is no edition of another product', () => {
+    expect(outline('Office SE').outcome).not.toBe('matched');
+  });
+});
+
+describe('a release that has only its service pack recorded', () => {
+  it.each([
+    ['Windows Embedded Standard 7', undefined],
+    ['Windows Embedded Standard 7 SP1', undefined],
+    ['windows-embedded', 'Standard 7'],
+    ['Windows Embedded', 'Standard 7 x64'],
+  ])('is found without it: %s %s', (text, version) => {
+    expect(outline(text, version)).toMatchObject({ outcome: 'matched', cycle: 'standard-7-sp1' });
+  });
+
+  it('is not found with another one', () => {
+    expect(outline('Windows Embedded Standard 7 SP2').outcome).toBe('cycle_not_found');
+  });
+
+  it.each([
+    ['7', ['compact-7', 'posready-7', 'standard-7-sp1']],
+    ['Compact', ['compact-2013', 'compact-7']],
+  ])('stays open while the words fit several: %s', (version, cycles) => {
+    const found = outline('windows-embedded', version);
+    expect(found.outcome).toBe('ambiguous_cycle');
+    expect(sorted(found.cycles)).toEqual(cycles);
+  });
+});
+
+describe('a cycle named after another version of the software', () => {
+  it.each([
+    ['8.0', '3'],
+    ['8.0.36', '3'],
+    ['5.7', '2'],
+    ['3.04.0', '3'],
+    ['8.4', '8.4'],
+  ])('Aurora MySQL %s is %s', (version, cycle) => {
+    expect(outline('amazon-aurora-mysql', version)).toMatchObject({ outcome: 'matched', cycle });
+  });
 });
 
 describe('a miss', () => {

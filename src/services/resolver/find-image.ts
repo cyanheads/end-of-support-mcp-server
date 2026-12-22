@@ -9,6 +9,7 @@ import { compact, looksLikeVersion } from './normalize.js';
 import { toIdentifierHit } from './product-hit.js';
 import { DOCKER_HUB_HOSTS, IMAGE_REPOSITORIES, NEUTRAL_NAMESPACES } from './resolver-tables.js';
 import type { ProductHit } from './resolver-types.js';
+import { readVendorImage } from './vendor-image.js';
 
 const REFERENCE =
   /^(?<path>[a-z0-9][a-z0-9._-]*(?::\d+(?=\/))?(?:\/[a-z0-9._-]+)*)(?::(?<tag>\w[\w.-]*))?(?<digest>@sha256:[0-9a-f]+)?$/;
@@ -36,11 +37,22 @@ export function findImage(
 
   const repository = segments.join('/');
   const fullPath = host && !DOCKER_HUB_HOSTS.has(host) ? `${host}/${repository}` : repository;
+  const source = { kind: 'image', ...(tag && { tag }) } as const;
   const details = (products: readonly Product[]) => ({
     phrase: readTag(tag ?? '', products),
-    source: { kind: 'image', ...(tag && { tag }) } as const,
+    source,
     version,
   });
+
+  const base = readVendorImage(fullPath, tag ?? '', version);
+  const product = base && index.byName.get(base.product);
+  if (product) {
+    return toIdentifierHit(index, [product], {
+      phrase: base.phrase,
+      source,
+      version: base.version,
+    });
+  }
 
   const registered = findRepository(index, fullPath) ?? findRepository(index, repository);
   if (registered) return toIdentifierHit(index, registered, details(registered));

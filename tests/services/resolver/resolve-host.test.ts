@@ -57,6 +57,69 @@ describe('a system named in the text', () => {
     expect(outline(text)).toMatchObject({ outcome: 'product_not_found', host });
   });
 
+  it.each([
+    ['MacBook running Big Sur', 'macos 11'],
+    ['MacBook running Sonoma', 'macos 14'],
+    ['iMac on High Sierra', 'macos 10.13'],
+    ['MacBook Pro 2019 on Catalina', 'macos 10.15'],
+    ['Mac mini running Sequoia 15.2', 'macos 15'],
+    ['MacBook Air M1 Ventura', 'macos 13'],
+    ['Mac mini Sequoia', 'macos 15'],
+    ['Mac Studio Ventura', 'macos 13'],
+    ['MacBook Pro High Sierra', 'macos 10.13'],
+  ])('is a macOS release after a Mac: %s', (text, host) => {
+    expect(outline(text)).toMatchObject({ outcome: 'product_not_found', host });
+  });
+
+  it.each([
+    ['macOS', 'MacBook running Sonoma', '14'],
+    ['macOS', 'Mac mini Sequoia', '15'],
+    ['macOS', 'MacBook Pro 13 running Sonoma', '14'],
+    ['macOS', 'iMac on High Sierra', '10.13'],
+    ['iOS', 'iPhone 12 running iOS 17', '17'],
+    ['Android', 'Pixel 6 running Android 14', '14'],
+    ['Windows', 'ThinkPad T480 running Windows 10 Home 22H2', '10-22h2'],
+  ])('is the answer when it is the product asked for: %s | %s', (text, version, cycle) => {
+    const found = outline(text, version);
+    expect(found).toMatchObject({ outcome: 'matched', cycle });
+    expect(found).not.toHaveProperty('host');
+  });
+
+  it('is the machine beneath when the text gives a release in front of it', () => {
+    expect(outline('ubuntu', '22.04 on Ubuntu 20.04')).toMatchObject({
+      cycle: '22.04',
+      host: 'ubuntu 20.04',
+    });
+    expect(outline('debian', 'Debian 10 on Debian 11')).toMatchObject({
+      cycle: '10',
+      host: 'debian 11',
+    });
+  });
+
+  it('and a release beside the product that contradicts it leaves both open', () => {
+    const { cycles, outcome } = outline('macOS 13', 'MacBook running Sonoma');
+    expect(outcome).toBe('ambiguous_cycle');
+    expect(cycles?.toSorted()).toEqual(['13', '14']);
+  });
+
+  it.each([
+    ['nginx 1.24 on Windows 2019', 'windows-server 2019'],
+    ['Exchange 2019 on Server 2022', 'windows-server 2022'],
+    ['SQL 2019 on Win2k19', 'windows-server 2019'],
+    ['nginx 1.24 on Windows 2012 R2', 'windows-server 2012-r2'],
+    ['nginx 1.24 on Windows 2019 with 24 cores', 'windows-server 2019'],
+    ['nginx 1.24 on Windows 2019, behind a proxy', 'windows-server 2019'],
+  ])('may be a year of Windows Server: %s', (text, host) => {
+    expect(outline(text)).toMatchObject({ outcome: 'matched', host });
+  });
+
+  it.each(['nginx 1.24 on Windows 2019 laptop', 'nginx 1.24 on Server 2019-01'])(
+    'is not Windows Server when the year belongs to something else: %s',
+    (text) => {
+      expect(outline(text)).not.toHaveProperty('host');
+    },
+  );
+
   it('is read from the version field too', () => {
     expect(outline('openssl', '1.1.1k on RHEL 8.10')).toMatchObject({
       cycle: '1.1.1',
@@ -115,6 +178,16 @@ describe('no system is reported', () => {
       expect(outline(text)).not.toHaveProperty('host');
     },
   );
+
+  it.each([
+    'nginx on Sierra',
+    'ThinkPad on Sonoma',
+    'MacBook on loan',
+    'MacBook running hot',
+    'nginx 1.24 on server 5',
+  ])('for a codename that is not said of a Mac, or no codename: %s', (text) => {
+    expect(outline(text)).not.toHaveProperty('host');
+  });
 
   it('when its version is not one of its releases', () => {
     expect(outline('nginx on Ubuntu 99.04')).toEqual({

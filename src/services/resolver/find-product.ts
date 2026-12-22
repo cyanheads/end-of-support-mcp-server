@@ -31,6 +31,7 @@ import { type HitDetails, toIdentifierHit, toProductHit } from './product-hit.js
 import { readCycle } from './read-cycle.js';
 import {
   CPE_PRODUCTS,
+  CYCLE_ALIASES,
   EDITION_WORDS,
   FLOATING_WORDS,
   JAVA_GROUP_NAMES,
@@ -44,6 +45,7 @@ import {
   SYSTEM_PURL_TYPES,
 } from './resolver-tables.js';
 import type { InputForm, ProductHit } from './resolver-types.js';
+import { findByYear, isYearName, orServer, suggestByYear } from './year-names.js';
 
 const MAX_NAME_WORDS = 5;
 
@@ -63,7 +65,10 @@ export function findProduct(index: SnapshotIndex, text: string, version: string)
   if (isCpe(text)) return findCpe(index, text, version);
   if (isPurl(text)) return findPurl(index, text, version);
   const exact = index.names.get(compact(text));
-  if (exact) return toNamedHit(index, exact, text, { phrase: '', source: TEXT, version });
+  if (exact) {
+    const products = exact.map((product) => orServer(index, product, version));
+    return toNamedHit(index, products, text, { phrase: '', source: TEXT, version });
+  }
   return findImage(index, text, version) ?? findPhrase(index, text, version);
 }
 
@@ -80,7 +85,11 @@ function findCpe(index: SnapshotIndex, text: string, version: string): ProductHi
     const product = index.byName.get(windows.groups.server ? 'windows-server' : 'windows');
     const release = windows.groups.release.replace(/_/g, ' ');
     const phrase = joinText(release, cpe.version, update);
-    return toProductHit(product ? [product] : [], { phrase, source, version });
+    return toProductHit(product ? [orServer(index, product, phrase)] : [], {
+      phrase,
+      source,
+      version,
+    });
   }
 
   const known = index.byName.get(CPE_PRODUCTS.get(cpeKey(cpe)) ?? '');
@@ -170,10 +179,15 @@ function findPhrase(index: SnapshotIndex, text: string, version: string): Produc
 
   for (let count = pieces.length; count > 0; count--) {
     const name = pieces.slice(0, count).join(' ');
-    const products = index.names.get(compact(name)) ?? findWithoutVendor(index, name);
-    const [product, ...others] = products ?? [];
-    if (!products || !product) continue;
-    const phrase = withoutLinux(product, pieces.slice(count).join(' '));
+    const rest = pieces.slice(count).join(' ');
+    const products = findNamed(index, name, joinText(rest, version));
+    const [product, ...others] = products;
+    if (!product) {
+      const suggested = suggestByYear(index, name, joinText(rest, version));
+      if (suggested) closest.push(suggested);
+      continue;
+    }
+    const phrase = withoutLinux(product, rest);
     const details: HitDetails = { phrase, source: TEXT, version };
 
     if (others.length > 0) {
@@ -211,6 +225,14 @@ function findPhrase(index: SnapshotIndex, text: string, version: string): Produc
     : findVendor(index, text, version);
 }
 
+/** The products a name stands for, which can depend on the year in `rest`, the text after it. */
+function findNamed(index: SnapshotIndex, name: string, rest: string): readonly Product[] {
+  const named = index.names.get(compact(name)) ?? findWithoutVendor(index, name);
+  if (named) return named.map((product) => orServer(index, product, rest));
+  const product = findByYear(index, name, rest);
+  return product ? [product] : [];
+}
+
 /**
  * Searches for a model in both fields, then in the text alone when that names one: the version sent
  * with a device is often that of its system, `Galaxy S21` with `Android 14`.
@@ -241,8 +263,9 @@ function splitPieces(index: SnapshotIndex, text: string): string[] {
         return [numbered.name, numbered.rest];
       }
       const joined = /^(?<name>[a-z]{2,})(?<rest>\d.*)$/i.exec(piece)?.groups;
-      const isJoined = joined?.name && !isName(piece) && isName(joined.name);
-      return isJoined && joined.rest ? [joined.name ?? '', joined.rest] : [piece];
+      if (!joined?.name || !joined.rest || isName(piece)) return [piece];
+      const isJoined = isName(joined.name) || isYearName(joined.name, joined.rest);
+      return isJoined ? [joined.name, joined.rest] : [piece];
     });
 }
 
@@ -264,10 +287,10 @@ function findWithoutVendor(index: SnapshotIndex, name: string): readonly Product
   return;
 }
 
-/** `Debian GNU/Linux 12`: after a distribution's name, Linux is part of the name. */
+/** `Debian GNU/Linux 12`, `Photon OS`: after a system's name, both are part of the name. */
 function withoutLinux(product: Product, phrase: string): string {
   return product.category === 'os'
-    ? phrase.replace(/^(?:gnu[/ ])?linux(?:\s|$)/i, '').trim()
+    ? phrase.replace(/^(?:(?:gnu[/ ])?linux|os)(?:\s|$)/i, '').trim()
     : phrase;
 }
 
@@ -284,7 +307,7 @@ function isExplained(
     const word = trimPunctuation(token);
     if (word === '') continue;
     const joined = names.find((name) => word.startsWith(name));
-    if (looksLikeVersion(word)) return true;
+    if (looksLikeVersion(word) || CYCLE_ALIASES.get(product.name)?.has(word)) return true;
     if (joined && /^[-/]?v?\d/.test(word.slice(joined.length))) return true;
     const isKnown =
       QUALIFIERS.has(word) ||
