@@ -154,7 +154,7 @@ An `offset` past the end gets a notice, except on an empty list, which has one o
 
 `snapshot_unavailable` is thrown by the service, so its entry carries `thrownBy: 'service'`.
 
-**Rendering.** `format()` renders every field. Upstream and caller strings go through `escapeMarkdownInline()`, links through `markdownLink()`. Cycle names, product names, and commands are code literals built with `markdown().inlineCode()` or `.codeBlock()`, whose fences outgrow backticks in the value. A null date renders as words with the reason beside it (`no date (not_published)`, `no date (ended_date_unknown)`; `no date published` on a one-line cycle reference), and an absent optional field renders nothing.
+**Rendering.** `format()` renders every field. Upstream and caller strings go through `escapeMarkdownInline()`, links through `markdownLink()`. Cycle names, product names, and commands are code literals built with `markdown().inlineCode()` or `.codeBlock()`, whose fences outgrow backticks in the value. A null date renders as words with the reason beside it (`no date (not_published)`, `no date (ended_date_unknown)`; `no date published` on a one-line cycle reference), and an absent optional field renders nothing. A value that holds a line break is never set in a code span, which a blank line would end: it is escaped, or fenced when it is a labeled literal.
 
 ### `lifecycle_check_versions`
 
@@ -359,6 +359,8 @@ Dates in examples illustrate the shape; tests assert against the fixture.
 | `category`, `tag` | string, optional | as in search |
 | `limit`, `offset` | cap 2,500 | as above |
 
+`from` and `to` take up to 50 characters, room for a date in any notation: a wrong one is named in the `invalid_window` error, a longer value fails input validation.
+
 Each `products` entry goes through `resolve()`:
 
 | Outcome | Adds to the scope |
@@ -369,7 +371,7 @@ Each `products` entry goes through `resolve()`:
 | `ambiguous_product` | for each candidate, the cycles the version means, or all of them without one. When no candidate has the version, the entry goes to `unresolved_products` |
 | `cycle_not_found`, `product_not_found` | nothing; the entry goes to `unresolved_products` with its guidance |
 
-The scope is the union, so a product sent once with a version and once without counts whole. Sort: date, then product name, then upstream cycle order, then phase.
+Equal entries are read once, and each keeps its own row in `scope` or `unresolved_products`. The scope is the union, so a product sent once with a version and once without counts whole. Sort: date, then product name, then upstream cycle order, then phase.
 
 **Output:** `events[]` `{ product, product_label, cycle, cycle_label, phase, phase_label, date, date_status, days_from_today, extended_until, move_to, product_url }`, where `date_status` is `published` or `earliest`, and `phase_label`, `extended_until` (null when no extended phase or no date), and `move_to` (`CycleRef`, the [renewal target](#move_to)) are nullable; `total`; `next_offset?`; `notes[]` `{ product, text, url }`, the product notes of the products on the page; `scope[]` `{ input, products[], cycles?[], status?, event_count }`, present with `products`, one per resolved entry, where `cycles` is absent when the whole product counts and `status` is set when those cycles agree; `unresolved_products[]` `{ input, guidance }`; `undated_count`, the cycles in scope whose requested phase is in effect or upcoming with no date; `undated[]` `{ product, cycles[] }`, those cycles by name, present with `products` when the count is above zero. Without `products`, a count above zero adds the notice `{n} releases have no published end date. Send products to see which.`
 
@@ -425,6 +427,8 @@ Static topics and `data` never throw. `find_version` text:
 
 The pure modules take the index and a `checkedOn: string` (`YYYY-MM-DD`). They never read a clock.
 
+**Long lists.** One process serves every caller, so `answerEach()` works through `items` and `products` one text at a time: equal ones share an answer, the event loop gets a turn after each text it works out, and an abort stops the call there.
+
 ### Snapshot service
 
 `new SnapshotService({ now })`, created in `setup()`, reached through `getSnapshotService()`. `now: () => Date` is the server's one clock; handlers call `checkedOn()` once per call. `getSnapshot(signal)` returns `{ index, lastCheckedAt, refreshFailed }`, and `getStatus()` never waits or throws. There is no injected `fetch`: `fetchWithTimeout` calls `globalThis.fetch`, so tests use `createFetchMock().install()` and `.restore()`.
@@ -442,9 +446,9 @@ The pure modules take the index and a `checkedOn: string` (`YYYY-MM-DD`). They n
 
 **Request.** `fetchWithTimeout`, `Math.min(30_000, attempt.remainingMs)` per attempt with `attempt.signal`, inside `withRetry` with `maxRetries: 2`, `baseDelayMs: 1000`, `deadlineMs: 45_000`, and the service's shutdown signal, wrapping fetch, body read, and parse. `fetchWithTimeout` throws on a 304 (it is a non-2xx, mapped to `InvalidRequest`): pass `expectedStatuses: [304]`, which only lowers the log level, and turn an `McpError` whose `data.status` is 304 into the `not_modified` result inside the attempt. An HTML body or truncated JSON with a 200 throws `serviceUnavailable`, which `withRetry` retries. A schema failure of a fully read body throws with `data.retryable: false`, so it waits for the next scheduled attempt.
 
-**Parsing.** Unknown fields, categories, tags, and identifier types pass; unknown fields are dropped. Each product is validated on its own; one that fails is skipped, logged, and counted in topic `data`. If the envelope is invalid, no product survives, or more than 5% are skipped, the load counts as failed and the old snapshot stays. A `schema_version` whose major is not 1 logs a warning and is parsed anyway.
+**Parsing.** Unknown fields, categories, tags, and identifier types pass; unknown fields are dropped. Each product is validated on its own; one that fails is skipped, logged, and counted in topic `data`. If the envelope is invalid, no product survives, or more than 5% are skipped, the load counts as failed and the old snapshot stays. A `schema_version` whose major is not 1 logs a warning and is parsed anyway. A refresh with under 80% of the products held is refused too, so a broken build upstream never replaces a good copy; a first load has nothing to compare with. A body over 32 MB is refused while it is being read. None of these is retried at once, since the same body would fail again.
 
-**Memory shape.** The parsed products plus these maps. The build took 44–50 ms, with 30 MB of heap in use afterwards, 9 MB of it before the load (Bun, Apple silicon).
+**Memory shape.** The parsed products plus these maps. The build takes under 100 ms, with about 40 MB of heap in use afterwards, 9 MB of it before the load (Bun, Apple silicon).
 
 | Index | Key | Value |
 |:--|:--|:--|
@@ -455,10 +459,15 @@ The pure modules take the index and a `checkedOn: string` (`YYYY-MM-DD`). They n
 | `packages` | package name, from the purls of operating-system and other named package managers (`deb`, `rpm`, `apk`, `alpm`, Homebrew, Chocolatey, Scoop, winget, `generic`) | products |
 | `image` | repository path, from `docker` and `oci` purls | products |
 | `vendors` | a tag that begins the label of a product carrying it | every product with the tag |
+| `byTag` | compact tag, in every spelling when it names a vendor | products |
+
+`nameStarts` holds every beginning of a product, service, or year name, and `longestName` the length past which no text can be one. A rule that looks for a name stops at the first word that begins none.
 
 Every index maps to a *list*. Five upstream identifiers belong to two products each (Ansible and ansible-core share two; Varnish and Vinyl Cache share three), and keeping only the first would pick silently.
 
-Per cycle: numeric components of the name, suffix, compact name and label keys, and word sets.
+Per cycle: numeric components of the name, suffix, compact name and label keys, word sets, and the numbers and years among the words. Per product: its codenames, and for devices and AI models the cycles by each run of words in their names.
+
+**Work per text.** Whatever depends only on the catalog is worked out in the index, once. A rule looks at a cycle only when a word of the text leads to it, and a text read for several products is taken apart once (`VersionText`). The tests count lookups, passes over cycles, and normalizations for texts of the greatest length, since elapsed time would depend on the machine.
 
 **Metrics:** `lifecycle.snapshot.load` (`result`: `loaded`, `not_modified`, `failed`), `lifecycle.check.outcome` (`outcome`), `lifecycle.limit.clamped` (`tool`). Never put caller text in an attribute.
 
@@ -484,13 +493,14 @@ type ProductHit =
 
 ### Normalization
 
-Both fields are tidied once, before anything reads them: `os-release` lines become the name and release they give, `2k8` becomes 2008, and the client half of `kubectl version` is dropped when the server half follows. Lines count as `os-release` with `PRETTY_NAME` or a `DISTRIB_` key, with a name and a version, or with nothing but version keys. A key such as `NODE_VERSION` makes them the variables of a process, where `ID` and `VERSION` mean anything.
+Both fields are tidied once, before anything reads them: `os-release` lines become the name and release they give, `2k8` becomes 2008, and the client half of `kubectl version` is dropped when the server half follows. Lines count as `os-release` with `PRETTY_NAME` or a `DISTRIB_` key, with a name and a version, or with nothing but version keys. A key such as `NODE_VERSION` makes them the variables of a process, where `ID` and `VERSION` mean anything. The rules read up to 3,000 folded characters. That holds the longest version even in Korean, whose syllables fold to three letters each; a text of signs that fold to more loses its end.
 
 | Function | Does | Example |
 |:--|:--|:--|
 | `fold` | drop ™ ® © (TM) (R), NFKD, drop diacritics, lowercase | `Café™` → `cafe` |
 | `words` | fold, split on everything except letters and digits of any script, `.`, `+`; drop dots at a word's end | `Node.js, (LTS)` → `node.js`, `lts` |
 | `compact` | words joined, `plus` = `+` | `Note 20` = `note20`; `S21 Plus` = `s21+`; `1.1` ≠ `11` |
+| `compactEach` | `compact` for each of many pieces, in one pass | `['Note', '20']` → `note`, `20` |
 | `contract` | `service pack 3` → `sp3`, `cumulative update 5` → `cu5`, `update 2` → `u2`, `SP 3` → `sp3`, `CU 5` → `cu5`, `12c release 2` → `12c r2`, `2012R2` → `2012 r2`, `2008R2SP1` → `2008 r2 sp1` (never before a dotted number, so `release 8.9` survives) | `2016 Service Pack 3` = `2016 SP3` |
 | `modelTokens` | words, ordinals to numbers, `+` to its own `plus` token | `2nd generation` → `2`, `generation` |
 
@@ -766,10 +776,12 @@ src/
       other-product.ts                    a version text that names another product
       find-runtime.ts                     AWS Lambda runtimes
       build-number.ts                     Exchange and SQL Server builds
-      cycle-numbers.ts                    the numbers a cycle goes by, and their scales
+      cycle-numbers.ts                    number scales, and the cycles nearest to a number
       windows-cycles.ts
       version-token.ts
       normalize.ts
+      name-keys.ts                        the keys of the words that can begin a name
+      spelled-text.ts                     one text in the spellings the rules compare
       identifiers.ts                      CPE and purl parsing, shared with the index
       cycle-hit.ts, product-hit.ts        constructors for hits
       resolver-tables.ts
@@ -789,6 +801,7 @@ src/
   mcp-server/tools/
     definitions/                          one <name>.tool.ts per tool
     shared/
+      answer-each.ts                      works through a list of texts, in turns
       list-page.ts                        limit, offset, and cutting a page
       optional-text.ts                    blank to undefined
       response-meta.ts                    checked_on, build time, attribution, stale notice
@@ -925,6 +938,7 @@ Seed cases beyond the examples above:
 | A renewal list names one target, and it has to outlast the release that ends | A plan that moves a long-term release to one that ends first has to be made again within months. `lifecycle_check_versions` returns both the newest and the newest long-term release, with dates, for a caller that wants to choose |
 | `move_to` on an ambiguous answer, when every candidate shares the target | `Windows 10 Home` then says what to move to without a second call |
 | Inner caps 20 / 5 / 10 | Measured: complete for the common Windows phrases and under 1 MB at 500 items |
+| A turn of the event loop after every distinct text, with no time budget | A turn costs microseconds, and a budget would make the pauses depend on the machine |
 | `limit` cap 2,500 for expiring, 500 elsewhere | Sized by weight; 500 already covers the longest product and the whole catalog |
 | `limit` is `z.number()` with `multipleOf(1)` | Integer schemas reject `1e20` and advertise a maximum, and the clamp should decide |
 | `category` and `tag` are open strings | Upstream may add values. A wrong one gets a notice naming the topic that lists them |

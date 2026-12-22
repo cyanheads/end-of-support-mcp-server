@@ -1,6 +1,6 @@
 # end-of-support-mcp-server - Directory Structure
 
-Generated on: 2026-12-22 17:49:59
+Generated on: 2026-12-22 19:23:21
 
 ```text
 end-of-support-mcp-server/
@@ -149,6 +149,7 @@ end-of-support-mcp-server/
 │   │       │   ├── list-reference.tool.ts
 │   │       │   └── search-products.tool.ts
 │   │       └── shared/
+│   │           ├── answer-each.ts
 │   │           ├── catalog-filters.ts
 │   │           ├── cycle-schemas.ts
 │   │           ├── guidance.ts
@@ -184,6 +185,7 @@ end-of-support-mcp-server/
 │   │   │   ├── find-service.ts
 │   │   │   ├── identifiers.ts
 │   │   │   ├── locate-services.ts
+│   │   │   ├── name-keys.ts
 │   │   │   ├── normalize.ts
 │   │   │   ├── os-release.ts
 │   │   │   ├── other-product.ts
@@ -194,6 +196,7 @@ end-of-support-mcp-server/
 │   │   │   ├── resolver-types.ts
 │   │   │   ├── search-catalog.ts
 │   │   │   ├── service-tables.ts
+│   │   │   ├── spelled-text.ts
 │   │   │   ├── tidy-text.ts
 │   │   │   ├── vendor-image.ts
 │   │   │   ├── version-token.ts
@@ -270,9 +273,11 @@ end-of-support-mcp-server/
 │       ├── limits.test.ts
 │       ├── list-expiring.tool.test.ts
 │       ├── list-reference.tool.test.ts
+│       ├── long-calls.test.ts
 │       ├── rendered-text.test.ts
 │       ├── response-weight.test.ts
-│       └── search-products.tool.test.ts
+│       ├── search-products.tool.test.ts
+│       └── upstream-text.test.ts
 ├── .dockerignore
 ├── .env.example
 ├── .gitattributes
