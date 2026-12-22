@@ -1,0 +1,332 @@
+/**
+ * @fileoverview Tests for finding the product: identifiers, names, images, models, Java, and vendors,
+ * and for what a miss names as closest.
+ * @module tests/services/resolver/resolve-product.test
+ */
+
+import { describe, expect, it } from 'vitest';
+import { outline, resolveText } from '../../helpers/resolution.js';
+
+const cpe = (name: string) => `cpe:2.3:a:${name}:*:*:*:*:*:*:*`;
+
+describe('an identifier that two products share', () => {
+  it.each([
+    ['pkg:github/ansible/ansible@v2.15.0', 'ansible-core', '2.15'],
+    ['pkg:github/ansible/ansible@9.0.0', 'ansible', '9'],
+    [cpe('redhat:ansible:2.15'), 'ansible-core', '2.15'],
+    [cpe('redhat:ansible:9.0'), 'ansible', '9'],
+    ['pkg:brew/varnish@7.4', 'vinyl-cache', '7.4'],
+    ['library/varnish:7.4', 'vinyl-cache', '7.4'],
+    [cpe('varnish_cache_project:varnish_cache:7.4.0'), 'vinyl-cache', '7.4'],
+  ])('%s belongs to the only one with that version', (text, product, cycle) => {
+    expect(outline(text)).toMatchObject({ outcome: 'matched', product, cycle });
+  });
+
+  it.each([
+    'pkg:brew/varnish@8.0',
+    'varnish:8.0',
+    cpe('varnish_cache_project:varnish_cache:8.0.1'),
+  ])('%s stays open when both have the version', (text) => {
+    expect(outline(text)).toEqual({
+      outcome: 'ambiguous_product',
+      candidates: { varnish: ['8.0'], 'vinyl-cache': ['8.0'] },
+    });
+  });
+
+  it.each(['pkg:github/ansible/ansible', 'pkg:github/ansible/ansible@99', cpe('redhat:ansible:*')])(
+    '%s names both when the version does not tell',
+    (text) => {
+      expect(outline(text)).toEqual({
+        outcome: 'ambiguous_product',
+        candidates: { ansible: [], 'ansible-core': [] },
+      });
+    },
+  );
+
+  it('is settled by a version sent on its own', () => {
+    expect(outline('pkg:github/ansible/ansible', '2.15')).toMatchObject({
+      product: 'ansible-core',
+      cycle: '2.15',
+    });
+  });
+});
+
+describe('CPEs', () => {
+  it.each([
+    [cpe('oracle:jdk:1.8.0:update_381'), 'oracle-jdk', '8'],
+    ['cpe:/a:oracle:jdk:1.8.0:update_381', 'oracle-jdk', '8'],
+    ['cpe:2.3:o:microsoft:windows_xp:-:sp3:*:*:*:*:*:*', 'windows', '5-sp3'],
+    ['cpe:2.3:o:microsoft:windows_server_2012:r2:*:*:*:*:*:x64:*', 'windows-server', '2012-r2'],
+    [cpe('microsoft:sql_server:2016:sp3'), 'mssqlserver', '13.0-sp3'],
+  ])('%s is %s %s', (text, product, cycle) => {
+    expect(outline(text)).toMatchObject({ outcome: 'matched', product, cycle });
+  });
+
+  it('take a version from the other field when they have none', () => {
+    expect(outline(cpe('postgresql:postgresql:*'), '14.12')).toMatchObject({ cycle: '14' });
+  });
+
+  it.each([
+    ['cpe:2.3:o:apple:mac_os_x:10.15.7:*:*:*:*:*:*:*', 'macos', '10.15'],
+    ['cpe:2.3:o:apple:watchos:10.2:*:*:*:*:*:*:*', 'watchos', '10'],
+    ['cpe:/o:redhat:enterprise_linux_server:7.0', 'rhel', '7'],
+    [cpe('microsoft:.net_core:3.1'), 'dotnet', '3.1'],
+    [cpe('nginx:nginx:1.18.0'), 'nginx', '1.18'],
+    ['cpe:2.3:o:suse:linux_enterprise_server:15:sp4:*:*:*:*:*:*', 'sles', '15.4'],
+  ])('%s, a name of NVD that the source lacks, is %s %s', (text, product, cycle) => {
+    expect(outline(text)).toMatchObject({ outcome: 'matched', product, cycle });
+  });
+
+  it.each([
+    'cpe:2.3:o:apple:mac_os_x_server:10.6.8:*:*:*:*:*:*:*',
+    'cpe:2.3:o:redhat:enterprise_linux_server_aus:7.6:*:*:*:*:*:*:*',
+  ])('%s has support dates of its own, so it stays a miss', (text) => {
+    expect(outline(text).outcome).toBe('product_not_found');
+  });
+
+  it('of Office for a Mac never lead to a Windows release', () => {
+    const office = (system: string, version: string) =>
+      `cpe:2.3:a:microsoft:office:${version}:*:*:*:*:${system}:*:*`;
+    expect(outline(office('macos', '2011'))).toMatchObject({ cycle: '2011-for-mac' });
+    expect(outline(office('macos', '2019')).outcome).toBe('cycle_not_found');
+    expect(outline(office('mac_os_x', '*'), '2019').outcome).toBe('cycle_not_found');
+    expect(outline(office('windows', '2019'))).toMatchObject({ cycle: '2019' });
+  });
+
+  it('of another vendor only suggest the product', () => {
+    expect(outline(cpe('acme:nginx:1.24'))).toEqual({
+      outcome: 'product_not_found',
+      closest: ['nginx'],
+    });
+  });
+});
+
+describe('purls', () => {
+  it('keep what related records are read from', () => {
+    const found = resolveText('pkg:deb/debian/postgresql-15@15.5-0+deb12u1?distro=Debian-12#sub');
+    expect(found).toMatchObject({
+      outcome: 'matched',
+      version: '15.5-0+deb12u1',
+      source: {
+        kind: 'purl',
+        base: 'pkg:deb/debian/postgresql-15',
+        type: 'deb',
+        distro: 'debian-12',
+      },
+    });
+  });
+
+  it.each([
+    ['PKG:NPM/REACT-DOM@18.2.0', 'react', '18'],
+    ['pkg:npm/@angular/core@17.0.1', 'angular', '17'],
+    ['pkg:deb/debian/redis@5%3A7.0.15-1~deb12u1', 'redis', '7.0'],
+  ])('%s is %s %s', (text, product, cycle) => {
+    expect(outline(text)).toMatchObject({ outcome: 'matched', product, cycle });
+  });
+
+  it('of a language registry only suggest a product of that name', () => {
+    expect(outline('pkg:npm/openssl@1.0.0')).toEqual({
+      outcome: 'product_not_found',
+      closest: ['openssl'],
+    });
+  });
+
+  it('of Docker are read as images', () => {
+    expect(resolveText('pkg:docker/library/node@20-alpine').outcome).toBe('matched');
+    expect(resolveText('pkg:docker/library/node@20-alpine')).toMatchObject({
+      source: { kind: 'image', tag: '20-alpine' },
+    });
+    expect(outline('pkg:docker/nginx@sha256:ab12')).toMatchObject({ outcome: 'version_needed' });
+  });
+});
+
+describe('purls of OCI images', () => {
+  const nginx = (rest: string) => `pkg:oci/nginx${rest}`;
+  const location = 'repository_url=docker.io%2Flibrary%2Fnginx';
+
+  it.each([
+    nginx(`@sha256%3Aab12?${location}&tag=1.24`),
+    nginx('@sha256:ab12?tag=1.24-alpine'),
+    nginx('?tag=1.24'),
+  ])('%s has its version in the tag', (text) => {
+    expect(outline(text)).toMatchObject({ outcome: 'matched', product: 'nginx', cycle: '1.24' });
+  });
+
+  it('keep the tag as the source, since it can name the system beneath', () => {
+    expect(resolveText(nginx('@sha256:ab12?tag=1.24-bookworm'))).toMatchObject({
+      source: { kind: 'image', tag: '1.24-bookworm' },
+    });
+  });
+
+  it.each([nginx('@1.25?tag=1.24'), nginx('@1.25')])('%s has its own version', (text) => {
+    expect(outline(text)).toMatchObject({ outcome: 'matched', cycle: '1.25' });
+  });
+
+  it.each([
+    nginx('@sha256:ab12'),
+    nginx('@sha256:ab12?tag='),
+    nginx('@sha256:ab12?tag=latest'),
+    nginx('@sha256:ab12?tag=1.24%20x'),
+  ])('%s says no version', (text) => {
+    expect(outline(text)).toEqual({ outcome: 'version_needed', product: 'nginx' });
+  });
+
+  it('of an unknown namespace stay a miss', () => {
+    const text = 'pkg:oci/vault@sha256:ab12?repository_url=ghcr.io/acme/vault&tag=1.2';
+    expect(outline(text).outcome).toBe('product_not_found');
+  });
+});
+
+describe('images', () => {
+  it.each([
+    ['payments/vault:1.2.3', 'hashicorp-vault'],
+    ['acme/express:1.2.3', 'express'],
+    ['ghcr.io/someone/nginx:1.25', 'nginx'],
+  ])('%s is a miss that names %s', (image, closest) => {
+    expect(outline(image)).toEqual({ outcome: 'product_not_found', closest: [closest] });
+  });
+
+  it('are found behind a registry with a port, and with a digest', () => {
+    const image = 'registry.example.com:5000/mirror/nginx:1.24@sha256:ab12';
+    expect(outline(image)).toMatchObject({ product: 'nginx', cycle: '1.24' });
+  });
+
+  it.each([
+    ['mcr.microsoft.com/windows/servercore:ltsc2022', 'windows-server-core', '2022'],
+    ['mcr.microsoft.com/dotnet/framework/aspnet:4.8-windowsservercore-ltsc2019', 'dotnetfx', '4.8'],
+    ['debian:bullseye-slim', 'debian', '11'],
+  ])('%s is %s %s', (image, product, cycle) => {
+    expect(outline(image)).toMatchObject({ outcome: 'matched', product, cycle });
+  });
+
+  it('are told from a server banner', () => {
+    expect(resolveText('nginx/1.22.1')).toMatchObject({ source: { kind: 'text' } });
+  });
+});
+
+describe('a cycle whose name holds the name of another product', () => {
+  it.each([
+    ['AWS Lambda dotnet8', 'aws-lambda', 'dotnet8'],
+    ['lambda dotnetcore3.1', 'aws-lambda', 'dotnetcore3.1'],
+    ['github-actions-runner-images ubuntu-slim', 'github-actions-runner-images', 'ubuntu-slim'],
+  ])('%s is found', (text, product, cycle) => {
+    expect(outline(text)).toMatchObject({ outcome: 'matched', product, cycle, by: 'name' });
+  });
+
+  it.each(['AWS Lambda dotnet4', 'AWS Lambda ubuntu'])('%s is no such name', (text) => {
+    expect(outline(text)).toMatchObject({ outcome: 'product_not_found' });
+  });
+});
+
+describe('names of other products', () => {
+  it.each([
+    ['MySQL Workbench 8.0', 'mysql'],
+    ['HAProxy Enterprise 2.8', 'haproxy'],
+    ['HAProxy 2.8 Enterprise', 'haproxy'],
+    ['.NET Standard 2.0', 'dotnet'],
+    ['macOS Server 5.12', 'macos'],
+    ['Windows RT 8.1', 'windows'],
+    ['Windows 10 Mobile', 'windows'],
+  ])('%s is a miss that names %s', (text, closest) => {
+    expect(outline(text)).toEqual({ outcome: 'product_not_found', closest: [closest] });
+  });
+
+  it.each([
+    ['MongoDB Enterprise 6.0', 'mongodb', '6.0'],
+    ['SQL Server 2019 Enterprise', 'mssqlserver', '15.0'],
+    ['Confluence Data Center 8.5', 'confluence', '8.5'],
+  ])('%s is only an edition', (text, product, cycle) => {
+    expect(outline(text)).toMatchObject({ outcome: 'matched', product, cycle });
+  });
+
+  it('name every product a text mentions', () => {
+    expect(outline('Python Django 3.2').closest).toEqual(['python', 'django']);
+  });
+});
+
+describe('Java', () => {
+  const runtime = (line: string) => `openjdk version "17.0.9" 2023-10-17 ${line}`;
+
+  it.each([
+    ['OpenJDK Runtime Environment Temurin-17.0.9+9 (build 17.0.9+9)', 'eclipse-temurin'],
+    ['OpenJDK Runtime Environment Corretto-17.0.9.8.1 (build 17.0.9+8-LTS)', 'amazon-corretto'],
+    ['OpenJDK Runtime Environment Zulu17.46+19-CA (build 17.0.9+8-LTS)', 'azul-zulu'],
+    [
+      'OpenJDK Runtime Environment Microsoft-8526870 (build 17.0.9+8-LTS)',
+      'microsoft-build-of-openjdk',
+    ],
+    ['OpenJDK Runtime Environment (Red_Hat-17.0.9.0.9-1)', 'redhat-build-of-openjdk'],
+    ['Java(TM) SE Runtime Environment (build 17.0.9+11-LTS-201)', 'oracle-jdk'],
+    ['Java(TM) SE Runtime Environment Oracle GraalVM 17.0.9+11.1', 'oracle-graalvm'],
+  ])('%s names its vendor', (line, product) => {
+    expect(outline('java', runtime(line))).toMatchObject({ product, cycle: '17' });
+  });
+
+  it.each([
+    ['no vendor', 'OpenJDK Runtime Environment (build 17.0.9+9-post-Ubuntu-0ubuntu122.04)'],
+    ['two vendors', 'Temurin-17.0.9+9 Corretto-17.0.9.8.1'],
+    ["IBM's own build", 'Java(TM) SE Runtime Environment (build 8.0.8.0 - pxa6480sr8fp10)'],
+  ])('stays open with %s', (_, line) => {
+    expect(outline('java', runtime(line)).outcome).toBe('ambiguous_product');
+  });
+
+  it('lists the vendors that have the version, each with its own cycle', () => {
+    const { candidates = {} } = outline('Java 8');
+    expect(Object.keys(candidates)).toHaveLength(8);
+    expect(new Set(Object.values(candidates).flat())).toEqual(new Set(['8']));
+  });
+});
+
+describe('vendors and brands', () => {
+  it('several products of a vendor with the version are candidates', () => {
+    expect(outline('Proxmox 7').candidates).toEqual({
+      'proxmox-mail-gateway': ['7'],
+      'proxmox-ve': ['7'],
+    });
+  });
+
+  it('a single one is only suggested', () => {
+    expect(outline('Adobe 2021')).toEqual({
+      outcome: 'product_not_found',
+      closest: ['coldfusion'],
+    });
+  });
+
+  it('none with the version leaves the products of a small vendor to pick from', () => {
+    const { candidates, outcome } = outline('Proxmox 99');
+    expect(outcome).toBe('ambiguous_product');
+    expect(Object.keys(candidates ?? {}).toSorted()).toEqual([
+      'proxmox-backup-server',
+      'proxmox-datacenter-manager',
+      'proxmox-mail-gateway',
+      'proxmox-ve',
+    ]);
+    // Microsoft has too many for a choice between them to help.
+    expect(outline('Microsoft 99')).toEqual({ outcome: 'product_not_found', closest: [] });
+  });
+
+  it('a model is found across brands, and the fewest unsaid words win', () => {
+    expect(outline('Galaxy S7')).toMatchObject({ product: 'samsung-mobile', cycle: 'galaxy-s7' });
+    expect(outline('Nexus 5X')).toMatchObject({
+      product: 'google-nexus',
+      cycle: '5x',
+      by: 'model',
+    });
+  });
+
+  it.each(['Ultra', 'Note 10', 'S21 Ultra'])('"%s" without a brand is a miss', (text) => {
+    expect(outline(text).outcome).toBe('product_not_found');
+  });
+
+  it('a cloud platform ID that names many products suggests three', () => {
+    const { closest = [] } = outline('anthropic.claude nginx redis debian ubuntu');
+    expect(closest).toEqual(['claude', 'nginx', 'redis']);
+  });
+
+  it.each(['claude-3-5-sonnet@20240620', 'anthropic.claude-3-haiku-20240307-v1:0'])(
+    '%s is a cloud platform ID, so Claude is only the closest',
+    (id) => {
+      expect(outline(id)).toEqual({ outcome: 'product_not_found', closest: ['claude'] });
+    },
+  );
+});

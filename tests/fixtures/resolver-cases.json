@@ -41,7 +41,7 @@
   },
   {
     "product": "cpe:2.3:o:cisco:ios_xe:17.9.4a:*:*:*:*:*:*:*",
-    "expect": { "outcome": "product_not_found" }
+    "expect": { "outcome": "matched", "product": "cisco-ios-xe", "cycle": "17.9" }
   },
   {
     "product": "OpenJDK Runtime Environment Temurin-17.0.9+9",
@@ -3675,7 +3675,7 @@
   },
   {
     "product": "cpe:2.3:o:apple:mac_os_x:10.15.7:*:*:*:*:*:*:*",
-    "expect": { "outcome": "product_not_found" }
+    "expect": { "outcome": "matched", "product": "macos", "cycle": "10.15" }
   },
   {
     "product": "cpe:2.3:a:f5:nginx:1.18.0:*:*:*:*:*:*:*",

@@ -1,0 +1,127 @@
+/**
+ * @fileoverview What the resolver returns: the product and cycle a text names, how they were found,
+ * and what is known when no single answer fits.
+ * @module services/resolver/resolver-types
+ */
+
+import type { Cycle, Product } from '@/services/snapshot/snapshot-types.js';
+
+/** What in the text identified the cycle. */
+export type MatchedBy =
+  'build' | 'build_range' | 'codename' | 'edition' | 'model' | 'name' | 'version';
+
+/** A version number as read from the text, on the product's own scale. */
+export interface VersionToken {
+  /** Numeric components, `[8, 0]` for Java's `1.8.0_392`. Zero padding is dropped. */
+  readonly numbers: readonly number[];
+  /** Letters and digits joined to the number: `k` in `1.1.1k`, `esr` in `115.6.0esr`. */
+  readonly suffix: string;
+  /** The dotted number as written. */
+  readonly text: string;
+}
+
+/** The cycle a text means within one product. */
+export type CycleHit =
+  | {
+      readonly kind: 'matched';
+      /** Other cycles the same words fit. */
+      readonly alternatives: readonly Cycle[];
+      readonly by: MatchedBy;
+      readonly cycle: Cycle;
+      /** The number that decided, when the text holds more than one. */
+      readonly installed?: VersionToken;
+    }
+  | { readonly kind: 'ambiguous'; readonly cycles: readonly Cycle[] }
+  | { readonly kind: 'version_needed' }
+  | {
+      readonly kind: 'none';
+      /** Another product the text names. */
+      readonly elsewhere?: Product;
+      /** The closest cycle above and below the number, when the text holds one. */
+      readonly nearest: readonly Cycle[];
+    };
+
+/** The form a product was named in. Image tags and purl qualifiers can name the system beneath. */
+export type InputForm =
+  | { readonly kind: 'text' }
+  | { readonly kind: 'cpe' }
+  | { readonly kind: 'image'; readonly tag?: string }
+  | {
+      readonly kind: 'purl';
+      /** The purl without version and qualifiers, lowercase. */
+      readonly base: string;
+      readonly distro?: string;
+      readonly type: string;
+    };
+
+/** The product a text names, with the version text that is left over. */
+export type ProductHit =
+  | {
+      readonly kind: 'product';
+      /** Version text found beside the product's name. */
+      readonly phrase: string;
+      readonly product: Product;
+      readonly source: InputForm;
+      /** Version text the caller sent separately. */
+      readonly version: string;
+    }
+  | {
+      readonly kind: 'products';
+      readonly phrase: string;
+      readonly products: readonly Product[];
+      readonly version: string;
+    }
+  | {
+      readonly kind: 'none';
+      /** Products the text may have meant, for the message only. */
+      readonly closest: readonly Product[];
+    };
+
+/** The operating system a text says the software runs on. */
+export interface HostSystem {
+  /** Absent when the text gives no version, or one that fits several cycles. */
+  readonly cycle?: Cycle;
+  readonly product: Product;
+}
+
+interface ResolutionBase {
+  readonly host?: HostSystem;
+}
+
+interface ProductResolution extends ResolutionBase {
+  readonly product: Product;
+  readonly source: InputForm;
+  /** The version text that was read, from both fields. Empty when there was none. */
+  readonly version: string;
+}
+
+/** The answer for one input. */
+export type Resolution =
+  | (ProductResolution & {
+      readonly outcome: 'matched';
+      readonly alternatives: readonly Cycle[];
+      readonly by: MatchedBy;
+      readonly cycle: Cycle;
+      /** The version number in the text, absent when it holds none. */
+      readonly installed?: VersionToken;
+    })
+  | (ProductResolution & {
+      readonly outcome: 'ambiguous_cycle';
+      readonly cycles: readonly Cycle[];
+    })
+  | (ProductResolution & { readonly outcome: 'version_needed' })
+  | (ProductResolution & {
+      readonly outcome: 'cycle_not_found';
+      readonly elsewhere?: Product;
+      readonly nearest: readonly Cycle[];
+    })
+  | (ResolutionBase & {
+      readonly outcome: 'ambiguous_product';
+      /** Each product with the cycle the version text means there. */
+      readonly candidates: readonly { readonly hit: CycleHit; readonly product: Product }[];
+      readonly version: string;
+    })
+  | (ResolutionBase & {
+      readonly outcome: 'product_not_found';
+      readonly closest: readonly Product[];
+    });

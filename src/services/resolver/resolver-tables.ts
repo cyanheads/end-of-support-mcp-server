@@ -1,0 +1,473 @@
+/**
+ * @fileoverview Names, identifiers, and word lists the source does not carry. An entry is added only
+ * when the mapping is certain, since a wrong match is worse than a miss.
+ * @module services/resolver/resolver-tables
+ */
+
+/** Names people use that the source lacks, by product. A name the source has always wins. */
+export const PRODUCT_ALIASES: ReadonlyMap<string, readonly string[]> = new Map([
+  ['amazon-aurora-mysql', ['aurora mysql']],
+  ['amazon-aurora-postgresql', ['aurora postgresql', 'aurora postgres']],
+  ['amazon-elasticache-redis', ['elasticache redis']],
+  ['amazon-rds-mariadb', ['rds mariadb']],
+  ['amazon-rds-mysql', ['rds mysql']],
+  ['amazon-rds-postgresql', ['rds postgresql', 'rds postgres']],
+  ['aws-lambda', ['lambda']],
+  ['docker-engine', ['docker', 'docker ce']],
+  ['dotnet', ['.net core', 'dot net', 'asp.net core']],
+  ['erlang', ['erlang/otp']],
+  ['fortios', ['fortigate fortios']],
+  ['ibm-db2', ['db2']],
+  ['linux', ['kernel']],
+  ['macos', ['os x', 'mac os', 'mac os x']],
+  ['mssqlserver', ['sql server', 'ms sql', 'ms sql server']],
+  ['nexus', ['nexus repository manager']],
+  ['openai-api-models', ['openai']],
+  ['opensuse', ['opensuse leap']],
+  ['oracle-database', ['oracle db']],
+  ['panos', ['pan os']],
+  ['sles', ['suse linux enterprise']],
+  ['windows', ['win']],
+  ['windows-server', ['windows nt server']],
+]);
+
+/** Names of the Java group. The group is every product tagged {@link JAVA_TAG}. */
+export const JAVA_GROUP_NAMES: readonly string[] = [
+  'java',
+  'jdk',
+  'jre',
+  'openjdk',
+  'java se',
+  'java jdk',
+  'java jre',
+  'openjdk jdk',
+  'openjdk jre',
+];
+
+/** Tag the source puts on every Java distribution. */
+export const JAVA_TAG = 'java-distribution';
+
+/** Other names that cover several products. */
+export const PRODUCT_GROUPS: ReadonlyMap<string, readonly string[]> = new Map([
+  ['vsphere', ['esxi', 'vcenter']],
+  ['vmware vsphere', ['esxi', 'vcenter']],
+]);
+
+/** Words that follow a Java name without naming a vendor. */
+export const JAVA_WORDS: ReadonlySet<string> = new Set([
+  'development',
+  'environment',
+  'kit',
+  'runtime',
+  'se',
+]);
+
+/** What each vendor's `java -version` output prints in the runtime line. */
+export const JAVA_VENDOR_MARKERS: readonly (readonly [pattern: RegExp, product: string])[] = [
+  [/\btemurin\b/i, 'eclipse-temurin'],
+  [/\bcorretto\b/i, 'amazon-corretto'],
+  [/\bzulu/i, 'azul-zulu'],
+  [/\bmicrosoft-\d/i, 'microsoft-build-of-openjdk'],
+  [/\bred_hat-\d/i, 'redhat-build-of-openjdk'],
+  [/\bsapmachine\b/i, 'sapmachine'],
+  [/\bsemeru\b/i, 'ibm-semeru-runtime'],
+  [/\bdragonwell\b/i, 'alibaba-dragonwell'],
+  [/\bliberica\b/i, 'bellsoft-liberica'],
+  [/\bmandrel\b/i, 'mandrel'],
+  [/\bgraalvm ce\b/i, 'graalvm-ce'],
+  [/\boracle graalvm\b/i, 'oracle-graalvm'],
+];
+
+/**
+ * Oracle JDK's runtime line, which carries no vendor name. IBM's SDK prints the same words with a
+ * build of its own (`8.0.8.0 - pxa6480sr8`), so the build has to be a Java version.
+ */
+export const ORACLE_JDK_RUNTIME =
+  /\bjava\(tm\) se runtime environment \(build (?:1\.[5-8]|9|[1-9]\d)[\d._]*[-+]/i;
+
+/** Spellings of a vendor tag. A tag without an entry is spelled with spaces for hyphens. */
+export const VENDOR_SPELLINGS: ReadonlyMap<string, readonly string[]> = new Map([
+  ['amazon', ['amazon', 'aws']],
+  ['palo-alto-networks', ['palo alto networks', 'palo alto']],
+  ['red-hat', ['red hat', 'redhat']],
+]);
+
+/**
+ * What is left of some labels without the vendor (`Veeam ONE`, `Apple Watch`, `NVIDIA Driver`). On its
+ * own each is a common noun that other products share, so it names nothing.
+ */
+export const GENERIC_NAMES: ReadonlySet<string> = new Set([
+  'aos',
+  'backup server',
+  'database',
+  'datacenter manager',
+  'driver',
+  'files',
+  'firewall',
+  'firmware',
+  'glue',
+  'gpus',
+  'http server',
+  'mail gateway',
+  'management center',
+  'mobility',
+  'one',
+  'runner',
+  've',
+  'watch',
+]);
+
+/**
+ * Packages the source lacks whose versions are the product's own, by product. Listed one by one:
+ * sibling packages often have a version line of their own, as `@angular/fire` does.
+ */
+export const PURL_PACKAGES: ReadonlyMap<string, readonly string[]> = new Map([
+  [
+    'angular',
+    [
+      'pkg:npm/@angular/core',
+      'pkg:npm/@angular/common',
+      'pkg:npm/@angular/compiler',
+      'pkg:npm/@angular/compiler-cli',
+      'pkg:npm/@angular/forms',
+      'pkg:npm/@angular/router',
+      'pkg:npm/@angular/animations',
+      'pkg:npm/@angular/platform-browser',
+      'pkg:npm/@angular/platform-browser-dynamic',
+    ],
+  ],
+  ['electron', ['pkg:npm/electron']],
+  ['go', ['pkg:golang/stdlib']],
+  ['log4j', ['pkg:maven/org.apache.logging.log4j/log4j-api']],
+  [
+    'rails',
+    [
+      'pkg:gem/activerecord',
+      'pkg:gem/actionpack',
+      'pkg:gem/activesupport',
+      'pkg:gem/railties',
+      'pkg:gem/actionview',
+      'pkg:gem/activemodel',
+      'pkg:gem/activejob',
+      'pkg:gem/actionmailer',
+    ],
+  ],
+  ['react', ['pkg:npm/react-dom']],
+  ['spring-framework', ['pkg:maven/org.springframework/spring-webflux']],
+  [
+    'symfony',
+    [
+      'pkg:composer/symfony/symfony',
+      'pkg:composer/symfony/http-kernel',
+      'pkg:composer/symfony/framework-bundle',
+      'pkg:composer/symfony/console',
+      'pkg:composer/symfony/http-foundation',
+      'pkg:composer/symfony/routing',
+      'pkg:composer/symfony/dependency-injection',
+    ],
+  ],
+  [
+    'tomcat',
+    [
+      'pkg:maven/org.apache.tomcat.embed/tomcat-embed-core',
+      'pkg:maven/org.apache.tomcat.embed/tomcat-embed-websocket',
+      'pkg:maven/org.apache.tomcat.embed/tomcat-embed-el',
+      'pkg:maven/org.apache.tomcat/tomcat-catalina',
+      'pkg:maven/org.apache.tomcat/tomcat-coyote',
+    ],
+  ],
+]);
+
+/**
+ * Names in NVD that the source lacks, for the products it means there, as `vendor:product`. Editions
+ * with a support term of their own, such as `enterprise_linux_eus`, are not listed.
+ */
+export const CPE_PRODUCTS: ReadonlyMap<string, string> = new Map([
+  ['apple:mac_os_x', 'macos'],
+  ['apple:watchos', 'watchos'],
+  ['cisco:ios_xe', 'cisco-ios-xe'],
+  ['microsoft:.net_core', 'dotnet'],
+  ['microsoft:.net_framework', 'dotnetfx'],
+  ['microsoft:internet_explorer', 'internet-explorer'],
+  ['microsoft:sharepoint_enterprise_server', 'sharepoint'],
+  ['microsoft:sharepoint_server', 'sharepoint'],
+  ['nginx:nginx', 'nginx'],
+  ['paloaltonetworks:pan-os', 'panos'],
+  ['pivotal_software:spring_framework', 'spring-framework'],
+  ['redhat:enterprise_linux_desktop', 'rhel'],
+  ['redhat:enterprise_linux_server', 'rhel'],
+  ['redhat:enterprise_linux_workstation', 'rhel'],
+  ['suse:linux_enterprise_server', 'sles'],
+  ['vmware:spring_boot', 'spring-boot'],
+  ['vmware:spring_framework', 'spring-framework'],
+]);
+
+/** Purl types of system package managers, where a package carries the software's own name. */
+export const SYSTEM_PURL_TYPES: ReadonlySet<string> = new Set(['alpm', 'apk', 'deb', 'rpm']);
+
+/** Purl types whose package names are indexed for lookups from {@link SYSTEM_PURL_TYPES}. */
+export const NAMED_PURL_TYPES: ReadonlySet<string> = new Set([
+  ...SYSTEM_PURL_TYPES,
+  'brew',
+  'chocolatey',
+  'generic',
+  'scoop',
+  'winget',
+]);
+
+/** Image repositories whose last path segment does not name the product. */
+export const IMAGE_REPOSITORIES: ReadonlyMap<string, string> = new Map([
+  ['calico/node', 'calico'],
+  ['gitlab/gitlab-ce', 'gitlab'],
+  ['gitlab/gitlab-ee', 'gitlab'],
+  ['grafana/grafana-enterprise', 'grafana'],
+  ['grafana/grafana-oss', 'grafana'],
+  ['kindest/node', 'kubernetes'],
+  ['mcr.microsoft.com/dotnet/aspnet', 'dotnet'],
+  ['mcr.microsoft.com/dotnet/framework/aspnet', 'dotnetfx'],
+  ['mcr.microsoft.com/dotnet/framework/runtime', 'dotnetfx'],
+  ['mcr.microsoft.com/dotnet/framework/sdk', 'dotnetfx'],
+  ['mcr.microsoft.com/dotnet/framework/wcf', 'dotnetfx'],
+  ['mcr.microsoft.com/dotnet/runtime', 'dotnet'],
+  ['mcr.microsoft.com/dotnet/runtime-deps', 'dotnet'],
+  ['mcr.microsoft.com/dotnet/sdk', 'dotnet'],
+  ['mcr.microsoft.com/mssql/server', 'mssqlserver'],
+  ['mcr.microsoft.com/windows/nanoserver', 'windows-nano-server'],
+  ['mcr.microsoft.com/windows/server', 'windows-server'],
+  ['mcr.microsoft.com/windows/servercore', 'windows-server-core'],
+  ['nginxinc/nginx-unprivileged', 'nginx'],
+  ['registry.k8s.io/kube-apiserver', 'kubernetes'],
+  ['registry.k8s.io/kube-controller-manager', 'kubernetes'],
+  ['registry.k8s.io/kube-proxy', 'kubernetes'],
+  ['registry.k8s.io/kube-scheduler', 'kubernetes'],
+]);
+
+/** Hosts that serve Docker Hub, whose images are named without a host. */
+export const DOCKER_HUB_HOSTS: ReadonlySet<string> = new Set([
+  'docker.io',
+  'hub.docker.com',
+  'index.docker.io',
+  'mirror.gcr.io',
+  'registry-1.docker.io',
+]);
+
+/** Namespaces that rebuild or mirror other projects' images under the original name. */
+export const NEUTRAL_NAMESPACES: ReadonlySet<string> = new Set([
+  'amd64',
+  'arm32v7',
+  'arm64v8',
+  'base',
+  'bitnami',
+  'bitnamilegacy',
+  'bitnamisecure',
+  'cache',
+  'chainguard',
+  'cimg',
+  'circleci',
+  'docker',
+  'docker-library',
+  'dockerhub',
+  'hub',
+  'i386',
+  'library',
+  'linuxserver',
+  'mirror',
+  'mirrors',
+  'ppc64le',
+  'proxy',
+  'rapidfort',
+  's390x',
+  'ubuntu',
+]);
+
+/** Words that can stand between any product's name and its version. */
+export const QUALIFIERS: ReadonlySet<string> = new Set([
+  '32-bit',
+  '64-bit',
+  'build',
+  'community',
+  'distrib',
+  'edition',
+  'esr',
+  'gnu',
+  'is',
+  'linux',
+  'lts',
+  'rel',
+  'release',
+  'server',
+  'software',
+  'update',
+  'v',
+  'ver',
+  'version',
+  'x64',
+  'x86',
+]);
+
+/** Tags and words that ask for whatever is newest instead of naming a version. */
+export const FLOATING_WORDS: ReadonlySet<string> = new Set([
+  'alpine',
+  'current',
+  'edge',
+  'latest',
+  'lts',
+  'main',
+  'mainline',
+  'master',
+  'newest',
+  'nightly',
+  'rolling',
+  'slim',
+  'stable',
+]);
+
+const PAID_EDITIONS = ['developer', 'enterprise', 'express', 'professional', 'standard'];
+const DATA_CENTER = ['center', 'data'];
+
+/**
+ * Edition words that keep the product's own release dates. `enterprise`, `standard`, and `cli` are
+ * not general qualifiers, because they often name another product with its own versions, such as
+ * Terraform Enterprise or .NET Standard.
+ */
+export const EDITION_WORDS: ReadonlyMap<string, ReadonlySet<string>> = new Map(
+  (
+    [
+      ['bamboo', DATA_CENTER],
+      ['bitbucket', DATA_CENTER],
+      ['confluence', DATA_CENTER],
+      ['consul', PAID_EDITIONS],
+      ['fedora', ['workstation']],
+      ['gitlab', PAID_EDITIONS],
+      ['grafana', PAID_EDITIONS],
+      ['hashicorp-vault', PAID_EDITIONS],
+      ['jira-service-management', DATA_CENTER],
+      ['jira-software', DATA_CENTER],
+      ['mariadb', PAID_EDITIONS],
+      ['mongodb', PAID_EDITIONS],
+      ['mssqlserver', PAID_EDITIONS],
+      ['mysql', PAID_EDITIONS],
+      ['neo4j', PAID_EDITIONS],
+      ['nomad', PAID_EDITIONS],
+      ['office', ['and', 'business', 'home', 'plus', 'pro', 'professional', 'standard', 'student']],
+      ['oracle-database', PAID_EDITIONS],
+      ['rhel', ['workstation']],
+      ['sharepoint', PAID_EDITIONS],
+      ['sonarqube-server', PAID_EDITIONS],
+      ['splunk', PAID_EDITIONS],
+      ['ubuntu', ['desktop']],
+      ['visual-studio', PAID_EDITIONS],
+      [
+        'windows',
+        [
+          'basic',
+          'center',
+          'education',
+          'enterprise',
+          'for',
+          'home',
+          'iot',
+          'language',
+          'ltsb',
+          'ltsc',
+          'media',
+          'multi-session',
+          'n',
+          'premium',
+          'pro',
+          'professional',
+          's',
+          'se',
+          'single',
+          'starter',
+          'ultimate',
+          'workstation',
+          'workstations',
+        ],
+      ],
+      [
+        'windows-server',
+        [
+          'azure',
+          'core',
+          'datacenter',
+          'essentials',
+          'foundation',
+          'hyper-v',
+          'ltsc',
+          'sac',
+          'standard',
+          'web',
+        ],
+      ],
+    ] satisfies [string, string[]][]
+  ).map(([product, editions]) => [product, new Set(editions)]),
+);
+
+/** Words that turn a product's name into that of a different product, wherever they stand. */
+export const SEPARATE_PRODUCT_WORDS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+  ['macos', new Set(['server'])],
+  ['windows', new Set(['mobile', 'phone', 'rt'])],
+]);
+
+/** Products whose Mac edition is a separate release line. */
+export const SEPARATE_MAC_EDITIONS: ReadonlySet<string> = new Set(['office', 'visual-studio']);
+
+/** Products whose cycles are looked up by build number, with the build of each cycle in `latest`. */
+export const BUILD_NUMBERED: ReadonlySet<string> = new Set(['msexchange', 'mssqlserver']);
+
+/** Products read by the Windows rules. */
+export const WINDOWS_FAMILY: ReadonlySet<string> = new Set([
+  'windows',
+  'windows-nano-server',
+  'windows-server',
+  'windows-server-core',
+]);
+
+/** Text before the number in some products' cycle names, which people often leave out. */
+export const CYCLE_PREFIXES: ReadonlyMap<string, string> = new Map([
+  ['cos', 'cos-'],
+  ['nutanix-prism', 'pc.'],
+  ['nvidia', 'r'],
+]);
+
+/** Windows release behind each long-term servicing year. */
+export const LTSC_RELEASES: ReadonlyMap<string, string> = new Map([
+  ['2015', '1507'],
+  ['2016', '1607'],
+  ['2019', '1809'],
+  ['2021', '21h2'],
+  ['2024', '24h2'],
+]);
+
+/** Release each Windows Server year is built on, which people add in parentheses. */
+export const SERVER_RELEASES: ReadonlyMap<string, string> = new Map([
+  ['2016', '1607'],
+  ['2019', '1809'],
+  ['2022', '21h2'],
+  ['2025', '24h2'],
+]);
+
+/** Words in a device name that never tell one model from another. */
+export const MODEL_NOISE: ReadonlySet<string> = new Set([
+  'cell',
+  'cellphone',
+  'dual',
+  'edition',
+  'gen',
+  'generation',
+  'handset',
+  'inch',
+  'mobile',
+  'model',
+  'phone',
+  'release',
+  'sim',
+  'smartphone',
+  'tablet',
+  'unlocked',
+  'version',
+]);
+
+/** Network words, which people leave out and which only break ties between models. */
+export const NETWORK_WORDS: ReadonlySet<string> = new Set(['4g', '5g', 'lte', 'wifi']);

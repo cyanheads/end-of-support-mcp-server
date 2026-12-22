@@ -1,0 +1,79 @@
+/**
+ * @fileoverview Finds the product a container image holds. An image name proves little on its own,
+ * since internal images are often called `vault` or `gateway`, so its namespace has to be known.
+ * @module services/resolver/find-image
+ */
+
+import type { Product, SnapshotIndex } from '@/services/snapshot/snapshot-types.js';
+import { compact, looksLikeVersion } from './normalize.js';
+import { toIdentifierHit } from './product-hit.js';
+import { DOCKER_HUB_HOSTS, IMAGE_REPOSITORIES, NEUTRAL_NAMESPACES } from './resolver-tables.js';
+import type { ProductHit } from './resolver-types.js';
+
+const REFERENCE =
+  /^(?<path>[a-z0-9][a-z0-9._-]*(?::\d+(?=\/))?(?:\/[a-z0-9._-]+)*)(?::(?<tag>\w[\w.-]*))?(?<digest>@sha256:[0-9a-f]+)?$/;
+
+/**
+ * Finds the product of an image reference. Returns undefined when the text is not one: a bare word
+ * could be any name, and `nginx/1.22.1` is a server banner. `isCertain` skips those checks for text
+ * that is known to be an image, such as a docker purl.
+ */
+export function findImage(
+  index: SnapshotIndex,
+  reference: string,
+  version: string,
+  isCertain = false,
+): ProductHit | undefined {
+  const parsed = REFERENCE.exec(reference.toLowerCase())?.groups;
+  if (!parsed?.path) return;
+  const { digest, path, tag } = parsed;
+  if (!isCertain && !tag && !digest && !path.includes('/')) return;
+
+  const segments = path.split('/');
+  const host = segments.length > 1 && /[.:]/.test(segments[0] ?? '') ? segments.shift() : undefined;
+  const name = segments.at(-1) ?? '';
+  if (!isCertain && looksLikeVersion(name)) return;
+
+  const repository = segments.join('/');
+  const fullPath = host && !DOCKER_HUB_HOSTS.has(host) ? `${host}/${repository}` : repository;
+  const details = (products: readonly Product[]) => ({
+    phrase: readTag(tag ?? '', products),
+    source: { kind: 'image', ...(tag && { tag }) } as const,
+    version,
+  });
+
+  const registered = findRepository(index, fullPath) ?? findRepository(index, repository);
+  if (registered) return toIdentifierHit(index, registered, details(registered));
+
+  const namespaces = segments.slice(0, -1);
+  const named = index.names.get(compact(name));
+  if (!named) return namespaces.length > 0 || isCertain ? { kind: 'none', closest: [] } : undefined;
+  const isKnownNamespace = (namespace: string) =>
+    NEUTRAL_NAMESPACES.has(namespace) ||
+    named.some(
+      ({ tags, terms }) => terms.names.includes(compact(namespace)) || tags.includes(namespace),
+    );
+  return namespaces.every(isKnownNamespace)
+    ? toIdentifierHit(index, named, details(named))
+    : { kind: 'none', closest: named.length === 1 ? named : [] };
+}
+
+/** Looks a path up in the server's table and in the source's image identifiers. */
+function findRepository(index: SnapshotIndex, path: string): readonly Product[] | undefined {
+  const listed = index.byName.get(IMAGE_REPOSITORIES.get(path) ?? '');
+  if (listed) return [listed];
+  return (
+    index.image.get(path) ?? (path.includes('/') ? undefined : index.image.get(`library/${path}`))
+  );
+}
+
+/**
+ * The version in a tag is its first part, and only if that is a number. One further along belongs to
+ * something else, as the system's does in `alpine3.18` and `14-22.04_beta`. An operating system's own
+ * image keeps the whole tag, which may be a codename.
+ */
+function readTag(tag: string, products: readonly Product[]): string {
+  const text = tag.replace(/^(?:windowsservercore|nanoserver)-/, '').replace(/ltsc(?=\d)/, '');
+  if (looksLikeVersion(text)) return text.split('-')[0] ?? '';
+  return products.every((product) => product.category === 'os') ? text : '';
+}
