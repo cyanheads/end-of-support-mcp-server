@@ -1,0 +1,186 @@
+/**
+ * @fileoverview The tool most callers use: whether devices, systems, software, and AI models are still
+ * supported, until when, and what to move to, for a batch of names and versions as people have them.
+ * @module mcp-server/tools/definitions/check-versions
+ */
+
+import { tool, z } from '@cyanheads/mcp-ts-core';
+import { JsonRpcErrorCode } from '@cyanheads/mcp-ts-core/errors';
+import { createCounter, escapeMarkdownInline, markdownLink } from '@cyanheads/mcp-ts-core/utils';
+import { productFields, toProductFacts } from '@/mcp-server/tools/shared/cycle-schemas.js';
+import { optionalText } from '@/mcp-server/tools/shared/optional-text.js';
+import { code, renderProductFacts } from '@/mcp-server/tools/shared/render-lifecycle.js';
+import { renderVersionCheck } from '@/mcp-server/tools/shared/render-version-check.js';
+import { metaFields, metaTrailer, readCatalog } from '@/mcp-server/tools/shared/response-meta.js';
+import {
+  checkVersion,
+  OUTCOMES,
+  type VersionAnswer,
+  VersionCheckSchema,
+} from '@/mcp-server/tools/shared/version-check.js';
+import { STATUSES } from '@/services/lifecycle/support-status.js';
+
+const outcomeCounter = createCounter(
+  'lifecycle.check.outcome',
+  'Items checked, by what came of them',
+  '{items}',
+);
+
+const ItemSchema = z
+  .object({
+    product: z
+      .string()
+      .trim()
+      .min(1)
+      .max(300)
+      .describe(
+        'Name, alias, device model, whole phrase ("Windows 10 Home", "Galaxy S21", "Ubuntu 22.04"), container image ("node:20-alpine"), CPE, or purl.',
+      ),
+    version: optionalText(z.string().max(1000)).describe(
+      'Version, codename, build number, edition, model, or pasted version-command output. Omit when product already carries it.',
+    ),
+  })
+  .strict()
+  .describe('One thing to check.');
+
+export const checkVersionsTool = tool('lifecycle_check_versions', {
+  title: 'Check support status',
+  description:
+    'Check whether devices, operating systems, software, cloud services, and hosted AI models still get security updates or support, and until when: status, end date of each support phase, latest patch, and what to move to. Send everything there is to check in one call. Each item takes a name, model, whole phrase, image, CPE, or purl in product, with the version, build, edition, or pasted command output in version when it is separate. Words that fit several releases return them as candidates with their status, which often settles the question without the exact version. Dates come from endoflife.date; a missing date is reported as missing.',
+  annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
+  input: z.object({
+    items: z
+      .preprocess(loneItemToList, z.array(z.preprocess(textToItem, ItemSchema)).min(1).max(500))
+      .describe('Things to check, 1–500. Results come back in the same order.'),
+  }),
+  output: z.object({
+    results: z.array(VersionCheckSchema).describe('One result per item, in the order sent.'),
+    products: z
+      .array(z.object(productFields).describe('Facts about one product.'))
+      .describe(
+        'Source page, release policy, and where to read the installed version, once for each product in results and related.',
+      ),
+    notes: z
+      .array(
+        z
+          .object({
+            id: z.string().describe('Id that note_ids refers to.'),
+            text: z.string().describe('What to know before relying on the dates.'),
+            url: z.string().nullable().describe('Page the note is based on.'),
+          })
+          .describe('A caveat on how to read the dates.'),
+      )
+      .describe('Text of every note the results refer to.'),
+  }),
+  enrichment: {
+    ...metaFields,
+    outcome_counts: z
+      .record(z.enum(OUTCOMES), z.number().describe('Items with this outcome.'))
+      .describe('How many items had each outcome.'),
+    status_counts: z
+      .record(z.enum(STATUSES), z.number().describe('Items with this status.'))
+      .describe('How many items had each status, counting only items whose status is set.'),
+  },
+  enrichmentTrailer: {
+    ...metaTrailer,
+    outcome_counts: { render: (counts) => renderCounts('Outcomes', counts) },
+    status_counts: { render: (counts) => renderCounts('Statuses', counts) },
+  },
+  errors: [
+    {
+      reason: 'snapshot_unavailable',
+      code: JsonRpcErrorCode.ServiceUnavailable,
+      when: 'No copy of the endoflife.date catalog has loaded since the server started.',
+      retryable: true,
+      thrownBy: 'service',
+      recovery:
+        'Retry the same call in about 30 seconds. Call lifecycle_list_reference with topic data to see the load state.',
+    },
+  ],
+
+  async handler({ items }, ctx) {
+    const { checkedOn, describe, index } = await readCatalog(ctx.signal);
+    // An inventory repeats the same few systems, so equal items share one answer.
+    const answers = new Map<string, VersionAnswer>();
+    const results = items.map(({ product, version }, position) => {
+      const key = JSON.stringify([product, version]);
+      const answer = answers.get(key) ?? checkVersion(index, { product, version }, checkedOn);
+      answers.set(key, answer);
+      return {
+        index: position,
+        input: { product, ...(version !== undefined && { version }) },
+        ...answer.check,
+      };
+    });
+
+    const outcomeCounts = countEach(
+      OUTCOMES,
+      results.map(({ outcome }) => outcome),
+    );
+    const statusCounts = countEach(
+      STATUSES,
+      results.map(({ status }) => status),
+    );
+    for (const outcome of OUTCOMES) {
+      if (outcomeCounts[outcome] > 0) outcomeCounter.add(outcomeCounts[outcome], { outcome });
+    }
+    ctx.log.info('Versions checked', { items: items.length, distinct: answers.size });
+    ctx.enrich({ ...describe([]), outcome_counts: outcomeCounts, status_counts: statusCounts });
+
+    const distinct = [...answers.values()];
+    const products = new Set(distinct.flatMap((answer) => answer.products));
+    const notes = new Map(
+      distinct.flatMap((answer) => answer.notes).map((note) => [note.id, note]),
+    );
+    return {
+      results,
+      products: [...products].map(toProductFacts),
+      notes: [...notes.values()],
+    };
+  },
+
+  format: ({ notes, products, results }) => [
+    {
+      type: 'text',
+      text: [
+        ...results.map(renderVersionCheck),
+        ...(products.length > 0 ? ['## Products'] : []),
+        ...products.map((product) => renderProductFacts(product).join('\n')),
+        ...(notes.length > 0 ? ['## Notes'] : []),
+        ...notes.map(
+          ({ id, text, url }) =>
+            `${code(id)}: ${escapeMarkdownInline(text)}${url === null ? '' : ` ${markdownLink('Source', url)}`}`,
+        ),
+      ].join('\n\n'),
+    },
+  ],
+});
+
+/** A single item sent without the list around it, as an object or bare text. A list sent as JSON stays. */
+function loneItemToList(value: unknown): unknown {
+  const isLone =
+    typeof value === 'string'
+      ? !/^\s*[[{]/.test(value)
+      : typeof value === 'object' && value !== null && !Array.isArray(value);
+  return isLone ? [value] : value;
+}
+
+/** An item sent as bare text, which can only be the product. */
+function textToItem(value: unknown): unknown {
+  return typeof value === 'string' ? { product: value } : value;
+}
+
+/** Counts each key among the values, zeros included. */
+function countEach<K extends string>(
+  keys: readonly K[],
+  values: readonly (K | undefined)[],
+): Record<K, number> {
+  return Object.fromEntries(
+    keys.map((key) => [key, values.filter((value) => value === key).length]),
+  ) as Record<K, number>;
+}
+
+function renderCounts(title: string, counts: Readonly<Record<string, number>>): string {
+  const parts = Object.entries(counts).map(([key, count]) => `${key} ${count}`);
+  return `**${title}:** ${parts.join(', ')}`;
+}

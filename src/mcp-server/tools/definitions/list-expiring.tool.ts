@@ -1,0 +1,482 @@
+/**
+ * @fileoverview Lists the support phases that end in a date window, across the catalog or the products
+ * and versions a caller names.
+ * @module mcp-server/tools/definitions/list-expiring.tool
+ */
+
+import { tool, z } from '@cyanheads/mcp-ts-core';
+import { JsonRpcErrorCode } from '@cyanheads/mcp-ts-core/errors';
+import { escapeMarkdownInline, markdownLink } from '@cyanheads/mcp-ts-core/utils';
+import { addDays, isCalendarDate } from '@/services/lifecycle/calendar-date.js';
+import { findMoveTo } from '@/services/lifecycle/move-to.js';
+import {
+  type DateWindow,
+  findNearestEnd,
+  isWithin,
+  listPhaseEnds,
+  type PhaseEnd,
+} from '@/services/lifecycle/phase-ends.js';
+import { findProductNote } from '@/services/lifecycle/product-notes.js';
+import {
+  readScope,
+  type ScopeEntry,
+  type ScopeRequest,
+  type SupportScope,
+} from '@/services/lifecycle/support-scope.js';
+import { daysBetween, PHASES, readSupport } from '@/services/lifecycle/support-status.js';
+import { inCategory, withTag } from '@/services/resolver/search-catalog.js';
+import type { Cycle, Product, SnapshotIndex } from '@/services/snapshot/snapshot-types.js';
+import { categoryInput, explainUnknownFilter, tagInput } from '../shared/catalog-filters.js';
+import {
+  CycleRefSchema,
+  productFields,
+  statusSchema,
+  toCycleRef,
+} from '../shared/cycle-schemas.js';
+import { explainUnresolved, nameCycle } from '../shared/guidance.js';
+import { cutPage, limitInput, nextOffsetOutput, offsetInput } from '../shared/list-page.js';
+import { optionalText, withoutBlanks } from '../shared/optional-text.js';
+import {
+  code,
+  codeList,
+  plural,
+  renderCycleRef,
+  renderDays,
+  renderPageLine,
+} from '../shared/render-lifecycle.js';
+import { metaFields, metaTrailer, readCatalog } from '../shared/response-meta.js';
+
+const TOOL = 'lifecycle_list_expiring';
+
+/** A full page stays under 1 MB. */
+const MAX_EVENTS = 2500;
+
+const MAX_PRODUCTS = 500;
+const DEFAULT_WINDOW_DAYS = 90;
+
+const EventSchema = z
+  .object({
+    product: z.string().describe('Product name. Pass it as product.'),
+    product_label: z.string().describe('Product name as endoflife.date displays it.'),
+    cycle: z.string().describe('Cycle name. Pass it as version.'),
+    cycle_label: z.string().describe('Cycle name as endoflife.date displays it.'),
+    phase: z
+      .enum(PHASES)
+      .describe(
+        'Phase that ends. active: features and fixes. standard: free or included security fixes. extended: support beyond that, usually paid.',
+      ),
+    phase_label: z.string().nullable().describe("The product's own name for the phase."),
+    date: z.string().describe('Last supported day, YYYY-MM-DD.'),
+    date_status: z
+      .enum(['published', 'earliest'])
+      .describe('published: a stated date. earliest: a lower bound, so support may run longer.'),
+    days_from_today: z
+      .number()
+      .describe('Days from checked_on to date. 0 is today, negative is past.'),
+    extended_until: z
+      .string()
+      .nullable()
+      .describe(
+        'Last day of the extended phase, YYYY-MM-DD. Null when the cycle has none or its date is not published.',
+      ),
+    move_to: CycleRefSchema.nullable().describe(
+      'Newest supported release on the same track. For an AI model, the first recommended replacement the catalog lists; lifecycle_check_versions returns the full wording. Null for devices, when this release is already the newest, and when there is none.',
+    ),
+    product_url: productFields.product_url,
+  })
+  .describe('The end of one support phase of one cycle.');
+
+const NamedCyclesSchema = z
+  .object({
+    product: z.string().describe('Product name.'),
+    cycles: z.array(z.string()).describe('Names of its cycles without an end date.'),
+  })
+  .describe('A product with undated cycles.');
+
+const ScopeRowSchema = z
+  .object({
+    input: z.string().describe('The entry of products as sent.'),
+    products: z.array(z.string()).describe('Products it was read as.'),
+    cycles: z
+      .array(z.string())
+      .optional()
+      .describe('Cycles its version means. Absent when every cycle counts.'),
+    status: statusSchema
+      .optional()
+      .describe(
+        'Status of those cycles on checked_on, when they agree. extended_only means standard support is already over.',
+      ),
+    event_count: z
+      .number()
+      .describe(
+        'Events in the window it accounts for. At 0, nothing it covers has an end date there: read status, or call lifecycle_check_versions for its dates.',
+      ),
+  })
+  .describe('How one entry was read.');
+
+/** Lists support phases by end date. */
+export const listExpiringTool = tool(TOOL, {
+  title: 'List support that ends in a period',
+  description:
+    'List support phases that end in a date window, soonest first, across the whole catalog, a list of products or installed versions, a category, or a vendor tag. Use it to plan upgrades and renewals. Defaults to standard support ending in the next 90 days, which is also when a release moves to extended support if it has any. Add the extended phase to see when that runs out. Past windows work too. It lists end dates, not current status: a release with none of the chosen phases ending inside the window is not listed, so check installed versions with lifecycle_check_versions as well. Releases with no published end date cannot appear and are counted in undated_count.',
+  annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
+
+  input: z.object({
+    from: optionalText(z.string().trim()).describe(
+      'First day of the window, YYYY-MM-DD. Defaults to today (UTC).',
+    ),
+    to: optionalText(z.string().trim()).describe(
+      'Last day of the window, included, YYYY-MM-DD. Defaults to 90 days after from.',
+    ),
+    phases: z
+      .array(optionalText(z.enum(PHASES)))
+      .optional()
+      .describe(
+        'Phases whose end to list. Defaults to standard, whose end is the day free or included security fixes stop. The end of extended is the last day of extended support, not its start.',
+      ),
+    products: z
+      .array(z.string().trim().max(300))
+      .max(MAX_PRODUCTS)
+      .optional()
+      .describe(
+        'Limit to these, each in any form lifecycle_check_versions accepts as product. A version narrows it to the releases it means ("EKS 1.35"); without one, every release counts.',
+      ),
+    category: categoryInput,
+    tag: tagInput,
+    limit: limitInput('Events', MAX_EVENTS),
+    offset: offsetInput('Events'),
+  }),
+
+  output: z.object({
+    events: z.array(EventSchema).describe('Phase ends in the window, soonest first.'),
+    total: z.number().describe('Phase ends in the window, on every page.'),
+    next_offset: nextOffsetOutput,
+    notes: z
+      .array(
+        z
+          .object({
+            product: z.string().describe('Product name, as in events.'),
+            text: z.string().describe('What its phases and dates do and do not mean.'),
+            url: z.string().nullable().describe('Page the note is based on.'),
+          })
+          .describe('A note on one product.'),
+      )
+      .optional()
+      .describe(
+        'Products on this page whose dates mislead without context, such as who can get the extended phase and what it costs. Read them before quoting a date.',
+      ),
+    scope: z
+      .array(ScopeRowSchema)
+      .optional()
+      .describe('How each entry of products was read. Present with products.'),
+    unresolved_products: z
+      .array(
+        z
+          .object({
+            input: z.string().describe('The entry of products as sent.'),
+            guidance: z.string().describe('Why it adds nothing, and what to send instead.'),
+          })
+          .describe('An entry that was not found.'),
+      )
+      .optional()
+      .describe('Entries of products that are missing from the list. Present when there are any.'),
+    undated_count: z
+      .number()
+      .describe(
+        'Cycles in scope with a requested phase in effect or upcoming and no published end date.',
+      ),
+    undated: z
+      .array(NamedCyclesSchema)
+      .optional()
+      .describe('Those cycles by name. Present with products when undated_count is above 0.'),
+  }),
+
+  enrichment: {
+    ...metaFields,
+    window: z
+      .object({
+        from: z.string().describe('First day, YYYY-MM-DD.'),
+        to: z.string().describe('Last day, YYYY-MM-DD.'),
+      })
+      .describe('The window that was searched, defaults applied.'),
+    applied_phases: z.array(z.enum(PHASES)).describe('The phases that were searched.'),
+  },
+  enrichmentTrailer: {
+    ...metaTrailer,
+    window: { render: ({ from, to }: DateWindow) => `**Window:** ${from} to ${to}` },
+    applied_phases: {
+      render: (phases: readonly string[]) => `**Phases searched:** ${phases.join(', ')}`,
+    },
+  },
+
+  errors: [
+    {
+      reason: 'snapshot_unavailable',
+      code: JsonRpcErrorCode.ServiceUnavailable,
+      when: 'No copy of the endoflife.date catalog has loaded since the server started',
+      recovery:
+        'Retry the same call in about 30 seconds. Call lifecycle_list_reference with topic data to see the load state.',
+      retryable: true,
+      thrownBy: 'service',
+    },
+    {
+      reason: 'invalid_window',
+      code: JsonRpcErrorCode.ValidationError,
+      when: 'from is after to, or a value is not a calendar date',
+      recovery:
+        'Call lifecycle_list_expiring again with from on or before to, both as YYYY-MM-DD. For a past window send both dates.',
+    },
+  ],
+
+  async handler(input, ctx) {
+    const { category, limit, offset, tag } = input;
+    const { checkedOn, describe, index } = await readCatalog(ctx.signal);
+
+    for (const [field, value] of [
+      ['from', input.from],
+      ['to', input.to],
+    ] as const) {
+      if (value !== undefined && !isCalendarDate(value)) {
+        throw ctx.fail('invalid_window', `${field} "${value}" is not a calendar date.`);
+      }
+    }
+    const from = input.from ?? checkedOn;
+    const window: DateWindow = { from, to: input.to ?? addDays(from, DEFAULT_WINDOW_DAYS) };
+    if (window.from > window.to) {
+      const origin = input.from === undefined ? ', the default' : '';
+      throw ctx.fail('invalid_window', `from (${from}${origin}) is after to (${window.to}).`);
+    }
+
+    const asked = PHASES.filter((phase) => input.phases?.includes(phase));
+    const phases = asked.length > 0 ? asked : (['standard'] as const);
+    const inputs = withoutBlanks(input.products);
+    const request: ScopeRequest = { products: inputs, category, tag };
+    const scope = readScope(index, request);
+    const { ends, undated } = listPhaseEnds(scope.cycles, phases, checkedOn);
+    const inWindow = ends.filter(({ date }) => isWithin(window, date));
+    const eventCounts = new Map<Cycle, number>();
+    for (const { cycle } of inWindow) eventCounts.set(cycle, (eventCounts.get(cycle) ?? 0) + 1);
+    const page = cutPage(ctx, inWindow, {
+      tool: TOOL,
+      rows: 'events',
+      cap: MAX_EVENTS,
+      limit,
+      offset,
+    });
+
+    const undatedCount = [...undated.values()].reduce((sum, cycles) => sum + cycles.length, 0);
+    const notices = explainUnlistedSystems(scope);
+    if (scope.cycles.size === 0) {
+      notices.push(...explainEmptyScope(index, request, scope.entries));
+    } else if (inWindow.length === 0) {
+      notices.push(explainEmptyWindow(window, findNearestEnd(ends, window)));
+    }
+    if (undatedCount > 0 && inputs.length === 0) {
+      notices.push(
+        `${plural(undatedCount, 'release')} ${undatedCount === 1 ? 'has' : 'have'} no published end date. Send products to see which.`,
+      );
+    }
+    ctx.enrich({
+      ...describe([...notices, ...page.notices]),
+      window: { ...window },
+      applied_phases: [...phases],
+    });
+
+    const notes = listNotes(page.items);
+    return {
+      events: page.items.map((end) => toEvent(end, checkedOn)),
+      total: inWindow.length,
+      ...page.continuation,
+      ...(notes.length > 0 && { notes }),
+      ...(inputs.length > 0 && {
+        scope: scope.entries.map((entry) => toScopeRow(entry, eventCounts, checkedOn)),
+      }),
+      ...(scope.unresolved.length > 0 && {
+        unresolved_products: scope.unresolved.map(({ input: text, resolution }) => ({
+          input: text,
+          guidance: explainUnresolved(resolution),
+        })),
+      }),
+      undated_count: undatedCount,
+      ...(inputs.length > 0 &&
+        undatedCount > 0 && {
+          undated: [...undated].map(([product, cycles]) => ({
+            product: product.name,
+            cycles: cycles.map(({ name }) => name),
+          })),
+        }),
+    };
+  },
+
+  format: (result) => {
+    const { events, next_offset, notes, scope, total, undated, unresolved_products } = result;
+    const lines = [
+      renderPageLine('Events', events.length, { total, next_offset }),
+      ...events.map(renderEvent),
+    ];
+    if (notes) {
+      lines.push(
+        '',
+        '## Notes',
+        ...notes.map(
+          ({ product, text, url }) =>
+            `- ${code(product)}: ${escapeMarkdownInline(text)}${url === null ? '' : ` (${markdownLink('source', url)})`}`,
+        ),
+      );
+    }
+    if (scope) {
+      lines.push(
+        '',
+        '## Scope',
+        ...scope.map(
+          ({ cycles, event_count: count, input, products, status }) =>
+            `- ${escapeMarkdownInline(input)}: ${codeList(products)}, ${cycles ? `cycles ${codeList(cycles)}` : 'every cycle'}${status ? `, ${status}` : ''}, ${plural(count, 'event')}`,
+        ),
+      );
+    }
+    if (unresolved_products) {
+      lines.push(
+        '',
+        '## Products not found',
+        ...unresolved_products.map(
+          ({ guidance, input }) =>
+            `- ${escapeMarkdownInline(input)}: ${escapeMarkdownInline(guidance)}`,
+        ),
+      );
+    }
+    lines.push('', `**Cycles without a published end date:** ${result.undated_count}`);
+    if (undated) {
+      lines.push(
+        ...undated.map(({ cycles, product }) => `- ${code(product)}: ${codeList(cycles)}`),
+      );
+    }
+    return [{ type: 'text', text: lines.join('\n') }];
+  },
+});
+
+type ExpiringEvent = z.infer<typeof EventSchema>;
+
+function toEvent({ cycle, date, phase, product, support }: PhaseEnd, checkedOn: string) {
+  return {
+    product: product.name,
+    product_label: product.label,
+    cycle: cycle.name,
+    cycle_label: cycle.label,
+    phase: phase.phase,
+    phase_label: phase.label,
+    date,
+    date_status: phase.dateStatus === 'earliest' ? ('earliest' as const) : ('published' as const),
+    days_from_today: daysBetween(checkedOn, date),
+    extended_until: support.phases.find((other) => other.phase === 'extended')?.until ?? null,
+    move_to: findTarget(product, cycle, checkedOn),
+    product_url: product.links.html,
+  } satisfies ExpiringEvent;
+}
+
+/** The one release to plan for: the newest, else the newest long-term one, else the replacement. */
+function findTarget(product: Product, cycle: Cycle, checkedOn: string) {
+  const { newest, newestLts, replacement } = findMoveTo(product, cycle, checkedOn);
+  const target = newest ?? newestLts ?? replacement?.cycles[0];
+  return target ? toCycleRef(product, target, checkedOn) : null;
+}
+
+/** The notes on the products of a page, each once. */
+function listNotes(ends: readonly PhaseEnd[]) {
+  return [...new Set(ends.map(({ product }) => product.name))].toSorted().flatMap((product) => {
+    const note = findProductNote(product);
+    return note ? [{ product, text: note.text, url: note.url }] : [];
+  });
+}
+
+type ScopeRow = z.infer<typeof ScopeRowSchema>;
+
+/** One entry of `products` as it was read, with its share of the events. */
+function toScopeRow(
+  { input, meanings }: ScopeEntry,
+  eventCounts: ReadonlyMap<Cycle, number>,
+  checkedOn: string,
+): ScopeRow {
+  const versions = meanings.flatMap(({ cycles, product }) =>
+    (cycles ?? []).map((cycle) => ({
+      name: cycle.name,
+      status: readSupport(product, cycle, checkedOn).status,
+    })),
+  );
+  const [status, ...otherStatuses] = new Set(versions.map((version) => version.status));
+  return {
+    input,
+    products: meanings.map(({ product }) => product.name),
+    // Several products can have a cycle of the same name.
+    ...(versions.length > 0 && { cycles: [...new Set(versions.map(({ name }) => name))] }),
+    ...(status && otherStatuses.length === 0 && { status }),
+    event_count: meanings
+      .flatMap(({ cycles, product }) => cycles ?? product.cycles)
+      .reduce((sum, cycle) => sum + (eventCounts.get(cycle) ?? 0), 0),
+  };
+}
+
+/** Names the systems the entries mention that no entry covers, since their dates are not listed. */
+function explainUnlistedSystems({ cycles: covered, entries }: SupportScope): string[] {
+  const names = new Set(
+    entries
+      .flatMap(({ systems }) => systems)
+      .filter(({ cycle, product }) => {
+        const listed = covered.get(product);
+        return !listed || (cycle !== undefined && !listed.includes(cycle));
+      })
+      .map(({ cycle, product }) => (cycle ? nameCycle(product, cycle) : product.label)),
+  );
+  return names.size === 0
+    ? []
+    : [
+        `products also names systems whose dates are not listed: ${[...names].join(', ')}. Send each as an entry of its own. A distribution's packages follow its dates, not the ones listed here.`,
+      ];
+}
+
+/** Names the input that leaves no product in scope. */
+function explainEmptyScope(
+  index: SnapshotIndex,
+  { category, products, tag }: ScopeRequest,
+  entries: readonly ScopeEntry[],
+): string[] {
+  const unknown = [
+    ...(category !== undefined && inCategory(index, category).size === 0
+      ? [explainUnknownFilter('category', category)]
+      : []),
+    ...(tag !== undefined && withTag(index, tag).size === 0
+      ? [explainUnknownFilter('tag', tag)]
+      : []),
+  ];
+  if (unknown.length > 0) return unknown;
+  if (products.length > 0 && entries.length === 0) {
+    return [
+      'No entry of products was found, so nothing is in scope. unresolved_products says why.',
+    ];
+  }
+  const given = [...(category === undefined ? [] : ['category']), ...(tag ? ['tag'] : [])];
+  return [`No product passes every filter. Drop ${given.join(' or ')}.`];
+}
+
+function explainEmptyWindow({ from, to }: DateWindow, nearest: PhaseEnd | undefined): string {
+  const empty = `Nothing in scope ends between ${from} and ${to}`;
+  return nearest
+    ? `${empty}. The nearest end date is ${nearest.date} (${nameCycle(nearest.product, nearest.cycle)}, ${nearest.phase.phase}).`
+    : `${empty}, and no end date is published for the phases asked for.`;
+}
+
+function renderEvent(event: ExpiringEvent): string {
+  const { extended_until: extended, move_to: target, phase_label: label } = event;
+  const phase = label === null ? event.phase : `${event.phase} (${escapeMarkdownInline(label)})`;
+  return [
+    `- **${event.date}** (${event.date_status}, ${renderDays(event.days_from_today)}): ${escapeMarkdownInline(event.product_label)} (${code(event.product)}) ${code(event.cycle)} (${escapeMarkdownInline(event.cycle_label)}), ${phase} ${renderVerb(event)}`,
+    `extended support until: ${extended ?? 'none or not published'}`,
+    `move to: ${target ? renderCycleRef(target) : 'none named'}`,
+    markdownLink('product page', event.product_url),
+  ].join('; ');
+}
+
+/** A lower bound that has passed is not an end, so it never reads as one. */
+function renderVerb({ date_status, days_from_today }: ExpiringEvent): string {
+  if (date_status === 'earliest') return 'could end from then on';
+  return days_from_today < 0 ? 'ended' : 'ends';
+}

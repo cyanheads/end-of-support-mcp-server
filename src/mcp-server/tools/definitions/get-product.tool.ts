@@ -1,0 +1,401 @@
+/**
+ * @fileoverview Returns one product of the catalog with its release cycles, narrowed by status and by
+ * the words of a filter.
+ * @module mcp-server/tools/definitions/get-product.tool
+ */
+
+import { tool, z } from '@cyanheads/mcp-ts-core';
+import { JsonRpcErrorCode } from '@cyanheads/mcp-ts-core/errors';
+import { escapeMarkdownInline, markdownLink } from '@cyanheads/mcp-ts-core/utils';
+import { findProductNote } from '@/services/lifecycle/product-notes.js';
+import {
+  phaseLabels,
+  readSupport,
+  STATUSES,
+  type SupportStatus,
+} from '@/services/lifecycle/support-status.js';
+import { filterCycles, searchWords } from '@/services/resolver/filter-cycles.js';
+import { resolve } from '@/services/resolver/resolve.js';
+import type { Resolution } from '@/services/resolver/resolver-types.js';
+import type { Cycle, Product } from '@/services/snapshot/snapshot-types.js';
+import {
+  cycleFields,
+  LatestSchema,
+  ProductCandidateSchema,
+  productFields,
+  SupportPhaseSchema,
+  statusSchema,
+  toCycleFields,
+  toLatest,
+  toProductCandidates,
+  toProductFacts,
+  toSupportPhases,
+} from '../shared/cycle-schemas.js';
+import { explainOutcome } from '../shared/guidance.js';
+import { cutPage, limitInput, nextOffsetOutput, offsetInput } from '../shared/list-page.js';
+import { optionalText } from '../shared/optional-text.js';
+import {
+  code,
+  codeList,
+  plural,
+  renderLatest,
+  renderPageLine,
+  renderProductCandidate,
+  renderProductFacts,
+  renderSupportPhase,
+  yesNo,
+} from '../shared/render-lifecycle.js';
+import { metaFields, metaTrailer, readCatalog } from '../shared/response-meta.js';
+
+const TOOL = 'lifecycle_get_product';
+
+/** Holds every cycle of the longest product, a phone maker with some 450 models. */
+const MAX_CYCLES = 500;
+
+const ProductSchema = z
+  .object({
+    ...productFields,
+    aliases: z.array(z.string()).describe('Other names the catalog lists for it.'),
+    tags: z.array(z.string()).describe('Catalog tags. Each works as tag in the search tools.'),
+    calendar_url: z
+      .string()
+      .describe('iCalendar feed of its end dates, to subscribe to in a calendar app.'),
+    phase_labels: z
+      .object({
+        active: z.string().nullable().describe('Phase with features and fixes.'),
+        standard: z.string().nullable().describe('Phase with free or included security fixes.'),
+        extended: z.string().nullable().describe('Phase beyond standard support, usually paid.'),
+      })
+      .describe("The product's own name for each support phase. Null when it has no such phase."),
+    note: z
+      .object({
+        text: z.string().describe('What the dates of this product do and do not mean.'),
+        url: z.string().nullable().describe('Page the note is based on.'),
+      })
+      .nullable()
+      .describe('Read it before quoting a date. Null when the dates mean what they say.'),
+    identifiers: z
+      .array(
+        z
+          .object({
+            type: z.string().describe('cpe, purl, or repology.'),
+            id: z.string().describe('The identifier, without a version.'),
+          })
+          .describe('One identifier.'),
+      )
+      .optional()
+      .describe('Present with include_identifiers.'),
+  })
+  .describe('The product that was found.');
+
+const CycleSchema = z
+  .object({
+    ...cycleFields,
+    codename: z.string().nullable().describe('Release codename, when the catalog records one.'),
+    status: statusSchema,
+    support: z.array(SupportPhaseSchema).describe('One entry for each phase the product has.'),
+    latest: LatestSchema.nullable().describe('Null when the catalog records no patch.'),
+    discontinued: z
+      .boolean()
+      .optional()
+      .describe('Whether sales have ended. Only on products the catalog tracks sales for.'),
+    discontinued_from: z
+      .string()
+      .nullable()
+      .optional()
+      .describe('Day sales ended or end, YYYY-MM-DD. Present with discontinued.'),
+    custom: z
+      .record(z.string(), z.string().nullable())
+      .nullable()
+      .describe(
+        'Fields only this product has, as the catalog names them, such as supportedIosVersions.',
+      ),
+  })
+  .describe('One release cycle, or one model of a device or AI product.');
+
+/** One product and its release cycles. */
+export const getProductTool = tool(TOOL, {
+  title: 'Get a product and its releases',
+  description:
+    "Get one product's support lifecycle: phase names, version command, release policy link, and its release cycles with status, dates, latest patch, and source-specific fields. To learn whether one version or device is still supported, use lifecycle_check_versions instead. Takes a product in any form that tool accepts. Cycles whose support has ended are left out unless include_ended is true; cycle_filter narrows long lists such as phone models.",
+  annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
+
+  input: z.object({
+    product: z
+      .string()
+      .trim()
+      .min(1)
+      .max(300)
+      .describe('Product name, alias, CPE, purl, or image, e.g. "nodejs", "Samsung Mobile".'),
+    cycle_filter: optionalText(z.string().trim().max(100)).describe(
+      'Words that must all appear in a cycle\'s name, label, or codename, e.g. "s21", "ltsc". A number covers the releases under it: "3" finds 3.14.',
+    ),
+    include_ended: z.boolean().default(false).describe('Include cycles whose status is ended.'),
+    include_identifiers: z
+      .boolean()
+      .default(false)
+      .describe("Include the product's CPE, purl, and Repology identifiers."),
+    limit: limitInput('Cycles', MAX_CYCLES),
+    offset: offsetInput('Cycles'),
+  }),
+
+  output: z.object({
+    outcome: z
+      .enum(['found', 'ambiguous_product', 'product_not_found'])
+      .describe(
+        'found: product and cycles are filled. The other two carry guidance, and product_candidates when there are any.',
+      ),
+    product: ProductSchema.optional(),
+    cycle_counts: z
+      .object({
+        supported: z.number().describe('Cycles with status supported.'),
+        maintenance: z.number().describe('Cycles with status maintenance.'),
+        extended_only: z.number().describe('Cycles with status extended_only.'),
+        ended: z.number().describe('Cycles with status ended.'),
+      })
+      .optional()
+      .describe('Cycles by status across the whole product, whatever the filters.'),
+    cycles: z
+      .array(CycleSchema)
+      .optional()
+      .describe('Cycles that pass the filters, newest release first.'),
+    total: z.number().optional().describe('Cycles that pass the filters, on every page.'),
+    next_offset: nextOffsetOutput,
+    product_candidates: z
+      .array(ProductCandidateSchema)
+      .optional()
+      .describe('Products the text may have meant. Send one of them as product.'),
+    guidance: z.string().optional().describe('What to do next when no single product was found.'),
+  }),
+
+  enrichment: metaFields,
+  enrichmentTrailer: metaTrailer,
+
+  errors: [
+    {
+      reason: 'snapshot_unavailable',
+      code: JsonRpcErrorCode.ServiceUnavailable,
+      when: 'No copy of the endoflife.date catalog has loaded since the server started',
+      recovery:
+        'Retry the same call in about 30 seconds. Call lifecycle_list_reference with topic data to see the load state.',
+      retryable: true,
+      thrownBy: 'service',
+    },
+  ],
+
+  async handler(input, ctx) {
+    const { checkedOn, describe, index } = await readCatalog(ctx.signal);
+    const resolution = resolve(index, input.product);
+    if (!('product' in resolution)) {
+      const candidates = toProductCandidates(resolution, checkedOn);
+      ctx.enrich(describe([]));
+      return {
+        outcome: resolution.outcome,
+        ...(candidates.length > 0 && { product_candidates: candidates }),
+        guidance: explainOutcome(resolution, {
+          checkedOn,
+          input: input.product,
+          shown: 0,
+          takesVersion: false,
+        }),
+      };
+    }
+
+    const { product } = resolution;
+    const rows = product.cycles.map((cycle) => ({
+      cycle,
+      support: readSupport(product, cycle, checkedOn),
+    }));
+    const wanted =
+      input.cycle_filter === undefined
+        ? undefined
+        : new Set(filterCycles(product, input.cycle_filter));
+    const matching = wanted ? rows.filter(({ cycle }) => wanted.has(cycle)) : rows;
+    const listed = input.include_ended
+      ? matching
+      : matching.filter(({ support }) => support.status !== 'ended');
+    const page = cutPage(ctx, listed, {
+      tool: TOOL,
+      rows: 'cycles',
+      cap: MAX_CYCLES,
+      limit: input.limit,
+      offset: input.offset,
+    });
+
+    const unusedVersion = explainUnusedVersion(resolution, input.include_ended, checkedOn);
+    const omitted = explainOmitted(product, input.cycle_filter, matching.length, listed.length);
+    ctx.enrich(
+      describe([
+        ...(unusedVersion ? [unusedVersion] : []),
+        ...(omitted ? [omitted] : []),
+        ...page.notices,
+      ]),
+    );
+
+    const count = (wantedStatus: SupportStatus) =>
+      rows.filter(({ support }) => support.status === wantedStatus).length;
+    const note = findProductNote(product.name);
+    return {
+      outcome: 'found' as const,
+      product: {
+        ...toProductFacts(product),
+        aliases: [...product.aliases],
+        tags: [...product.tags],
+        calendar_url: `https://endoflife.date/calendar/${product.name}.ics`,
+        phase_labels: phaseLabels(product),
+        note: note ? { text: note.text, url: note.url } : null,
+        ...(input.include_identifiers && {
+          identifiers: product.identifiers.map(({ id, type }) => ({ type, id })),
+        }),
+      },
+      cycle_counts: {
+        supported: count('supported'),
+        maintenance: count('maintenance'),
+        extended_only: count('extended_only'),
+        ended: count('ended'),
+      },
+      cycles: page.items.map(({ cycle, support }) => ({
+        ...toCycleFields(cycle, checkedOn),
+        codename: cycle.codename,
+        status: support.status,
+        support: toSupportPhases(support),
+        latest: toLatest(cycle),
+        ...readSales(cycle, checkedOn),
+        custom: cycle.custom,
+      })),
+      total: listed.length,
+      ...page.continuation,
+    };
+  },
+
+  format: (result) => {
+    const { cycle_counts: counts, cycles, product, product_candidates: candidates, total } = result;
+    const lines = [`**Outcome:** ${result.outcome}`];
+    if (result.guidance) lines.push(`**Next step:** ${escapeMarkdownInline(result.guidance)}`);
+    if (candidates) {
+      lines.push(
+        '**Product candidates:**',
+        ...candidates.map((candidate) => `- ${renderProductCandidate(candidate)}`),
+      );
+    }
+    if (product) lines.push(...renderProduct(product));
+    if (counts) {
+      lines.push(
+        `**All cycles by status:** ${STATUSES.map((status) => `${counts[status]} ${status}`).join(', ')}`,
+      );
+    }
+    if (cycles && total !== undefined) {
+      const { next_offset } = result;
+      lines.push('', '## Cycles', renderPageLine('Listed', cycles.length, { total, next_offset }));
+      for (const cycle of cycles) lines.push('', ...renderCycle(cycle));
+    }
+    return [{ type: 'text', text: lines.join('\n') }];
+  },
+});
+
+type ProductOutput = z.infer<typeof ProductSchema>;
+type CycleOutput = z.infer<typeof CycleSchema>;
+
+/** Whether sales have ended. Like support, they end after their date. */
+function readSales(
+  { discontinued }: Cycle,
+  checkedOn: string,
+): Pick<CycleOutput, 'discontinued' | 'discontinued_from'> {
+  if (!discontinued) return {};
+  const { date, reached } = discontinued;
+  return {
+    discontinued: date === null ? reached === true : date < checkedOn,
+    discontinued_from: date,
+  };
+}
+
+/** Says that version text beside the product's name was left aside, and how to use it. */
+function explainUnusedVersion(
+  resolution: Extract<Resolution, { product: Product }>,
+  includesEnded: boolean,
+  checkedOn: string,
+): string | undefined {
+  const { product, version } = resolution;
+  if (version === '') return;
+  const unused = `"${version}" was not used to pick a cycle.`;
+  if (resolution.outcome !== 'matched') return `${unused} Check it with lifecycle_check_versions.`;
+  const { cycle } = resolution;
+  const isHidden = !includesEnded && readSupport(product, cycle, checkedOn).status === 'ended';
+  return `${unused} Send cycle_filter "${cycle.name}"${isHidden ? ' and include_ended true' : ''} for that ${product.hasModels ? 'model' : 'release'}, or check it with lifecycle_check_versions.`;
+}
+
+/** Says which cycles the result leaves out, and which input brings them back. */
+function explainOmitted(
+  product: Product,
+  filter: string | undefined,
+  matching: number,
+  listed: number,
+): string | undefined {
+  if (filter !== undefined && matching === 0) {
+    const advice = `omit cycle_filter to list all ${product.cycles.length}.`;
+    return searchWords(filter).length > 1
+      ? `No cycle of ${product.label} contains every word of "${filter}". Drop a word, or ${advice}`
+      : `No cycle of ${product.label} contains "${filter}". To see them, ${advice}`;
+  }
+  const ended = matching - listed;
+  if (ended === 0) return;
+  if (listed > 0) {
+    return `${plural(ended, 'ended cycle')} ${ended === 1 ? 'is' : 'are'} not shown. Set include_ended to true to include ${ended === 1 ? 'it' : 'them'}.`;
+  }
+  return filter === undefined
+    ? `Every cycle of ${product.label} has ended. Set include_ended to true to see all ${ended}.`
+    : `"${filter}" matches ${plural(ended, 'cycle')}, all ended. Set include_ended to true to see them.`;
+}
+
+function renderProduct(product: ProductOutput): string[] {
+  const { identifiers, note, phase_labels: phases } = product;
+  const named = (phase: keyof typeof phases) => {
+    const label = phases[phase];
+    return `${phase} ${label === null ? '(none)' : `(${escapeMarkdownInline(label)})`}`;
+  };
+  return [
+    ...renderProductFacts(product),
+    `**Aliases:** ${codeList(product.aliases)}`,
+    `**Tags:** ${codeList(product.tags)}`,
+    `**Phases:** ${named('active')}, ${named('standard')}, ${named('extended')}`,
+    `**Calendar:** ${markdownLink('iCalendar feed', product.calendar_url)}`,
+    ...(note
+      ? [
+          `**Note:** ${escapeMarkdownInline(note.text)}${note.url === null ? '' : ` (${markdownLink('source', note.url)})`}`,
+        ]
+      : []),
+    ...(identifiers
+      ? [
+          `**Identifiers:** ${identifiers.length === 0 ? 'none' : identifiers.map(({ id, type }) => `${escapeMarkdownInline(type)} ${code(id)}`).join(', ')}`,
+        ]
+      : []),
+  ];
+}
+
+function renderCycle(cycle: CycleOutput): string[] {
+  const { codename, custom, discontinued, discontinued_from: soldUntil, latest } = cycle;
+  const facts = [
+    `**Status:** ${cycle.status}`,
+    `**Released:** ${cycle.released}`,
+    `**LTS:** ${yesNo(cycle.lts)}${cycle.lts_from === null ? '' : `, from ${cycle.lts_from}`}`,
+    ...(codename === null ? [] : [`**Codename:** ${escapeMarkdownInline(codename)}`]),
+    ...(discontinued === undefined
+      ? []
+      : [`**Discontinued:** ${yesNo(discontinued)}, ${soldUntil ?? 'no date'}`]),
+  ];
+  const fields = Object.entries(custom ?? {}).map(
+    ([name, value]) => `${escapeMarkdownInline(name)}: ${renderCustomValue(value)}`,
+  );
+  return [
+    `### ${code(cycle.name)} (${escapeMarkdownInline(cycle.label)})`,
+    facts.join(' · '),
+    latest ? renderLatest(latest) : '**Latest:** not recorded',
+    ...(fields.length > 0 ? [`**Source fields:** ${fields.join('; ')}`] : []),
+    ...cycle.support.map((phase) => `- ${renderSupportPhase(phase)}`),
+  ];
+}
+
+function renderCustomValue(value: string | null): string {
+  if (value === null) return 'not recorded';
+  return /^https?:\/\/\S+$/.test(value) ? markdownLink('link', value) : escapeMarkdownInline(value);
+}
