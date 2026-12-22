@@ -150,7 +150,7 @@ An `offset` past the end gets a notice, except on an empty list, which has one o
 | Reason | Code | When | Recovery (verbatim) | Tools |
 |:--|:--|:--|:--|:--|
 | `snapshot_unavailable` (`retryable: true`) | `ServiceUnavailable` | No copy of the endoflife.date catalog has loaded since the server started | `Retry the same call in about 30 seconds. Call lifecycle_list_reference with topic data to see the load state.` | all |
-| `invalid_window` | `ValidationError` | `from` is after `to`, or a value is not a calendar date | `Call lifecycle_list_expiring again with from on or before to, both as YYYY-MM-DD. For a past window send both dates.` | `lifecycle_list_expiring` |
+| `invalid_window` (`severity: 'notice'`, since the caller can correct it) | `ValidationError` | `from` is after `to`, or a value is not a calendar date | `Call lifecycle_list_expiring again with from on or before to, both as YYYY-MM-DD. For a past window send both dates.` | `lifecycle_list_expiring` |
 
 `snapshot_unavailable` is thrown by the service, so its entry carries `thrownBy: 'service'`.
 

@@ -239,6 +239,7 @@ export const listExpiringTool = tool(TOOL, {
       when: 'from is after to, or a value is not a calendar date',
       recovery:
         'Call lifecycle_list_expiring again with from on or before to, both as YYYY-MM-DD. For a past window send both dates.',
+      severity: 'notice',
     },
   ],
 

@@ -117,6 +117,25 @@ describe('a session', () => {
   });
 });
 
+const loggedErrors = ({ log }: StdioServer) =>
+  log.filter((line) => line.includes('Error in tool:'));
+
+describe('a call that a client got wrong', () => {
+  it('is no error in the log of the server', async () => {
+    const server = await startStdioServer();
+    try {
+      const { result } = await server.request('tools/call', {
+        name: 'lifecycle_list_expiring',
+        arguments: { from: '2027-01-01', to: '2026-01-01' },
+      });
+      expect(result.structuredContent.error.data.reason).toBe('invalid_window');
+    } finally {
+      await server.stop();
+    }
+    expect(loggedErrors(server)).toEqual([]);
+  }, 60_000);
+});
+
 describe('a server whose upstream is down', () => {
   it('starts, explains itself, and shuts down', async () => {
     const server = await startStdioServer('down');
@@ -136,5 +155,6 @@ describe('a server whose upstream is down', () => {
     } finally {
       expect(await server.stop()).toBe(0);
     }
+    expect(loggedErrors(server)).toHaveLength(1);
   }, 60_000);
 });

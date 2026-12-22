@@ -24,6 +24,8 @@ export interface RpcReply {
 export interface StdioServer {
   /** The result of `initialize`. */
   readonly hello: { capabilities: object; instructions?: string; serverInfo: { name: string } };
+  /** Lines on stderr: its log, errors only. Complete once `stop()` has returned. */
+  readonly log: readonly string[];
   /** Lines on stdout that were not JSON-RPC. A client cannot read past one. */
   readonly noise: readonly string[];
   request(method: string, params?: object): Promise<RpcReply>;
@@ -43,12 +45,14 @@ export async function startStdioServer(upstream: 'down' | 'up' = 'up'): Promise<
       MCP_LOG_LEVEL: 'error',
       MCP_TRANSPORT_TYPE: 'stdio',
     },
-    stdio: ['pipe', 'pipe', 'ignore'],
+    stdio: ['pipe', 'pipe', 'pipe'],
   });
-  const exited = once(child, 'exit') as Promise<[number | null]>;
+  const exited = once(child, 'close') as Promise<[number | null]>;
   const waiting = new Map<number, PromiseWithResolvers<RpcReply>>();
+  const log: string[] = [];
   const noise: string[] = [];
 
+  createInterface({ input: child.stderr }).on('line', (line) => log.push(line));
   createInterface({ input: child.stdout }).on('line', (line) => {
     try {
       const message = JSON.parse(line) as RpcReply;
@@ -83,6 +87,7 @@ export async function startStdioServer(upstream: 'down' | 'up' = 'up'): Promise<
 
   return {
     hello: result,
+    log,
     noise,
     request,
     async stop() {

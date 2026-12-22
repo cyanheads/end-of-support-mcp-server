@@ -177,7 +177,8 @@ Handlers throw — the framework catches, classifies, and formats.
 errors: [
   { reason: 'invalid_window', code: JsonRpcErrorCode.ValidationError,
     when: 'from is after to, or a value is not a calendar date',
-    recovery: 'Call lifecycle_list_expiring again with from on or before to, both as YYYY-MM-DD. For a past window send both dates.' },
+    recovery: 'Call lifecycle_list_expiring again with from on or before to, both as YYYY-MM-DD. For a past window send both dates.',
+    severity: 'notice' },
 ],
 async handler(input, ctx) {
   if (value !== undefined && !isCalendarDate(value)) {
