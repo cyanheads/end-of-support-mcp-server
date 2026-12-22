@@ -13,16 +13,20 @@ import type {
   SupportPhase,
 } from './cycle-schemas.js';
 
-/** A code span. The value reads back as written and can be copied into the next call. */
+/**
+ * A code span. The value reads back as written and can be copied into the next call. One that holds a
+ * line break is escaped text instead, since a blank line ends a span.
+ */
 export function code(value: string): string {
-  return markdown().inlineCode(value).build();
+  return /[\r\n]/.test(value) ? escapeMarkdownInline(value) : markdown().inlineCode(value).build();
 }
 
 /** A labeled literal of any length: a code span, or a fenced block when it holds a line break. */
 export function labeledLiteral(label: string, value: string): string {
+  const title = `**${escapeMarkdownInline(label)}:**`;
   return /[\r\n]/.test(value)
-    ? `**${label}:**\n${markdown().codeBlock(value).build()}`
-    : `**${label}:** ${code(value)}`;
+    ? `${title}\n${markdown().codeBlock(value).build()}`
+    : `${title} ${code(value)}`;
 }
 
 /** `yes` or `no`. */

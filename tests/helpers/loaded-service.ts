@@ -9,12 +9,13 @@ import { initSnapshotService, type SnapshotService } from '@/services/snapshot/s
 import { CATALOG_URL, catalogText, NOW } from './catalog.js';
 
 /**
- * Initializes the shared snapshot service on the fixed clock and loads the fixture into it. The fake
- * upstream is gone when this resolves. Call `stop()` on the service in `afterAll`.
+ * Initializes the shared snapshot service on the fixed clock and loads a catalog into it, the fixture
+ * unless `body` is another. The fake upstream is gone when this resolves. Call `stop()` on the service
+ * in `afterAll`.
  */
-export async function loadSnapshotService(): Promise<SnapshotService> {
+export async function loadSnapshotService(body = catalogText()): Promise<SnapshotService> {
   const upstream = createFetchMock([
-    { match: CATALOG_URL, respond: new Response(catalogText(), { headers: { etag: 'W/"1"' } }) },
+    { match: CATALOG_URL, respond: new Response(body, { headers: { etag: 'W/"1"' } }) },
   ]);
   upstream.install();
   try {
