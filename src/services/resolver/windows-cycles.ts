@@ -234,8 +234,8 @@ function packsOf(cycle: Cycle): string[] {
   return partsOf(cycle).filter((part) => /^sp\d$/.test(part));
 }
 
-function partsOf(cycle: Cycle): string[] {
-  return cycle.name.split('-');
+function partsOf({ keys }: Cycle): readonly string[] {
+  return keys.nameWords;
 }
 
 /** The build number, third component of `10.0.19045`. */

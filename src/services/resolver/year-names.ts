@@ -52,9 +52,14 @@ export function suggestByYear(
     : undefined;
 }
 
+/** Whether a name is one of those that mean a product only beside a year. */
+export function needsYear(name: string): boolean {
+  return YEAR_NAMES.has(name.toLowerCase());
+}
+
 /** Whether a word is one of those names joined to a year: `SQL2019`. */
 export function isYearName(name: string, year: string): boolean {
-  return YEAR_NAMES.has(name.toLowerCase()) && /^20\d\d(?!\d)/.test(year);
+  return needsYear(name) && /^20\d\d(?!\d)/.test(year);
 }
 
 /** Windows Server in place of Windows, when the text beside the name gives a release of it. */
@@ -128,12 +133,7 @@ function isNumberOf(
   });
 }
 
-/** The releases of a year: `15.0` for `2019`, its label. `2004-sac` is no year but version 2004. */
+/** The releases of a year: `15.0` for `2019`, its label. */
 function cyclesOfYear({ cycles }: Product, year: string): readonly Cycle[] {
-  if (!/^20\d\d$/.test(year)) return [];
-  return cycles.filter(
-    ({ label, name }) =>
-      !/-s?ac$/.test(name) &&
-      (words(label)[0] === year || words(name.replace(/-/g, ' '))[0] === year),
-  );
+  return cycles.filter(({ keys }) => keys.years.includes(year));
 }

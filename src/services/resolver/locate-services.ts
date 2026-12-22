@@ -5,7 +5,8 @@
  */
 
 import type { Product, SnapshotIndex } from '@/services/snapshot/snapshot-types.js';
-import { compact } from './normalize.js';
+import { nameKeysAt } from './name-keys.js';
+import { compact, compactEach } from './normalize.js';
 import {
   type ManagedService,
   SERVICE_BUILDS,
@@ -73,22 +74,21 @@ export interface LocatedService {
  * whole words, never part of one: `rds-replica-3` is a machine.
  */
 export function locateServices(index: SnapshotIndex, text: string): LocatedService[] {
-  const tokens = [...text.matchAll(/[^\s(),;:="'[\]@]+/g)].map(({ 0: word, index: start }) => ({
+  const matches = [...text.matchAll(/[^\s(),;:="'[\]@]+/g)];
+  const wordKeys = compactEach(matches.map(([word]) => word));
+  const tokens = matches.map(({ 0: word, index: start }, at) => ({
     start,
     end: start + word.length,
-    key: compact(word),
+    key: wordKeys[at] ?? '',
   }));
   const keyAt = (at: number) => tokens[at]?.key ?? '';
   const found: LocatedService[] = [];
   let free = 0;
   for (let first = 0; first < tokens.length; first++) {
-    for (let count = Math.min(MAX_NAME_WORDS, tokens.length - first); count > 0; count--) {
-      const name = tokens.slice(first, first + count);
-      const named = lookUpService(
-        index,
-        name.map(({ key }) => key),
-      );
-      const nameEnd = name.at(-1)?.end;
+    const keys = nameKeysAt(index, (at) => tokens[at]?.key, first, MAX_NAME_WORDS);
+    for (let count = keys.length; count > 0; count--) {
+      const named = lookUpService(index, keys[count - 1] ?? '', keyAt(first));
+      const nameEnd = tokens[first + count - 1]?.end;
       if (!named || nameEnd === undefined) continue;
       let from = first;
       let to = first + count - 1;
@@ -109,17 +109,17 @@ export function locateServices(index: SnapshotIndex, text: string): LocatedServi
   return found;
 }
 
-/** The service a name of one or more words stands for, given as compact words. */
+/** The service a name stands for, given as its compact key and the first word of it. */
 function lookUpService(
   index: SnapshotIndex,
-  name: readonly string[],
+  key: string,
+  firstWord: string,
 ): { product?: NamedProduct; service: ManagedService } | undefined {
-  const key = name.join('');
   const [product, ...others] = index.names.get(key) ?? [];
   const own = product && others.length === 0 ? SERVICE_PRODUCTS.get(product.name) : undefined;
   if (product && own) {
-    const isProvided = PROVIDERS.some((provider) => provider === name[0]);
-    const isGeneric = SERVICE_NAMES.has(isProvided ? name.slice(1).join('') : key);
+    const isProvided = PROVIDERS.some((provider) => provider === firstWord);
+    const isGeneric = SERVICE_NAMES.has(isProvided ? key.slice(firstWord.length) : key);
     return { product: { isGeneric, product }, service: own };
   }
   const service = SERVICE_NAMES.get(key);

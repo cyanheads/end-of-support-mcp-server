@@ -30,14 +30,31 @@ export interface CycleKeys {
   readonly baseLabel: string;
   readonly label: string;
   readonly labelTokens: readonly string[];
+  /** Words of the label, with patch levels in their short form. */
+  readonly labelWords: readonly string[];
   readonly name: string;
   readonly nameTokens: readonly string[];
+  /** Words of the name, split at its hyphens: `10`, `22h2`, and `w` for `10-22h2-w`. */
+  readonly nameWords: readonly string[];
   /** Numeric components of the name, `[13, 0]` for `13.0-sp3`. Null when the name is not a number. */
   readonly numbers: readonly number[] | null;
+  /** The version of the software it runs, from a label such as `3 (MySQL 8.0)`. */
+  readonly softwareNumbers: readonly number[] | null;
   /** Words after the number in the name: `sp3` and `acp` for `13.0-sp3-acp`. */
   readonly suffix: readonly string[];
+  /** Every number among the words, in components: `6000.0` and `6.0` for Unity. */
+  readonly wordNumbers: readonly (readonly number[])[];
   /** Every word of the name, label, and codename. */
   readonly words: ReadonlySet<string>;
+  /** The years it is named by: `2019` for SQL Server 15.0. */
+  readonly years: readonly string[];
+}
+
+/** A codename, or a short name of the server's own, with the cycle it stands for. */
+export interface Codename {
+  readonly cycle: Cycle;
+  /** Never empty. */
+  readonly words: readonly string[];
 }
 
 /** One release cycle of a product, or one model of a device or AI product. */
@@ -63,8 +80,14 @@ export interface Cycle {
 
 /** Search terms of a product, derived when the index is built. */
 export interface ProductTerms {
+  readonly codenames: readonly Codename[];
   /** Words that name the brand or family instead of one model. Only used for model products. */
   readonly family: ReadonlySet<string>;
+  /**
+   * The models by each run of words in their name or label, joined: `zflip5`. Two numbers are never
+   * joined. Empty for products without models.
+   */
+  readonly modelRuns: ReadonlyMap<string, readonly Cycle[]>;
   /** Compact spellings of the product's own names, longest first. */
   readonly names: readonly string[];
   /** Whether some cycle has a year in its name, so a year in the input is part of a name. */
@@ -111,12 +134,21 @@ export type ProductIndex = ReadonlyMap<string, readonly Product[]>;
 /** One immutable copy of the catalog with its indexes. */
 export interface SnapshotIndex {
   readonly byName: ReadonlyMap<string, Product>;
+  /** Keyed by compact tag, and by every spelling of a tag that names a vendor. */
+  readonly byTag: ProductIndex;
   /** Keyed `vendor:product`. */
   readonly cpe: ProductIndex;
   /** Upstream build time, ISO 8601. */
   readonly generatedAt: string;
   /** Keyed by repository path, with the registry host unless it is Docker Hub. */
   readonly image: ProductIndex;
+  /** Length of the longest key in `names` behind the longest one in `byTag`. */
+  readonly longestName: number;
+  /**
+   * Every beginning of a product, service, or year name, compact. Words that join to none of them
+   * begin no name, however the text goes on.
+   */
+  readonly nameStarts: ReadonlySet<string>;
   /** Keyed by compact name, alias, label, or group name. */
   readonly names: ProductIndex;
   /** Keyed by package name, from the package managers that name packages after the software. */

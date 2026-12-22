@@ -18,6 +18,7 @@ import {
   parseCpe,
   parsePurl,
 } from './identifiers.js';
+import { nameKeysAt } from './name-keys.js';
 import {
   compact,
   contract,
@@ -28,7 +29,7 @@ import {
   words,
 } from './normalize.js';
 import { type HitDetails, TEXT, toIdentifierHit, toMiss, toProductHit } from './product-hit.js';
-import { readCycle } from './read-cycle.js';
+import { readCycle, readCycles } from './read-cycle.js';
 import {
   CPE_PRODUCTS,
   CYCLE_ALIASES,
@@ -45,7 +46,7 @@ import {
   SYSTEM_PURL_TYPES,
 } from './resolver-tables.js';
 import type { InputForm, ProductHit } from './resolver-types.js';
-import { findByYear, isYearName, orServer, suggestByYear } from './year-names.js';
+import { findByYear, isYearName, needsYear, orServer, suggestByYear } from './year-names.js';
 
 const MAX_NAME_WORDS = 5;
 
@@ -172,14 +173,21 @@ function findPhrase(index: SnapshotIndex, text: string, version: string): Produc
   const pieces = splitPieces(index, text);
   const closest: Product[] = [];
   let unmatchedModel: ProductHit | undefined;
+  let devices: ModelSearch | undefined;
+  const findDevices = () => {
+    devices ??= searchDevices(index, text, version);
+    return devices;
+  };
 
-  for (let count = pieces.length; count > 0; count--) {
-    const name = pieces.slice(0, count).join(' ');
+  for (const { count, name, named } of listFronts(index, pieces)) {
     const rest = pieces.slice(count).join(' ');
-    const products = findNamed(index, name, joinText(rest, version));
+    const beside = joinText(rest, version);
+    const products =
+      named?.map((product) => orServer(index, product, beside)) ??
+      [findByYear(index, name, beside)].filter((product) => product !== undefined);
     const [product, ...others] = products;
     if (!product) {
-      const suggested = suggestByYear(index, name, joinText(rest, version));
+      const suggested = suggestByYear(index, name, beside);
       if (suggested) closest.push(suggested);
       continue;
     }
@@ -198,7 +206,7 @@ function findPhrase(index: SnapshotIndex, text: string, version: string): Produc
         unmatchedModel ??= hit;
     } else if (isExplained(product, phrase) && !isSeparateProduct(product, phrase)) {
       if (!findsCycle(readCycle(index, product, phrase, version))) {
-        const models = searchDevices(index, text, version);
+        const models = findDevices();
         const [model, ...otherModels] = models.kind === 'products' ? models.products : [];
         if (model && otherModels.length === 0 && models.kind === 'products' && models.namesModel) {
           return toProductHit([model], { phrase: text, source: TEXT, version });
@@ -209,7 +217,7 @@ function findPhrase(index: SnapshotIndex, text: string, version: string): Produc
     closest.push(...products);
   }
 
-  const models = searchDevices(index, text, version);
+  const models = findDevices();
   if (models.kind === 'products') {
     const phrase = models.namesModel ? text : '';
     return toProductHit(models.products, { phrase, source: TEXT, version });
@@ -221,12 +229,32 @@ function findPhrase(index: SnapshotIndex, text: string, version: string): Produc
     : findVendor(index, text, version);
 }
 
-/** The products a name stands for, which can depend on the year in `rest`, the text after it. */
-function findNamed(index: SnapshotIndex, name: string, rest: string): readonly Product[] {
-  const named = index.names.get(compact(name)) ?? findWithoutVendor(index, name);
-  if (named) return named.map((product) => orServer(index, product, rest));
-  const product = findByYear(index, name, rest);
-  return product ? [product] : [];
+/** The front of a phrase that can be a name. */
+interface NamedFront {
+  /** How many pieces of the phrase it takes up. */
+  readonly count: number;
+  readonly name: string;
+  /** Absent for a word that names a product only beside a year of it. */
+  readonly named: readonly Product[] | undefined;
+}
+
+/**
+ * The fronts of a phrase that are names, the longest first. Pieces past the length of the longest
+ * name in the catalog are not looked at.
+ */
+function listFronts(index: SnapshotIndex, pieces: readonly string[]): NamedFront[] {
+  const fronts: NamedFront[] = [];
+  const spoken: string[] = [];
+  let key = '';
+  for (const [at, piece] of pieces.entries()) {
+    key += compact(piece);
+    if (key.length > index.longestName) break;
+    spoken.push(...words(piece));
+    const name = pieces.slice(0, at + 1).join(' ');
+    const named = index.names.get(key) ?? findWithoutVendor(index, spoken);
+    if (named || needsYear(name)) fronts.push({ count: at + 1, name, named });
+  }
+  return fronts.toReversed();
 }
 
 /**
@@ -266,15 +294,15 @@ function splitPieces(index: SnapshotIndex, text: string): string[] {
 }
 
 /** Looks a name up without the vendor or other tag of the product in front of it: `Elastic Kibana`. */
-function findWithoutVendor(index: SnapshotIndex, name: string): readonly Product[] | undefined {
-  const spoken = words(name);
+function findWithoutVendor(
+  index: SnapshotIndex,
+  spoken: readonly string[],
+): readonly Product[] | undefined {
   for (let count = 1; count < Math.min(spoken.length, MAX_NAME_WORDS); count++) {
-    const vendor = spoken.slice(0, count).join('');
+    const tagged = index.byTag.get(spoken.slice(0, count).join(''));
+    if (!tagged) continue;
     const key = spoken.slice(count).join('');
-    const isOfVendor = (product: Product) =>
-      index.vendors.get(vendor)?.includes(product) ||
-      product.tags.some((tag) => compact(tag) === vendor);
-    const own = index.names.get(key)?.filter(isOfVendor) ?? [];
+    const own = index.names.get(key)?.filter((product) => tagged.includes(product)) ?? [];
     if (own.length === 0) continue;
     // `Microsoft OpenJDK` is its build of OpenJDK, but IBM's own Java is not its OpenJDK build.
     const isJavaGroup = JAVA_GROUP_NAMES.some((group) => compact(group) === key);
@@ -360,7 +388,9 @@ function findVendor(index: SnapshotIndex, text: string, version: string): Produc
   const withVersion =
     joinText(phrase, version) === ''
       ? []
-      : vendor.filter((product) => findsCycle(readCycle(index, product, phrase, version)));
+      : readCycles(index, vendor, phrase, version)
+          .filter(({ hit }) => findsCycle(hit))
+          .map(({ product }) => product);
   const isSmall = vendor.length <= MAX_VENDOR_PRODUCTS;
   const products = withVersion.length === 0 && isSmall ? vendor : withVersion;
   return products.length > 1
@@ -372,9 +402,9 @@ function findVendor(index: SnapshotIndex, text: string, version: string): Produc
 function findNamesWithin(index: SnapshotIndex, text: string): Product[] {
   const spoken = words(text);
   const found: Product[] = [];
-  for (let start = 0; start < spoken.length; start++) {
-    for (let end = Math.min(spoken.length, start + MAX_NAME_WORDS); end > start; end--) {
-      const name = spoken.slice(start, end).join('');
+  for (const start of spoken.keys()) {
+    const keys = nameKeysAt(index, (at) => spoken[at], start, MAX_NAME_WORDS);
+    for (const name of keys.toReversed()) {
       const [product, ...others] = (name.length > 2 && index.names.get(name)) || [];
       if (product && others.length === 0) found.push(product);
     }

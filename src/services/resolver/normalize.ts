@@ -18,7 +18,12 @@ export function fold(text: string): string {
  * versions and names (`.net`, `s21+`), and a sentence-ending dot does not.
  */
 export function words(text: string): string[] {
-  const found = fold(text).match(/[\p{L}\p{N}.+]+/gu) ?? [];
+  return splitFolded(fold(text));
+}
+
+function splitFolded(folded: string): string[] {
+  const found = folded.match(/[\p{L}\p{N}.+]+/gu) ?? [];
+  if (!folded.includes('.')) return found;
   return found.map(withoutTrailingDots).filter((word) => word !== '');
 }
 
@@ -27,7 +32,21 @@ export function words(text: string): string[] {
  * and so do `Note 20` and `note20`, but `1.1` and `11` do not.
  */
 export function compact(text: string): string {
-  return words(text.replace(/\bplus\b/gi, '+')).join('');
+  return words(withPlusSign(text)).join('');
+}
+
+/**
+ * The key {@link compact} gives each of several pieces of a text, which may hold no line break. The
+ * keys of pieces in a row, joined, are the key of the pieces joined by spaces.
+ */
+export function compactEach(pieces: readonly string[]): string[] {
+  const folded = fold(withPlusSign(pieces.join('\n')));
+  if (!folded.includes('.')) return folded.replace(/[^\p{L}\p{N}+\n]+/gu, '').split('\n');
+  return folded.split('\n').map((piece) => splitFolded(piece).join(''));
+}
+
+function withPlusSign(text: string): string {
+  return text.replace(/\bplus\b/gi, '+');
 }
 
 /**
@@ -56,9 +75,40 @@ export function modelTokens(text: string): string[] {
     .replace(/(?<=\d)(?:st|nd|rd|th)\b/g, '')
     .replace(/(?<=[a-z0-9])\+/g, ' plus ');
   const found = spelled.match(/[\p{L}\p{N}.]+/gu) ?? [];
+  if (!spelled.includes('.')) return found;
   return found
     .map((token) => withoutTrailingDots(token).replace(/^\.+/, ''))
     .filter((token) => token !== '');
+}
+
+/** Splits a name or a text into words at hyphens and underscores as well: `standard-7-sp1`. */
+export function nameWords(text: string): string[] {
+  return words(text.replace(/[-_]/g, ' '));
+}
+
+/** Splits folded text into words, and a word from the number joined to it: `sql16`, `html5`. */
+export function codenameWords(text: string): string[] {
+  return words(text.replace(/[-_]/g, ' ').replace(/(?<![\w.])([a-z]{2,})(?=\d)/g, '$1 '));
+}
+
+/** Whether joining two words would run numbers together: `11` and `2` are not `1` and `12`. */
+export function joinsNumbers(before: string, after: string): boolean {
+  return isDigit(before.charCodeAt(before.length - 1)) && isDigit(after.charCodeAt(0));
+}
+
+/**
+ * Joins the words from one position on, one more each time, up to `most` words or two numbers in a
+ * row: `z`, `zflip`, and `zflip5`.
+ */
+export function joinedRuns(tokens: readonly string[], start: number, most: number): string[] {
+  const runs: string[] = [];
+  let run = '';
+  for (const token of tokens.slice(start, start + most)) {
+    if (joinsNumbers(run, token)) break;
+    run += token;
+    runs.push(run);
+  }
+  return runs;
 }
 
 /** A label without its parenthesized and quoted parts: `2022 'Dallas' (LTS)` becomes `2022`. */
@@ -106,8 +156,13 @@ export function looksLikeVersion(word: string): boolean {
   return /^v?\d/.test(word);
 }
 
+/** Whether a character code is one of `0` to `9`. That of a missing character, NaN, is none. */
+function isDigit(code: number): boolean {
+  return code >= 48 && code <= 57;
+}
+
 function withoutTrailingDots(word: string): string {
   let end = word.length;
   while (end > 0 && word[end - 1] === '.') end--;
-  return word.slice(0, end);
+  return end === word.length ? word : word.slice(0, end);
 }

@@ -6,7 +6,6 @@
  */
 
 import type { Product, SnapshotIndex } from '@/services/snapshot/snapshot-types.js';
-import { findProduct } from './find-product.js';
 import {
   findBuild,
   LINK_WORDS,
@@ -47,6 +46,9 @@ export interface ServiceField {
   readonly whole: string;
 }
 
+/** Finds the product a text names, as `findProduct` does, with the caller's version beside it. */
+export type FindProduct = (text: string, version: string) => ProductHit;
+
 /**
  * Finds the service's own product for software that one of the fields says a service runs. A service
  * whose release of that software the catalog lacks, and one that the text only mentions, is a miss,
@@ -57,6 +59,7 @@ export function findManaged(
   index: SnapshotIndex,
   product: ServiceField,
   version: ServiceField,
+  find: FindProduct,
 ): ProductHit | undefined {
   const all = joinText(product.whole, version.whole);
   // The client's own version says nothing about the cluster it is used with.
@@ -81,7 +84,7 @@ export function findManaged(
   }
 
   const fallback = printed?.software ?? (/\bkubectl\b/i.test(all) ? 'kubernetes' : undefined);
-  const found = findSoftware(index, {
+  const found = findSoftware(index, find, {
     product: withoutServices(product.text, inProduct),
     // `kubectl version` prints the client in front of the cluster, whose build says which is which.
     version: build && version.text !== '' ? build.text : withoutServices(version.text, inVersion),
@@ -89,7 +92,7 @@ export function findManaged(
     fallback: { software: fallback, version: build?.text ?? '' },
   });
   const software = found && nameSoftware(found);
-  if (!found || !software) return nameServices(index, product.text, version.text, services);
+  if (!found || !software) return nameServices(index, find(product.text, version.text), services);
   const running = [...services].filter((service) => isRunBy(service, software.product));
   if (running.length === 0) return;
 
@@ -121,16 +124,14 @@ export function findManaged(
 }
 
 /**
- * Reads the text as if no service were in it. A miss names the service's product for each software it
- * is close to, or all products of the service when it is close to none.
+ * The hit of a text read as if no service were in it. A miss names the service's product for each
+ * software it is close to, or all products of the service when it is close to none.
  */
 function nameServices(
   index: SnapshotIndex,
-  text: string,
-  version: string,
+  hit: ProductHit,
   services: ReadonlySet<ManagedService>,
 ): ProductHit {
-  const hit = findProduct(index, text, version);
   if (hit.kind !== 'none') return hit;
   const own = hit.closest.flatMap(({ name }) =>
     [...services].flatMap(({ products }) => index.byName.get(products.get(name) ?? '') ?? []),
@@ -166,6 +167,7 @@ type FoundProduct = Exclude<ProductHit, { kind: 'none' }>;
 /** The software the fields name without the services in them. */
 function findSoftware(
   index: SnapshotIndex,
+  find: FindProduct,
   fields: {
     /** What a build or a client is a version of, when no field names the software. */
     readonly fallback: { readonly software: string | undefined; readonly version: string };
@@ -176,15 +178,14 @@ function findSoftware(
   },
 ): FoundProduct | undefined {
   const { fallback, isOwnRelease, product, version } = fields;
-  const hit =
-    product === '' ? findProduct(index, version, '') : findProduct(index, product, version);
+  const hit = product === '' ? find(version, '') : find(product, version);
   if (hit.kind !== 'none') return hit;
 
   // `EKS 1.30 running kubernetes 1.29`: the service has a version, and the software another.
   const beside = isOwnRelease ? /^v?\d[^\s,;]*/i.exec(product)?.[0] : undefined;
   if (beside) {
     const rest = joinText(withoutLinks(product.slice(beside.length)), version);
-    const behind = findProduct(index, rest, '');
+    const behind = find(rest, '');
     if (behind.kind === 'product' && /\d/.test(behind.phrase)) {
       return { ...behind, phrase: beside, version: behind.phrase };
     }
@@ -283,7 +284,7 @@ function toServiceHit(
   const [first = '', ...others] = joinText(found.phrase, found.version)
     .split(/[\s(),;]+/)
     .filter((word) => /^v?\d+(?:\.\d+)*$/i.test(word));
-  const other = others.find(
+  const other = [...new Set(others)].find(
     (word) => readCycle(index, product, toVersion(first), toVersion(word)).kind !== 'matched',
   );
   const texts = other

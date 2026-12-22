@@ -67,6 +67,8 @@ describe('a system named in the text', () => {
     ['Mac mini Sequoia', 'macos 15'],
     ['Mac Studio Ventura', 'macos 13'],
     ['MacBook Pro High Sierra', 'macos 10.13'],
+    ['MacBook running Sonoma14.8', 'macos 14'],
+    ['MacBook Big-Sur', 'macos 11'],
   ])('is a macOS release after a Mac: %s', (text, host) => {
     expect(outline(text)).toMatchObject({ outcome: 'product_not_found', host });
   });

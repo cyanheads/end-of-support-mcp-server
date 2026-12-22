@@ -9,6 +9,7 @@ import { elsewhere } from './cycle-hit.js';
 import { words } from './normalize.js';
 import { EDITION_WORDS, QUALIFIERS } from './resolver-tables.js';
 import type { CycleHit } from './resolver-types.js';
+import type { SpelledText } from './spelled-text.js';
 
 /** Longest product name looked for beside a version, in words. */
 const MAX_NAME_WORDS = 5;
@@ -17,11 +18,10 @@ const MAX_NAME_WORDS = 5;
 export function orOtherProduct(
   index: SnapshotIndex,
   product: Product,
-  text: string,
+  { words: spoken }: SpelledText,
   hit: CycleHit,
 ): CycleHit {
   if (hit.kind !== 'none' || hit.elsewhere) return hit;
-  const spoken = words(text);
   const number = spoken.findIndex((word) => /\d/.test(word));
   const other =
     findNamedProduct(index, product, spoken, 'start') ??

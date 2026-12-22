@@ -4,9 +4,13 @@
  * @module tests/services/resolver/hostile-input.test
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { resolve } from '@/services/resolver/resolve.js';
-import { catalogIndex } from '../../helpers/catalog.js';
+import { tidy } from '@/services/resolver/tidy-text.js';
+import { buildSnapshotIndex } from '@/services/snapshot/snapshot-index.js';
+import type { Product, SnapshotIndex } from '@/services/snapshot/snapshot-types.js';
+import { parseCatalog } from '@/services/snapshot/upstream-schema.js';
+import { catalogBody, catalogIndex } from '../../helpers/catalog.js';
 import { outline } from '../../helpers/resolution.js';
 
 const MAX_PRODUCT = 300;
@@ -70,6 +74,122 @@ describe('texts of the greatest length', () => {
       expect(countLookups(1000)).toBeLessThanOrEqual(countLookups(500) * 2.5);
     },
   );
+});
+
+/** What one item costs, counted so that a slow machine changes nothing. */
+interface Work {
+  /** Texts normalized, whole or in part. */
+  folds: number;
+  /** Keys looked up in the index. */
+  lookups: number;
+  /** Times the cycles of a product were gone through. */
+  passes: number;
+}
+
+/** Resolves against a copy of the catalog that counts what is asked of it. */
+function countWork(product: string, version: string): Work {
+  const work: Work = { folds: 0, lookups: 0, passes: 0 };
+  const index = catalogIndex();
+  const counted = new Map(
+    index.products.map((own) => [
+      own,
+      new Proxy(own, {
+        get(target, property) {
+          if (property === 'cycles') work.passes++;
+          return Reflect.get(target, property);
+        },
+      }),
+    ]),
+  );
+  const swap = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(swap);
+    return counted.get(value as Product) ?? value;
+  };
+  const countLookups = <T extends object>(keyed: T): T =>
+    new Proxy(keyed, {
+      get(target, property) {
+        const member = Reflect.get(target, property);
+        if (typeof member !== 'function') return member;
+        if (property === 'get' || property === 'has') work.lookups++;
+        return member.bind(target);
+      },
+    });
+  const copy = Object.fromEntries(
+    Object.entries(index).map(([field, value]) => {
+      if (value instanceof Map) {
+        return [field, countLookups(new Map([...value].map(([key, own]) => [key, swap(own)])))];
+      }
+      return [field, value instanceof Set ? countLookups(value) : swap(value)];
+    }),
+  ) as unknown as SnapshotIndex;
+
+  const normalize = vi.spyOn(String.prototype, 'normalize');
+  try {
+    resolve(copy, product, version);
+    work.folds = normalize.mock.calls.length;
+  } finally {
+    normalize.mockRestore();
+  }
+  return work;
+}
+
+describe('the work for one item', () => {
+  it.each<[string, string, string]>([
+    ['a Mac and connectors', 'macbook on 1 on 1 ', 'macbook on 1 on 1 '],
+    ['a Mac and part of a codename', 'imac 22h2 ', 'imac big v1 big v1 '],
+    ['a Mac and words that hold a codename', 'imac lions ', 'imac lions '],
+    ['letters that fold to many', '\uFDFA ', '\uFDFA '],
+    ['a service and a year', 'aws lambda 2016 ', 's os x under '],
+    ['a brand and its models', 'samsung galaxy s21 z flip ', 'galaxy '],
+    ['words that name nothing', 'zqxj ', 'zqxj '],
+    ['single letters', 'a ', 'a '],
+    ['a name on every word', 'nginx ', 'nginx '],
+    ['a vendor of many products', 'microsoft 8.0 ', 'postgres on rds '],
+    ['a name of many products', 'java 8 ', 'temurin 1.2 '],
+    ['a number for a service', 'postgres on rds 14 14 14 ', '14 '],
+  ])('stays under a fixed bound for the longest text: %s', (_, product, version) => {
+    const { folds, lookups, passes } = countWork(
+      fill(product, MAX_PRODUCT),
+      fill(version, MAX_VERSION),
+    );
+    // The two fields hold 1,300 characters, so 650 words at most, each looked up at most 12 times.
+    expect(lookups).toBeLessThanOrEqual(650 * 12);
+    expect(passes).toBeLessThanOrEqual(120);
+    expect(folds).toBeLessThanOrEqual(1100);
+  });
+
+  it('reads no more than 3,000 folded characters, which cuts no text of ordinary letters', () => {
+    const korean = '각'.repeat(MAX_VERSION);
+    expect(tidy(korean)).toBe(korean);
+    expect(tidy('\uFDFA'.repeat(MAX_VERSION)).normalize('NFKD').length).toBeLessThanOrEqual(3000);
+    expect(tidy(`1.28 ${'\uFDFA '.repeat(498)}`)).toMatch(/^1\.28 \uFDFA/);
+  });
+
+  it('compares only models that hold the words of the text, however often it repeats them', () => {
+    const index = buildSnapshotIndex(parseCatalog(catalogBody()));
+    let compared = 0;
+    for (const { keys } of index.byName.get('samsung-mobile')?.cycles ?? []) {
+      const { labelTokens } = keys;
+      Object.defineProperty(keys, 'labelTokens', {
+        get: () => {
+          compared++;
+          return labelTokens;
+        },
+      });
+    }
+    const countCompared = (product: string, version: string) => {
+      compared = 0;
+      resolve(index, product, version);
+      return compared;
+    };
+    // Samsung has 448 phones, and the text is read for them more than once.
+    expect(countCompared('Samsung Galaxy S21', 'Ultra')).toBeGreaterThan(0);
+    expect(countCompared('Samsung Galaxy S21', 'Ultra')).toBeLessThan(200);
+    expect(countCompared('Samsung Galaxy S21', 'x1')).toBeLessThan(200);
+    expect(countCompared(`Samsung ${'Galaxy S21 '.repeat(20)}`, 'Ultra '.repeat(100))).toBeLessThan(
+      200,
+    );
+  });
 });
 
 describe.each(['__proto__', 'constructor', 'toString', 'hasOwnProperty'])('the name %s', (name) => {

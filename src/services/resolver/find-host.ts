@@ -5,9 +5,10 @@
  */
 
 import type { Product, SnapshotIndex } from '@/services/snapshot/snapshot-types.js';
-import { findCycle } from './find-cycle.js';
+import { findCycle, mayHoldCodename, namesCodename } from './find-cycle.js';
 import { searchModels } from './find-model.js';
-import { compact, looksLikeVersion } from './normalize.js';
+import { nameKeysAt } from './name-keys.js';
+import { compactEach, joinText, looksLikeVersion } from './normalize.js';
 import { WINDOWS_FAMILY } from './resolver-tables.js';
 import type { CycleHit, HostSystem } from './resolver-types.js';
 import { findByYear, orServer } from './year-names.js';
@@ -49,37 +50,66 @@ export function splitHost(index: SnapshotIndex, text: string): HostSplit {
   // A Mac's own system goes by its codename alone, and only after the Mac.
   const mac = MAC.exec(text);
   const isAfterMac = (start: number) => mac !== null && start >= mac.index + mac[0].length;
+  const spoken = readSpoken(text);
 
   for (const connector of text.matchAll(CONNECTOR)) {
-    const system = text.slice(connector.index + connector[0].length);
-    const spoken = system.split(' ');
+    const start = connector.index + connector[0].length;
+    const at = spoken.starts.get(start);
+    if (at === undefined) continue;
     const host =
-      readSystem(index, spoken, { isConnected: true }) ??
-      (isAfterMac(connector.index) ? readMacRelease(index, spoken) : undefined);
+      readSystem(index, spoken, at, { isConnected: true }) ??
+      (isAfterMac(connector.index) ? readMacRelease(index, spoken, at) : undefined);
     if (host) {
-      return { host, isConnected: true, system, text: text.slice(0, connector.index).trim() };
+      const before = text.slice(0, connector.index).trim();
+      return { host, isConnected: true, system: text.slice(start), text: before };
     }
   }
 
-  const spoken = text.split(' ');
   let isFirst = true;
-  let start = 0;
-  for (let i = 1; i < spoken.length; i++) {
-    start += (spoken[i - 1]?.length ?? 0) + 1;
-    const after = spoken.slice(i, i + MAX_NAME_WORDS + WINDOWS_VERSION_WORDS);
-    const before = text.slice(0, start).trim();
-    const system = text.slice(start);
-    const release = isAfterMac(start) ? readMacRelease(index, after) : undefined;
-    if (release) return { host: release, isConnected: false, system, text: before };
-    const host = readSystem(index, after, { isConnected: false });
-    if (!host) continue;
+  for (const [start, at] of spoken.starts) {
+    if (at === 0) continue;
+    const cut = (host: HostSystem): HostSplit => ({
+      host,
+      isConnected: false,
+      system: text.slice(start),
+      text: text.slice(0, start).trim(),
+    });
+    const release = isAfterMac(start) ? readMacRelease(index, spoken, at) : undefined;
+    if (release) return cut(release);
+    const followsVersion = endsInVersion(spoken.words[at - 1] ?? '');
     // The search across all devices is costly, so only the first system is checked for one.
-    if (endsInVersion(spoken[i - 1] ?? '') || (isFirst && namesDevice(index, before))) {
-      return { host, isConnected: false, system, text: before };
-    }
+    if (!followsVersion && !isFirst) continue;
+    const host = readSystem(index, spoken, at, { isConnected: false });
+    if (!host) continue;
+    if (followsVersion || namesDevice(index, text.slice(0, start).trim())) return cut(host);
     isFirst = false;
   }
   return { text };
+}
+
+/** A text by its words, split at spaces. */
+interface Spoken {
+  /** The compact spelling of a word. All are worked out when a rule first asks for one. */
+  readonly keyAt: (at: number) => string | undefined;
+  /** The place of each word by the offset it starts at. */
+  readonly starts: ReadonlyMap<number, number>;
+  readonly words: readonly string[];
+}
+
+function readSpoken(text: string): Spoken {
+  const words = text.split(' ');
+  const starts = new Map<number, number>();
+  let start = 0;
+  for (const [at, word] of words.entries()) {
+    starts.set(start, at);
+    start += word.length + 1;
+  }
+  let keys: readonly string[] | undefined;
+  const keyAt = (at: number) => {
+    keys ??= compactEach(words);
+    return keys[at];
+  };
+  return { keyAt, starts, words };
 }
 
 /** Whether the text is a device's name, which need not end in a number: `Pixel 6 Pro`. */
@@ -92,21 +122,23 @@ function namesDevice(index: SnapshotIndex, text: string): boolean {
   );
 }
 
-/** Reads an operating system's name and version at the start of the words. */
+/** Reads the operating system whose name and version start at a word. */
 function readSystem(
   index: SnapshotIndex,
-  spoken: readonly string[],
+  spoken: Spoken,
+  at: number,
   { isConnected }: { readonly isConnected: boolean },
 ): HostSystem | undefined {
   // `(Debian 12.2.0-14)` is the build of a package or compiler, not a system.
-  if (!/^\p{L}/u.test(spoken[0] ?? '')) return;
-  for (let count = Math.min(MAX_NAME_WORDS, spoken.length); count > 0; count--) {
-    const version = spoken.slice(count);
-    const [rest = ''] = version.slice(0, WINDOWS_VERSION_WORDS).join(' ').split(NEXT_CLAUSE);
-    const name = spoken.slice(0, count).join(' ');
-    const [named, ...others] = index.names.get(compact(name)) ?? [];
-    const byYear = isConnected && !named ? findByYear(index, name, rest) : undefined;
-    const product = named ? orServer(index, named, rest) : byYear;
+  if (!/^\p{L}/u.test(spoken.words[at] ?? '')) return;
+  const keys = nameKeysAt(index, spoken.keyAt, at, MAX_NAME_WORDS);
+  for (let count = keys.length; count > 0; count--) {
+    const [named, ...others] = index.names.get(keys[count - 1] ?? '') ?? [];
+    if (named ? named.category !== 'os' : !isConnected) continue;
+    const version = spoken.words.slice(at + count, at + count + WINDOWS_VERSION_WORDS);
+    const [rest = ''] = version.join(' ').split(NEXT_CLAUSE);
+    const name = spoken.words.slice(at, at + count).join(' ');
+    const product = named ? orServer(index, named, rest) : findByYear(index, name, rest);
     if (product?.category !== 'os' || others.length > 0) continue;
     const [next] = version;
     if (next === undefined) return isConnected ? { product } : undefined;
@@ -122,11 +154,14 @@ function readSystem(
   return;
 }
 
-/** Reads a codename of macOS that follows a Mac. */
-function readMacRelease(index: SnapshotIndex, spoken: readonly string[]): HostSystem | undefined {
+/** Reads the codename of macOS at a word that follows a Mac. */
+function readMacRelease(index: SnapshotIndex, spoken: Spoken, at: number): HostSystem | undefined {
   const macos = index.byName.get('macos');
-  if (!macos || !startsWithCodename(index, macos, spoken)) return;
-  const hit = readSystemVersion(index, macos, spoken);
+  const said = joinText(spoken.keyAt(at), spoken.keyAt(at + 1));
+  if (!macos || !mayHoldCodename(macos, said)) return;
+  const version = spoken.words.slice(at, at + VERSION_WORDS);
+  if (!startsWithCodename(index, macos, version)) return;
+  const hit = readSystemVersion(index, macos, version);
   return hit.kind === 'matched' ? { product: macos, cycle: hit.cycle } : { product: macos };
 }
 
@@ -137,7 +172,9 @@ function startsWithCodename(
   words: readonly string[],
 ): boolean {
   return [1, VERSION_WORDS].some((count) => {
-    const hit = findCycle(index, product, words.slice(0, count).join(' '));
+    const text = words.slice(0, count).join(' ');
+    if (!namesCodename(product, text)) return false;
+    const hit = findCycle(index, product, text);
     return hit.kind === 'matched' && hit.by === 'codename';
   });
 }

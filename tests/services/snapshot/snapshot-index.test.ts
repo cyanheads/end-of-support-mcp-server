@@ -96,6 +96,14 @@ describe('the name index', () => {
     expect(index.names.has(noun)).toBe(false);
   });
 
+  it('knows every beginning of a name, and of the names of services and years', () => {
+    for (const key of ['', 'n', 'ngin', 'nginx', 'elastickubernetesserv', 'microsoftsq']) {
+      expect(index.nameStarts.has(key)).toBe(true);
+    }
+    for (const key of ['nginxx', 'zqxj', '1.28']) expect(index.nameStarts.has(key)).toBe(false);
+    expect([...index.names.keys()].filter((key) => !index.nameStarts.has(key))).toEqual([]);
+  });
+
   it('lets a group replace the product that had its name', () => {
     expect(namesAt(index.names, 'jdk')).toHaveLength(14);
   });

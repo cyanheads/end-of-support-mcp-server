@@ -7,21 +7,14 @@
 import type { Cycle, Product, SnapshotIndex } from '@/services/snapshot/snapshot-types.js';
 import { BRANCH_COMPONENTS, cyclesInBranch, isBuild } from './build-number.js';
 import { cyclesOf, elsewhere, findsCycle, fromCandidates, matched, oneOf } from './cycle-hit.js';
-import { listNumbers, nearestCycles, sharesScale } from './cycle-numbers.js';
+import { nearestCycles, sharesScale } from './cycle-numbers.js';
 import { findModel } from './find-model.js';
 import { findRuntime } from './find-runtime.js';
-import {
-  compact,
-  compareNumbers,
-  contract,
-  fold,
-  numericParts,
-  startsWithNumbers,
-  words,
-} from './normalize.js';
+import { compareNumbers, startsWithNumbers, words } from './normalize.js';
 import { findDistribution, findNamedProduct, orOtherProduct } from './other-product.js';
-import { CYCLE_ALIASES, FLOATING_WORDS, QUALIFIERS, WINDOWS_FAMILY } from './resolver-tables.js';
+import { FLOATING_WORDS, QUALIFIERS, WINDOWS_FAMILY } from './resolver-tables.js';
 import type { CycleHit } from './resolver-types.js';
+import { SpelledText, VersionText } from './spelled-text.js';
 import { type LocatedToken, readVersionTokens } from './version-token.js';
 import { findWindowsCycle } from './windows-cycles.js';
 
@@ -30,30 +23,64 @@ const MAX_NAME_WORDS = 5;
 
 /** Finds the cycle that a single version text means. */
 export function findCycle(index: SnapshotIndex, product: Product, version: string): CycleHit {
-  if (version.trim() === '') return onlyCycle(product);
-  if (product.hasModels)
-    return orOtherProduct(index, product, version, findModel(product, version));
+  return findCycleIn(index, product, new VersionText(version));
+}
 
-  const text = contract(version).replace(/["']/g, ' ').replace(/\s+/g, ' ').trim();
+/** Like {@link findCycle}, for a text that is read for more than one product. */
+export function findCycleIn(
+  index: SnapshotIndex,
+  product: Product,
+  version: VersionText,
+): CycleHit {
+  if (version.text.trim() === '') return onlyCycle(product);
+  if (product.hasModels)
+    return orOtherProduct(index, product, version, findModel(product, version.text));
+
+  const { readable } = version;
+  const { text } = readable;
   // MariaDB answers MySQL clients with a version like 5.5.5-10.6.16-MariaDB.
   if (product.name === 'mysql' && /\d-mariadb\b/.test(text)) {
-    return orOtherProduct(index, product, 'mariadb', { kind: 'none', nearest: [] });
+    return orOtherProduct(index, product, new SpelledText('mariadb'), {
+      kind: 'none',
+      nearest: [],
+    });
   }
   if (WINDOWS_FAMILY.has(product.name)) {
     return findWindowsName(product, text) ?? findWindowsCycle(index, product, text);
   }
-  const exact = findByName(product, text);
+  const exact = findByName(product, readable);
   if (exact) return exact;
 
   const runtime = product.name === 'aws-lambda' ? findRuntime(product, text) : undefined;
   if (runtime) return runtime;
 
-  const named = findByCodename(product, text);
+  const named = findByCodename(product, readable);
   if (named) return agreeWithNumber(index, product, named);
   const tokens = readVersionTokens(product, text);
   return tokens.length === 0
-    ? findByWords(index, product, text)
-    : findByTokens(index, product, text, tokens);
+    ? findByWords(index, product, readable)
+    : findByTokens(index, product, readable, tokens);
+}
+
+/**
+ * Whether a version text holds a codename of the product, whatever a number beside it says. Without
+ * one, no cycle is ever found by its codename.
+ */
+export function namesCodename(product: Product, version: string): boolean {
+  return findByCodename(product, new VersionText(version).readable) !== undefined;
+}
+
+/**
+ * A quick look that rules out most texts before {@link namesCodename} takes them apart: whether the
+ * letters of a codename are there at all, or those of its first word when that can stand for it.
+ * `said` is compact.
+ */
+export function mayHoldCodename({ terms }: Product, said: string): boolean {
+  return terms.codenames.some(
+    ({ words: [first = '', ...others] }) =>
+      said.includes(first) &&
+      (first.length > MIN_CODENAME_WORD || others.every((word) => said.includes(word))),
+  );
 }
 
 /** A product with one unnumbered cycle has nothing to tell apart. */
@@ -71,8 +98,7 @@ function onlyCycle(product: Product): CycleHit {
  * product's own name or a version word in front. A name wins over a label, since one Mandrel cycle's
  * label is another cycle's name.
  */
-function findByName(product: Product, text: string): CycleHit | undefined {
-  const whole = compact(text);
+function findByName(product: Product, { compact: whole, text }: SpelledText): CycleHit | undefined {
   const spellings = [
     whole,
     ...product.terms.names
@@ -107,10 +133,11 @@ function findByName(product: Product, text: string): CycleHit | undefined {
  * fits every edition of that release, and only the rules for Windows know them all.
  */
 function findWindowsName(product: Product, text: string): CycleHit | undefined {
-  const spoken = text.split(' ');
-  const cycle = product.cycles.find(({ name }) => name === spoken.at(-1));
-  const before = words(spoken.slice(0, -1).join(' '));
-  if (!cycle || withoutOwnName(product, before).length > 0) return;
+  const last = text.slice(text.lastIndexOf(' ') + 1);
+  const cycle = product.cycles.find(({ name }) => name === last);
+  if (!cycle) return;
+  const before = words(text.slice(0, text.length - last.length));
+  if (withoutOwnName(product, before).length > 0) return;
   return withServicePacks(product, cycle) ?? matched(cycle, 'name');
 }
 
@@ -153,44 +180,39 @@ interface NamedCycles {
  * Looks for a codename, whole or by its first word. After a leading number only the words right
  * behind it count, since pasted output goes on to name other things.
  */
-function findByCodename(product: Product, text: string): NamedCycles | undefined {
-  const own = withoutOwnName(product, codenameWords(text));
-  const aliases = [...(CYCLE_ALIASES.get(product.name) ?? [])];
-  const codenames = product.cycles.flatMap((cycle) => {
-    const names = aliases.filter(([, name]) => name === cycle.name).map(([alias]) => alias);
-    if (cycle.codename) names.push(cycle.codename);
-    return names.map((name) => ({ cycle, name: codenameWords(fold(name)) }));
-  });
+function findByCodename(product: Product, spelled: SpelledText): NamedCycles | undefined {
+  const { text } = spelled;
+  const { codenames } = product.terms;
+  // Every rule below needs the first word of a codename.
+  if (!codenames.some(({ words: [word = ''] }) => spelled.codenameWordSet.has(word))) return;
+  const own = withoutOwnName(product, spelled.codenameWords);
   // A codename may be a number itself, as Visual Studio's are, so the start is looked at first.
-  const leads = codenames.filter(({ name }) => name.every((word, at) => own[at] === word));
+  const leads = codenames.filter(({ words }) => words.every((word, at) => own[at] === word));
   const followsNumber = leads.length === 0 && /^v?\d/.test(own[0] ?? '');
   const spoken = followsNumber ? own.slice(1).filter((word) => !QUALIFIERS.has(word)) : own;
-  const whole = codenames.filter(({ name }) =>
-    name.every((word, at) => (followsNumber ? spoken[at] === word : spoken.includes(word))),
+  const said = new Set(spoken);
+  const whole = codenames.filter(({ words }) =>
+    words.every((word, at) => (followsNumber ? spoken[at] === word : said.has(word))),
   );
   const first = codenames.filter(
-    ({ name }) => name[0] === spoken[0] && (name[0]?.length ?? 0) > MIN_CODENAME_WORD,
+    ({ words: [word = ''] }) => word === spoken[0] && word.length > MIN_CODENAME_WORD,
   );
   // `High Sierra` holds `Sierra`, so the longest codename wins.
   const named = leads.length > 0 ? leads : whole.length > 0 ? whole : first;
-  const longest = Math.max(...named.map(({ name }) => name.length));
-  const best = named.filter(({ name }) => name.length === longest);
+  const longest = Math.max(...named.map(({ words }) => words.length));
+  const best = named.filter(({ words }) => words.length === longest);
   const [example] = best;
   if (!example) return;
+  const isNumbered = example.words.some((word) => /\d/.test(word));
   return {
     cycles: best.map(({ cycle }) => cycle),
     followsNumber,
-    text: example.name.some((word) => /\d/.test(word)) ? withoutWords(text, example.name) : text,
+    text: isNumbered ? withoutWords(text, example.words) : text,
   };
 }
 
 /** A shorter first word is too common to stand for a codename: `Big`, `Ice`. */
 const MIN_CODENAME_WORD = 3;
-
-/** Splits folded text into words, and a word from the number joined to it: `sql16`, `html5`. */
-function codenameWords(text: string): string[] {
-  return words(text.replace(/[-_]/g, ' ').replace(/(?<![\w.])([a-z]{2,})(?=\d)/g, '$1 '));
-}
 
 /** Cuts out the first place where the words stand in a row. */
 function withoutWords(text: string, name: readonly string[]): string {
@@ -205,7 +227,8 @@ function agreeWithNumber(
   { cycles, followsNumber, text }: NamedCycles,
 ): CycleHit {
   const tokens = readVersionTokens(product, text);
-  const numbered = tokens.length > 0 ? findByTokens(index, product, text, tokens) : undefined;
+  const numbered =
+    tokens.length > 0 ? findByTokens(index, product, new SpelledText(text), tokens) : undefined;
   if (numbered?.kind === 'matched') {
     return cycles.includes(numbered.cycle) ? numbered : oneOf([...cycles, numbered.cycle]);
   }
@@ -215,8 +238,8 @@ function agreeWithNumber(
 }
 
 /** Reads a text without any number: floating tags, or the words of a cycle's name. */
-function findByWords(index: SnapshotIndex, product: Product, text: string): CycleHit {
-  const spoken = words(text.replace(/[-_]/g, ' '));
+function findByWords(index: SnapshotIndex, product: Product, text: SpelledText): CycleHit {
+  const spoken = text.nameWords;
   const isUnspecific = (word: string) => FLOATING_WORDS.has(word) || QUALIFIERS.has(word);
   if (spoken.every(isUnspecific) || FLOATING_WORDS.has(spoken[0] ?? '')) {
     return { kind: 'version_needed' };
@@ -224,9 +247,9 @@ function findByWords(index: SnapshotIndex, product: Product, text: string): Cycl
   const own = withoutOwnName(product, spoken);
   if (own.length === 0) return onlyCycle(product);
   const named = product.cycles.filter(
-    ({ keys, name }) =>
+    ({ keys }) =>
       own.every((word) => keys.words.has(word) || QUALIFIERS.has(word) || PATCH_LEVEL.test(word)) &&
-      nameWords(name).every((word) => own.includes(word)),
+      keys.nameWords.every((word) => own.includes(word)),
   );
   const hit = named.length > 0 ? fromCandidates(named, 'name') : findUnfinished(product, text);
   return orOtherProduct(index, product, text, hit ?? { kind: 'none', nearest: [] });
@@ -235,22 +258,18 @@ function findByWords(index: SnapshotIndex, product: Product, text: string): Cycl
 /** What can follow a release's name without changing it: `Subscription Edition RTM`, `CU2`. */
 const PATCH_LEVEL = /^(?:rtm|(?:cu|su|kb)\d+)$/;
 
-function nameWords(name: string): string[] {
-  return words(name.replace(/[-_]/g, ' '));
-}
-
 /**
  * Looks for cycles named in words that hold all of the text: `Standard 7` is `standard-7-sp1`, the
  * only service pack recorded for it. A name with any other word left unsaid is only a candidate.
  */
-function findUnfinished(product: Product, text: string): CycleHit | undefined {
-  const own = withoutOwnName(product, nameWords(text)).filter((word) => !QUALIFIERS.has(word));
+function findUnfinished(product: Product, text: SpelledText): CycleHit | undefined {
+  const own = withoutOwnName(product, text.nameWords).filter((word) => !QUALIFIERS.has(word));
   if (own.length === 0) return;
   const holding = product.cycles.filter(
     ({ keys }) => !keys.numbers && own.every((word) => keys.words.has(word)),
   );
-  const [only, ...others] = holding.filter(({ name }) =>
-    nameWords(name).every((word) => own.includes(word) || /^sp\d+$/.test(word)),
+  const [only, ...others] = holding.filter(({ keys }) =>
+    keys.nameWords.every((word) => own.includes(word) || /^sp\d+$/.test(word)),
   );
   if (only && others.length === 0) return matched(only, 'name');
   return holding.length > 0 ? oneOf(holding) : undefined;
@@ -272,7 +291,7 @@ function withoutOwnName(product: Product, spoken: readonly string[]): readonly s
 function findByTokens(
   index: SnapshotIndex,
   product: Product,
-  text: string,
+  text: SpelledText,
   [leading, dotted]: readonly LocatedToken[],
 ): CycleHit {
   if (!leading) return { kind: 'version_needed' };
@@ -291,16 +310,16 @@ function withNumber(hit: CycleHit, { numbers, suffix, text }: LocatedToken): Cyc
 function findByToken(
   index: SnapshotIndex,
   product: Product,
-  text: string,
+  text: SpelledText,
   token: LocatedToken,
 ): CycleHit {
-  const before = wordsBefore(product, text, token);
+  const before = wordsBefore(product, text.text, token);
   const named = findNamedProduct(index, product, before, 'end');
   const isKernel = (named ?? product).name === 'linux';
   const other = (isKernel && findSystemRelease(index, product, before, token)) || named;
   if (other) return elsewhere(other);
 
-  const spoken = new Set(nameWords(text));
+  const spoken = text.nameWordSet;
   return (
     findByNumberWord(product, token) ??
     findByPrefix(product, token, spoken) ??
@@ -379,8 +398,8 @@ function findByLabelNumber(
   token: LocatedToken,
   spoken: ReadonlySet<string>,
 ): CycleHit | undefined {
-  const group = product.cycles.filter((cycle) => {
-    const [first] = words(contract(cycle.label));
+  const group = product.cycles.filter(({ keys }) => {
+    const [first] = keys.labelWords;
     return first === token.text + token.suffix || first === token.text;
   });
   return group.length > 0
@@ -392,10 +411,9 @@ function findByLabelNumber(
  * Cycles that give the version of the software they run beside their own number: Aurora `3 (MySQL 8.0)`.
  */
 function findBySoftwareNumber(product: Product, token: LocatedToken): CycleHit | undefined {
-  const group = product.cycles.filter(({ label }) => {
-    const number = /\([\p{L} ]+ (?<number>\d+(?:\.\d+)+)\)$/u.exec(label)?.groups?.number;
-    return number !== undefined && startsWithNumbers(token.numbers, numericParts(number));
-  });
+  const group = product.cycles.filter(
+    ({ keys }) => keys.softwareNumbers && startsWithNumbers(token.numbers, keys.softwareNumbers),
+  );
   return group.length > 0 ? fromCandidates(group, 'version') : undefined;
 }
 
@@ -438,11 +456,9 @@ function chooseVariant(
 }
 
 /** Words that set a cycle apart from others with its number: `sp3`, or `r2` and `sp2`. */
-function variantWords(cycle: Cycle): string[] {
-  const levels = words(contract(cycle.label)).filter((word) =>
-    /^(?:r\d|(?:sp|tl|u)\d+)[a-z]?$/.test(word),
-  );
-  return [...new Set([...cycle.keys.suffix, ...levels])];
+function variantWords({ keys }: Cycle): string[] {
+  const levels = keys.labelWords.filter((word) => /^(?:r\d|(?:sp|tl|u)\d+)[a-z]?$/.test(word));
+  return [...new Set([...keys.suffix, ...levels])];
 }
 
 /** The cycle a build belongs to: the lowest latest build at or above it in the same branch. */
@@ -486,7 +502,7 @@ function findNearest(product: Product, numbers: readonly number[]): Cycle[] {
       .toReversed();
   }
   const placed = product.cycles.flatMap((cycle) => {
-    const own = [cycle.keys.numbers ?? [], ...listNumbers(cycle)].find(
+    const own = [cycle.keys.numbers ?? [], ...cycle.keys.wordNumbers].find(
       (other) => other.length > 0 && sharesScale(other, numbers),
     );
     return own ? [{ cycle, numbers: own }] : [];

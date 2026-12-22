@@ -49,6 +49,7 @@ const compiledPatterns = new WeakMap<Product, NamePatterns>();
  * and only the product's cycles can tell which. `text` must be folded, with single spaces.
  */
 export function readVersionTokens(product: Product, text: string): LocatedToken[] {
+  if (!/\d/.test(text)) return [];
   const plain = blankOut(product, text);
   const read = (pattern: RegExp) => toToken(product, plain, pattern.exec(plain));
 

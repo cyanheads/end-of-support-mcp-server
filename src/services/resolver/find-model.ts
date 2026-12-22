@@ -6,7 +6,7 @@
 
 import type { Cycle, Product, SnapshotIndex } from '@/services/snapshot/snapshot-types.js';
 import { matched } from './cycle-hit.js';
-import { compact, modelTokens } from './normalize.js';
+import { compact, joinedRuns, joinsNumbers, modelTokens } from './normalize.js';
 import { MODEL_NOISE, NETWORK_WORDS } from './resolver-tables.js';
 import type { CycleHit } from './resolver-types.js';
 
@@ -18,6 +18,8 @@ const MIN_NUMBERED_SIBLINGS = 3;
 
 /** Longest run of words joined to one, as `z fold 4` in `zfold4`. */
 const MAX_JOINED_TOKENS = 3;
+
+const PHONE_WORDS = ['mobile', 'phone', 'smartphone'];
 
 /** A model whose name holds every word of the input. */
 interface Candidate {
@@ -52,24 +54,54 @@ export function isCloudModelId(text: string): boolean {
   return /[a-z0-9]@\d/i.test(text) || /(?:^|[\s./:])(?:anthropic|openai)\.[a-z]/i.test(text);
 }
 
+/** A text as every model is compared with it. */
+interface ModelText {
+  readonly key: string;
+  /** Network words among those spoken. */
+  readonly networks: ReadonlySet<string>;
+  /**
+   * The word at a position of `wanted`, then joined to one word more each time: `z`, `zflip`,
+   * `zflip5`. Positions with the same runs share one list.
+   */
+  readonly runsAt: (at: number) => readonly string[];
+  readonly spoken: ReadonlySet<string>;
+  readonly tokens: readonly string[];
+  /** The words that can tell models apart, in order. */
+  readonly wanted: readonly string[];
+}
+
 /** Finds the model a text means within one product. */
 export function findModel(product: Product, text: string): CycleHit {
   if (isCloudModelId(text)) return { kind: 'none', nearest: [] };
-  const name = withoutSpecifications(product, text);
-  const exact = findByFullName(product, name);
-  const tokens = modelTokens(name).filter((token) => !MODEL_NOISE.has(token));
-  const wanted = tokens.filter((token) => !NETWORK_WORDS.has(token));
+  const name = product.category === 'device' ? withoutSizes(text) : withoutLatest(product, text);
+  return matchModel(product, readModelText(name));
+}
 
-  if (wanted.every((token) => product.terms.family.has(token))) {
+function readModelText(name: string): ModelText {
+  const tokens = modelTokens(name);
+  const spoken = new Set(tokens);
+  const wanted = tokens.filter((token) => !MODEL_NOISE.has(token) && !NETWORK_WORDS.has(token));
+  const runs: (readonly string[])[] = [];
+  const shared = new Map<string, readonly string[]>();
+  const runsAt = (at: number) => {
+    const known = runs[at];
+    if (known) return known;
+    const own = joinedRuns(wanted, at, MAX_JOINED_TOKENS);
+    const id = own.join(' ');
+    const alike = shared.get(id) ?? own;
+    shared.set(id, alike);
+    runs[at] = alike;
+    return alike;
+  };
+  const networks = NETWORK_WORDS.intersection(spoken);
+  return { key: compact(name), networks, runsAt, spoken, tokens, wanted };
+}
+
+function matchModel(product: Product, text: ModelText): CycleHit {
+  const exact = findByFullName(product, text.key);
+  if (text.wanted.every((token) => product.terms.family.has(token))) {
     return exact ? matched(exact, 'model') : { kind: 'version_needed' };
   }
-
-  const spoken = new Set(modelTokens(name));
-  const candidates = product.cycles
-    .map((cycle) => compareModel(product, cycle, wanted, spoken))
-    .filter((candidate) => candidate !== undefined)
-    .toSorted((a, b) => a.leftovers - b.leftovers);
-
   if (exact) {
     const siblings = findNumberedSiblings(product, exact);
     return siblings.length >= MIN_NUMBERED_SIBLINGS
@@ -77,6 +109,10 @@ export function findModel(product: Product, text: string): CycleHit {
       : matched(exact, 'model');
   }
 
+  const candidates = listHolding(product, text)
+    .map((cycle) => compareModel(product, cycle, text))
+    .filter((candidate) => candidate !== undefined)
+    .toSorted((a, b) => a.leftovers - b.leftovers);
   const complete = candidates.filter((candidate) => candidate.leftovers === 0);
   const closest = Math.min(...complete.map((candidate) => candidate.networkMismatch));
   const [best, ...rest] = complete.filter((candidate) => candidate.networkMismatch === closest);
@@ -100,19 +136,33 @@ export function findModel(product: Product, text: string): CycleHit {
  * the one whose model leaves the fewest words unsaid wins: `Galaxy S7` is the phone, not the Tab S7.
  */
 export function searchModels(index: SnapshotIndex, text: string): ModelSearch {
-  const tokens = modelTokens(text);
-  const isBranded = (product: Product) => tokens.some((token) => product.terms.family.has(token));
+  if (isCloudModelId(text)) return { kind: 'none', closest: [] };
+  // Most products read the same name from the text, so each name is taken apart once.
+  const readings = new Map<string, ModelText>();
+  const read = (name: string) => {
+    const reading = readings.get(name) ?? readModelText(name);
+    readings.set(name, reading);
+    return reading;
+  };
+  const { key, spoken, tokens } = read(text);
+  const isBranded = (product: Product) => !product.terms.family.isDisjointFrom(spoken);
+
+  const device = withoutSizes(text);
   const hits = index.products
     .filter((product) => product.hasModels && (product.category !== 'device' || isBranded(product)))
-    .map((product) => ({ product, hit: findModel(product, text) }));
+    .map((product) => {
+      const name = product.category === 'device' ? device : withoutLatest(product, text);
+      return { product, hit: matchModel(product, read(name)) };
+    });
   const branded = hits.filter(
-    ({ product }) => isBranded(product) || findByFullName(product, text) !== undefined,
+    ({ product }) => isBranded(product) || findByFullName(product, key) !== undefined,
   );
   const productsWith = (kind: CycleHit['kind']) =>
     branded.filter(({ hit }) => hit.kind === kind).map(({ product }) => product);
 
+  const said = tokens.join('');
   const complete = branded.flatMap(({ hit, product }) =>
-    hit.kind === 'matched' ? [{ product, unsaid: countUnsaid(hit.cycle, tokens) }] : [],
+    hit.kind === 'matched' ? [{ product, unsaid: countUnsaid(hit.cycle, said) }] : [],
   );
   if (complete.length > 0) {
     const fewest = Math.min(...complete.map(({ unsaid }) => unsaid));
@@ -124,7 +174,7 @@ export function searchModels(index: SnapshotIndex, text: string): ModelSearch {
 
   const brands = productsWith('version_needed');
   if (brands.length > 0) {
-    const ofType = brands.filter((product) => isOfNamedType(product, tokens));
+    const ofType = brands.filter((product) => isOfNamedType(product, spoken));
     return { kind: 'products', namesModel: false, products: ofType.length > 0 ? ofType : brands };
   }
   return {
@@ -133,24 +183,25 @@ export function searchModels(index: SnapshotIndex, text: string): ModelSearch {
   };
 }
 
-/** Removes an article, sizes, and Apple's `A2650`-style numbers, or an AI model's `latest`. */
-function withoutSpecifications(product: Product, text: string): string {
-  if (product.category === 'device') {
-    return text
-      .trim()
-      .replace(/^(?:an?|my|the) /i, '')
-      .replace(/(?<!\w)\d+ ?(?:gb|tb|mm)\b/gi, ' ')
-      .replace(/\bA\d{4}\b/g, ' ');
-  }
-  const key = compact(text);
-  return product.cycles.some((cycle) => cycle.keys.name === key)
-    ? text
-    : text.replace(/[- ]latest$/i, '');
+/** Removes an article, sizes, and Apple's `A2650`-style numbers from the name of a device. */
+function withoutSizes(text: string): string {
+  return text
+    .trim()
+    .replace(/^(?:an?|my|the) /i, '')
+    .replace(/(?<!\w)\d+ ?(?:gb|tb|mm)\b/gi, ' ')
+    .replace(/\bA\d{4}\b/g, ' ');
 }
 
-/** The cycle whose name, or else whose listed alias, is the whole text. */
-function findByFullName(product: Product, text: string): Cycle | undefined {
+/** Removes a final `latest` from the ID of an AI model, unless it is part of a model's own name. */
+function withoutLatest(product: Product, text: string): string {
+  const name = text.replace(/[- ]latest$/i, '');
+  if (name === text) return text;
   const key = compact(text);
+  return product.cycles.some((cycle) => cycle.keys.name === key) ? text : name;
+}
+
+/** The cycle whose name, or else whose listed alias, is the whole text, given as its compact key. */
+function findByFullName(product: Product, key: string): Cycle | undefined {
   const own = product.terms.names.find((name) => key.startsWith(name) && key.length > name.length);
   const keys = own ? [key, key.slice(own.length)] : [key];
   const byName = product.cycles.find((cycle) => keys.includes(cycle.keys.name));
@@ -171,31 +222,77 @@ function findNumberedSiblings(product: Product, cycle: Cycle): Cycle[] {
 }
 
 /**
- * Compares the input with one model, or returns undefined when a word of the input is not in it.
- * `wanted` are the words that can tell models apart, and `spoken` all of them.
+ * The models that can still hold every word, in upstream order. A word that is no brand word has to be
+ * in the model, alone or joined to those beside it, so the word that is in the fewest models decides
+ * which ones are compared. A word that is in none leaves none.
  */
+function listHolding(product: Product, text: ModelText): readonly Cycle[] {
+  const { family, modelRuns } = product.terms;
+  const seen = new Set<string>();
+  let fewest: ReadonlySet<Cycle> | undefined;
+  for (const [at, token] of text.wanted.entries()) {
+    if (family.has(token) || seen.has(token)) continue;
+    seen.add(token);
+    const released = countsAsYear(product, token)
+      ? product.cycles.filter(({ releaseDate }) => releaseDate.startsWith(token))
+      : [];
+    const holding = new Set([
+      ...listRunsAcross(text, at).flatMap((run) => modelRuns.get(run) ?? []),
+      ...released,
+    ]);
+    if (holding.size === 0) return [];
+    if (!fewest || holding.size < fewest.size) fewest = holding;
+  }
+  return product.cycles.filter((cycle) => fewest?.has(cycle) ?? true);
+}
+
+/** Every run that the word at a position is part of, with those that begin before it. */
+function listRunsAcross({ runsAt }: ModelText, at: number): string[] {
+  const across: string[] = [];
+  for (let start = Math.max(0, at - MAX_JOINED_TOKENS + 1); start <= at; start++) {
+    across.push(...runsAt(start).slice(at - start));
+  }
+  return across;
+}
+
+/**
+ * Whether a word can be the year a model came out. Apple and others tell generations apart by it in
+ * speech, and by number in the name.
+ */
+function countsAsYear({ terms }: Product, token: string): boolean {
+  return !terms.namesYears && /^20\d\d$/.test(token);
+}
+
+/** Compares the input with one model, or returns undefined when a word of the input is not in it. */
 function compareModel(
   product: Product,
   cycle: Cycle,
-  wanted: readonly string[],
-  spoken: ReadonlySet<string>,
+  { networks, runsAt, spoken, wanted }: ModelText,
 ): Candidate | undefined {
   const { labelTokens, nameTokens } = cycle.keys;
   const said = new Set<string>();
+  // A text that repeats itself is looked for in the model once, and skipped by length after that.
+  const lengths = new Map<readonly string[], number>();
   let usesYear = false;
-  for (let i = 0; i < wanted.length; ) {
-    const token = wanted[i] ?? '';
-    const run = findRun(wanted, i, nameTokens) ?? findRun(wanted, i, labelTokens);
-    if (run) {
-      for (const part of run.parts) said.add(part);
-      i += run.length;
+  for (let at = 0; at < wanted.length; ) {
+    const token = wanted[at] ?? '';
+    const runs = runsAt(at);
+    const known = lengths.get(runs);
+    if (known !== undefined) {
+      at += known;
       continue;
     }
-    // Apple and others tell generations apart by year in speech, and by number in the name.
-    const isReleaseYear = /^20\d\d$/.test(token) && cycle.releaseDate.startsWith(token);
-    if (isReleaseYear && !product.terms.namesYears) usesYear = true;
-    else if (!product.terms.family.has(token)) return;
-    i++;
+    const run = findRun(runs, nameTokens) ?? findRun(runs, labelTokens);
+    if (run) {
+      for (const part of run.parts) said.add(part);
+    } else if (countsAsYear(product, token) && cycle.releaseDate.startsWith(token)) {
+      usesYear = true;
+    } else if (!product.terms.family.has(token)) {
+      return;
+    }
+    const length = run?.length ?? 1;
+    lengths.set(runs, length);
+    at += length;
   }
 
   const isExpected = (token: string) =>
@@ -216,55 +313,43 @@ function compareModel(
     cycle,
     leftovers: Math.min(leftovers(nameTokens), leftovers(labelTokens)),
     isWrittenOut: nameTokens.every(isWritten) || labelTokens.every(isWritten),
-    networkMismatch: ownNetwork.symmetricDifference(NETWORK_WORDS.intersection(spoken)).size,
+    networkMismatch: ownNetwork.symmetricDifference(networks).size,
   };
 }
 
 /**
- * Finds input words, starting at one position, that say the same as consecutive words of the name,
- * however either side is spaced: `z flip 5` and `z flip5`, `s20fe` and `s20 fe`.
+ * Finds the first run of input words that says the same as consecutive words of the name, however
+ * either side is spaced: `z flip 5` and `z flip5`, `s20fe` and `s20 fe`.
  */
 function findRun(
-  wanted: readonly string[],
-  start: number,
+  runs: readonly string[],
   tokens: readonly string[],
 ): { length: number; parts: readonly string[] } | undefined {
-  let input = '';
-  for (let length = 1; length <= MAX_JOINED_TOKENS && start + length <= wanted.length; length++) {
-    const next = wanted[start + length - 1] ?? '';
-    if (joinsNumbers(input, next)) return;
-    input += next;
+  for (const [longer, input] of runs.entries()) {
     for (let from = 0; from < tokens.length; from++) {
       let name = '';
       for (let to = from; to < tokens.length && name.length < input.length; to++) {
         const part = tokens[to] ?? '';
         if (joinsNumbers(name, part)) break;
         name += part;
-        if (name === input) return { length, parts: tokens.slice(from, to + 1) };
+        if (name === input) return { length: longer + 1, parts: tokens.slice(from, to + 1) };
       }
     }
   }
   return;
 }
 
-/** Two numbers never run together: `11` and `2` are not `1` and `12`. */
-function joinsNumbers(before: string, after: string): boolean {
-  return /\d$/.test(before) && /^\d/.test(after);
-}
-
-/** Words of the model's label that the input did not say, spelling differences aside. */
-function countUnsaid(cycle: Cycle, tokens: readonly string[]): number {
-  const text = tokens.join('');
+/** Words of the model's label that the input, its words joined, did not say, spelling aside. */
+function countUnsaid(cycle: Cycle, said: string): number {
   return cycle.keys.labelTokens.filter(
-    (token) => !text.includes(token) && !NETWORK_WORDS.has(token) && !MODEL_NOISE.has(token),
+    (token) => !said.includes(token) && !NETWORK_WORDS.has(token) && !MODEL_NOISE.has(token),
   ).length;
 }
 
 /** Whether the text names the kind of device: `Samsung phone`, `Apple watch`. */
-function isOfNamedType(product: Product, tokens: readonly string[]): boolean {
-  return tokens.some(
-    (token) =>
-      product.tags.includes(token) ||
-      (/^(?:phone|smartphone|mobile)$/.test(token) && product.tags.includes('mobile-phone')),
+function isOfNamedType({ tags }: Product, spoken: ReadonlySet<string>): boolean {
+  return (
+    tags.some((tag) => spoken.has(tag)) ||
+    (tags.includes('mobile-phone') && PHONE_WORDS.some((word) => spoken.has(word)))
   );
 }

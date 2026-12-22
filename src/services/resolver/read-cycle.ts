@@ -8,8 +8,8 @@
 import type { Cycle, Product, SnapshotIndex } from '@/services/snapshot/snapshot-types.js';
 import { BRANCH_COMPONENTS, cyclesInBranch, isBuild, newestPatch } from './build-number.js';
 import { cyclesOf, findsCycle, fromCandidates, oneOf } from './cycle-hit.js';
-import { listNumbers, sharesScale } from './cycle-numbers.js';
-import { findCycle } from './find-cycle.js';
+import { sharesScale } from './cycle-numbers.js';
+import { findCycleIn } from './find-cycle.js';
 import {
   compareNumbers,
   contract,
@@ -19,6 +19,7 @@ import {
 } from './normalize.js';
 import { SEPARATE_MAC_EDITIONS, WINDOWS_FAMILY } from './resolver-tables.js';
 import type { CycleHit } from './resolver-types.js';
+import { VersionText } from './spelled-text.js';
 
 /**
  * Finds the cycle both fields mean. When they name different cycles, the answer covers both and never
@@ -31,19 +32,53 @@ export function readCycle(
   phrase: string,
   version: string,
 ): CycleHit {
-  const text = joinText(phrase, version);
+  return readFields(index, product, toFields(phrase, version));
+}
+
+/**
+ * Reads both fields for each of several products, as {@link readCycle} does for one. The texts are
+ * taken apart once for all of them.
+ */
+export function readCycles(
+  index: SnapshotIndex,
+  products: readonly Product[],
+  phrase: string,
+  version: string,
+): { readonly hit: CycleHit; readonly product: Product }[] {
+  const fields = toFields(phrase, version);
+  return products.map((product) => ({ product, hit: readFields(index, product, fields) }));
+}
+
+/** The two fields, alone and together. */
+interface Fields {
+  readonly both: VersionText;
+  readonly phrase: VersionText;
+  readonly version: VersionText;
+}
+
+function toFields(phrase: string, version: string): Fields {
+  return {
+    both: new VersionText(joinText(phrase, version)),
+    phrase: new VersionText(phrase),
+    version: new VersionText(version),
+  };
+}
+
+function readFields(index: SnapshotIndex, product: Product, fields: Fields): CycleHit {
+  const { both } = fields;
+  const [phrase, version] = [fields.phrase.text, fields.version.text];
   // Which edition a year belongs to takes both fields: `Office for Mac` with `2016`.
   if (SEPARATE_MAC_EDITIONS.has(product.name)) {
-    const edition = findMacEdition(product, contract(text));
+    const edition = findMacEdition(product, contract(both.text));
     if (edition) return edition;
   }
-  const together = findCycle(index, product, text);
+  const together = findCycleIn(index, product, both);
   // A model has to hold every word of both fields: `iPhone 12` with `Pro`.
   const isSettled = product.hasModels && together.kind === 'matched';
   if (phrase === '' || version === '' || isSettled) return together;
 
-  const fromPhrase = findCycle(index, product, phrase);
-  const fromVersion = findCycle(index, product, version);
+  const fromPhrase = findCycleIn(index, product, fields.phrase);
+  const fromVersion = findCycleIn(index, product, fields.version);
   const named = cyclesOf(fromPhrase);
   const sent = cyclesOf(fromVersion);
   const either = [...new Set([...named, ...sent])];
@@ -110,11 +145,11 @@ function isOtherRelease(
   const isKnown = others.some(
     (cycle) =>
       hasReached(cycle, numbers) ||
-      listNumbers(cycle).some((own) => startsWithNumbers(own, numbers)),
+      cycle.keys.wordNumbers.some((own) => startsWithNumbers(own, numbers)),
   );
   return (
     !isKnown &&
-    product.cycles.some((cycle) => listNumbers(cycle).some((own) => sharesScale(own, numbers)))
+    product.cycles.some(({ keys }) => keys.wordNumbers.some((own) => sharesScale(own, numbers)))
   );
 }
 

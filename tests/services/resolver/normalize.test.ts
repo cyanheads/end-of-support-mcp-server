@@ -4,7 +4,15 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { compact, contract, fold, modelTokens, words } from '@/services/resolver/normalize.js';
+import {
+  compact,
+  compactEach,
+  contract,
+  fold,
+  joinedRuns,
+  modelTokens,
+  words,
+} from '@/services/resolver/normalize.js';
 
 describe('normalization', () => {
   it('folds case, accents, and trademark signs', () => {
@@ -42,6 +50,24 @@ describe('normalization', () => {
     ['8 release 8.9', '8 release 8.9'],
   ])('contracts "%s" to "%s"', (text, short) => {
     expect(contract(text)).toBe(short);
+  });
+
+  it.each([
+    ['plain words', ['red', 'Hat', 'Linux']],
+    ['a plus sign and the word', ['S21', 'Plus', '+', 'plus,']],
+    ['dots', ['.net', 'v1.', '...', '1.1', 'a. b']],
+    ['no word at all', ['-', '(', '']],
+    ['letters that fold to several words', ['\uFDFA', 'x\uFDFA.', 'Café™']],
+    ['a final sigma', ['ΟΔΟΣ', 'Σ']],
+  ])('keys pieces together as it keys each alone: %s', (_, pieces) => {
+    expect(compactEach(pieces)).toEqual(pieces.map(compact));
+    expect(compactEach(pieces).join('')).toBe(compact(pieces.join(' ')));
+  });
+
+  it('joins words in a row, but never two numbers', () => {
+    expect(joinedRuns(['z', 'flip', '5', 'g'], 0, 3)).toEqual(['z', 'zflip', 'zflip5']);
+    expect(joinedRuns(['z', 'flip', '5', '6'], 1, 3)).toEqual(['flip', 'flip5']);
+    expect(joinedRuns(['z'], 1, 3)).toEqual([]);
   });
 
   it('turns ordinals and plus signs into tokens', () => {

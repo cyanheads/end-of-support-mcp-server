@@ -13,13 +13,19 @@ import {
 } from '@/services/resolver/identifiers.js';
 import {
   baseLabel,
+  codenameWords,
   compact,
   contract,
+  fold,
+  isDottedNumber,
+  joinedRuns,
   modelTokens,
+  nameWords,
   numericParts,
   words,
 } from '@/services/resolver/normalize.js';
 import {
+  CYCLE_ALIASES,
   CYCLE_PREFIXES,
   GENERIC_NAMES,
   JAVA_GROUP_NAMES,
@@ -29,8 +35,17 @@ import {
   PRODUCT_GROUPS,
   PURL_PACKAGES,
   VENDOR_SPELLINGS,
+  YEAR_NAMES,
 } from '@/services/resolver/resolver-tables.js';
-import type { Cycle, CycleKeys, Milestone, Product, SnapshotIndex } from './snapshot-types.js';
+import { SERVICE_NAMES } from '@/services/resolver/service-tables.js';
+import type {
+  Codename,
+  Cycle,
+  CycleKeys,
+  Milestone,
+  Product,
+  SnapshotIndex,
+} from './snapshot-types.js';
 import type { UpstreamProduct, UpstreamRelease } from './upstream-schema.js';
 
 /** A product with fewer cycles has too few names to tell a family word from a model word. */
@@ -54,12 +69,20 @@ export function buildSnapshotIndex(input: {
   for (const [key, owners] of names.owners) {
     byKey.set(key, pickProducts(byName, owners));
   }
+  const byTag = indexTags(products, vendorTags);
 
   return {
     generatedAt: input.generatedAt,
     products,
     byName,
+    byTag,
+    longestName: longestOf(byTag.keys()) + longestOf(byKey.keys()),
     names: byKey,
+    nameStarts: listStarts([
+      ...byKey.keys(),
+      ...SERVICE_NAMES.keys(),
+      ...[...YEAR_NAMES.keys()].map(compact),
+    ]),
     vendors: indexVendors(products, vendorTags),
     ...indexIdentifiers(products, byName),
   };
@@ -102,17 +125,32 @@ function toCycleKeys(product: UpstreamProduct, release: UpstreamRelease): CycleK
   const number = /^(\d+(?:\.\d+)*)(?:$|[-_](.+)$)/.exec(
     name.startsWith(prefix) ? name.slice(prefix.length) : name,
   );
+  const software = /\([\p{L} ]+ (\d+(?:\.\d+)+)\)$/u.exec(label)?.[1];
+  const ownWords = new Set(nameWords(contract(`${name} ${label} ${codename ?? ''}`)));
   return {
     name: compact(name),
     label: compact(contract(label)),
     baseLabel: compact(contract(baseLabel(label))),
     aliases: listAliases(product, release),
     numbers: number?.[1] === undefined ? null : numericParts(number[1]),
-    suffix: number?.[2] === undefined ? [] : splitWords(number[2]),
-    words: new Set(splitWords(contract(`${name} ${label} ${codename ?? ''}`))),
+    suffix: number?.[2] === undefined ? [] : nameWords(number[2]),
+    words: ownWords,
+    wordNumbers: [...ownWords].filter(isDottedNumber).map(numericParts),
     nameTokens: modelTokens(name),
     labelTokens: modelTokens(label),
+    nameWords: nameWords(name),
+    labelWords: words(contract(label)),
+    softwareNumbers: software === undefined ? null : numericParts(software),
+    years: listYears(release),
   };
+}
+
+/** The first word of the label and of the name, when a year. `2004-sac` is no year but version 2004. */
+function listYears({ label, name }: UpstreamRelease): string[] {
+  if (/-s?ac$/.test(name)) return [];
+  return [words(label), words(name.replace(/-/g, ' '))].flatMap(([first]) =>
+    first !== undefined && isYear(first) ? [first] : [],
+  );
 }
 
 /** AI models list their other API names, comma separated, in a custom column. */
@@ -124,10 +162,6 @@ function listAliases(product: UpstreamProduct, release: UpstreamRelease): string
     .filter((alias) => alias !== '');
 }
 
-function splitWords(text: string): string[] {
-  return words(text.replace(/[-_]/g, ' '));
-}
-
 /* ---------- products ---------- */
 
 function toProduct(
@@ -136,6 +170,7 @@ function toProduct(
   names: readonly string[],
 ): Product {
   const cycles = source.releases.map((release) => toCycle(source, release));
+  const hasModels = source.category === 'device' || source.tags.includes('llm');
   return {
     name: source.name,
     label: source.label,
@@ -147,8 +182,10 @@ function toProduct(
     labels: source.labels,
     links: source.links,
     cycles,
-    hasModels: source.category === 'device' || source.tags.includes('llm'),
+    hasModels,
     terms: {
+      codenames: listCodenames(source.name, cycles),
+      modelRuns: hasModels ? indexModelRuns(cycles) : new Map(),
       names: names.map(compact).toSorted((a, b) => b.length - a.length),
       nameWords: new Set(names.flatMap(words)),
       family: findFamilyWords(source, cycles, vendorTags),
@@ -156,6 +193,30 @@ function toProduct(
       namesYears: cycles.some((cycle) => cycle.keys.nameTokens.some(isYear)),
     },
   };
+}
+
+/** The codenames of each cycle, behind the server's own short names for it. */
+function listCodenames(product: string, cycles: readonly Cycle[]): Codename[] {
+  const aliases = [...(CYCLE_ALIASES.get(product) ?? [])];
+  return cycles
+    .flatMap((cycle) => {
+      const names = aliases.filter(([, name]) => name === cycle.name).map(([alias]) => alias);
+      if (cycle.codename) names.push(cycle.codename);
+      return names.map((name) => ({ cycle, words: codenameWords(fold(name)) }));
+    })
+    .filter((codename) => codename.words.length > 0);
+}
+
+function indexModelRuns(cycles: readonly Cycle[]): Map<string, Cycle[]> {
+  const byRun = new Map<string, Cycle[]>();
+  for (const cycle of cycles) {
+    for (const tokens of [cycle.keys.nameTokens, cycle.keys.labelTokens]) {
+      for (const start of tokens.keys()) {
+        for (const run of joinedRuns(tokens, start, tokens.length)) addTo(byRun, run, cycle);
+      }
+    }
+  }
+  return byRun;
 }
 
 /**
@@ -302,6 +363,28 @@ function indexVendors(products: readonly Product[], vendorTags: ReadonlySet<stri
   return vendors;
 }
 
+function indexTags(products: readonly Product[], vendorTags: ReadonlySet<string>): MutableIndex {
+  const byTag: MutableIndex = new Map();
+  for (const product of products) {
+    for (const tag of product.tags) {
+      const spellings = vendorTags.has(tag) ? [tag, ...vendorSpellings(tag)] : [tag];
+      for (const spelling of spellings) addTo(byTag, compact(spelling), product);
+    }
+  }
+  return byTag;
+}
+
+/** Every beginning of every key, the empty one and the whole key included. */
+function listStarts(keys: readonly string[]): Set<string> {
+  return new Set(
+    keys.flatMap((key) => Array.from({ length: key.length + 1 }, (_, end) => key.slice(0, end))),
+  );
+}
+
+function longestOf(keys: Iterable<string>): number {
+  return Math.max(0, ...[...keys].map((key) => key.length));
+}
+
 function indexIdentifiers(
   products: readonly Product[],
   byName: ReadonlyMap<string, Product>,
@@ -330,10 +413,10 @@ function indexIdentifiers(
   return { cpe, image, packages, purl };
 }
 
-function addTo(index: MutableIndex, key: string, product: Product): void {
+function addTo<T>(index: Map<string, T[]>, key: string, member: T): void {
   const listed = index.get(key);
-  if (!listed) index.set(key, [product]);
-  else if (!listed.includes(product)) listed.push(product);
+  if (!listed) index.set(key, [member]);
+  else if (!listed.includes(member)) listed.push(member);
 }
 
 function pickProducts(byName: ReadonlyMap<string, Product>, names: readonly string[]): Product[] {

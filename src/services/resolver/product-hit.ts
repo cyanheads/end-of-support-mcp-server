@@ -6,7 +6,7 @@
 
 import type { Product, SnapshotIndex } from '@/services/snapshot/snapshot-types.js';
 import { findsCycle } from './cycle-hit.js';
-import { readCycle } from './read-cycle.js';
+import { readCycles } from './read-cycle.js';
 import type { InputForm, ProductHit } from './resolver-types.js';
 
 /** How a product named in words was named. */
@@ -49,8 +49,8 @@ export function toIdentifierHit(
   details: HitDetails,
 ): ProductHit {
   if (products.length < 2) return toProductHit(products, details);
-  const knowing = products.filter((product) =>
-    findsCycle(readCycle(index, product, details.phrase, details.version)),
-  );
+  const knowing = readCycles(index, products, details.phrase, details.version)
+    .filter(({ hit }) => findsCycle(hit))
+    .map(({ product }) => product);
   return toProductHit(knowing.length > 0 ? knowing : products, details);
 }
