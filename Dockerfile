@@ -143,6 +143,9 @@ COPY --from=deps /usr/src/app/node_modules ./node_modules
 COPY --from=build /usr/src/app/dist ./dist
 COPY --from=build /usr/src/app/skills ./skills
 
+# The catalog the server serves is MIT-licensed, and its notice travels with it.
+COPY LICENSE THIRD_PARTY_NOTICES.md ./
+
 # Mirror CLI (MirrorService adopters only — Tier 3, opt-in):
 # Copy your mirror lifecycle scripts and emit a runtime tsconfig so Bun resolves
 # the @/ path alias against ./dist/ rather than ./src/.

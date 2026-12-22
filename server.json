@@ -16,6 +16,13 @@
       "version": "0.1.0",
       "environmentVariables": [
         {
+          "name": "LIFECYCLE_CLAMP_LIMITS",
+          "description": "When false, a limit above a tool's cap is rejected instead of lowered to the cap.",
+          "format": "boolean",
+          "isRequired": false,
+          "default": "true"
+        },
+        {
           "name": "MCP_LOG_LEVEL",
           "description": "Sets the minimum log level for output (e.g., 'debug', 'info', 'warn').",
           "format": "string",
@@ -67,6 +74,13 @@
           "format": "string",
           "isRequired": false,
           "default": "none"
+        },
+        {
+          "name": "LIFECYCLE_CLAMP_LIMITS",
+          "description": "When false, a limit above a tool's cap is rejected instead of lowered to the cap.",
+          "format": "boolean",
+          "isRequired": false,
+          "default": "true"
         },
         {
           "name": "MCP_LOG_LEVEL",
