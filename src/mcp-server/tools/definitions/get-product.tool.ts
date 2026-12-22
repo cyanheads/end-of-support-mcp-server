@@ -128,7 +128,7 @@ export const getProductTool = tool(TOOL, {
       .max(300)
       .describe('Product name, alias, CPE, purl, or image, e.g. "nodejs", "Samsung Mobile".'),
     cycle_filter: optionalText(z.string().trim().max(100)).describe(
-      'Words that must all appear in a cycle\'s name, label, or codename, e.g. "s21", "ltsc". A number covers the releases under it: "3" finds 3.14.',
+      'Words that must all appear in a cycle\'s name, label, or codename, e.g. "s21", "jammy". A number covers the releases under it ("3" finds 3.14), a patch number finds its release, and Windows editions such as "ltsc" and "home" work too.',
     ),
     include_ended: z.boolean().default(false).describe('Include cycles whose status is ended.'),
     include_identifiers: z
@@ -209,7 +209,7 @@ export const getProductTool = tool(TOOL, {
     const wanted =
       input.cycle_filter === undefined
         ? undefined
-        : new Set(filterCycles(product, input.cycle_filter));
+        : new Set(filterCycles(index, product, input.cycle_filter));
     const matching = wanted ? rows.filter(({ cycle }) => wanted.has(cycle)) : rows;
     const listed = input.include_ended
       ? matching

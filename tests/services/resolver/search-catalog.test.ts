@@ -5,6 +5,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { filterCycles } from '@/services/resolver/filter-cycles.js';
 import {
   type CatalogSearch,
   type SearchFilters,
@@ -136,11 +137,96 @@ describe('text found in the names of cycles', () => {
     });
   });
 
+  it.each([
+    ['rhel9', 'rhel', ['9']],
+    ['node18', 'nodejs', ['18']],
+    ['debian12', 'debian', ['12']],
+    ['ubuntu22.04', 'ubuntu', ['22.04']],
+    ['centos7', 'centos', ['7']],
+    ['ios17', 'ios', ['17']],
+    ['win11 24h2', 'windows', ['11-24h2-iot-lts', '11-24h2-e-lts', '11-24h2-e', '11-24h2-w']],
+  ])('splits a name from the number written against it: %s', (text, product, cycles) => {
+    expect(withCycles(text)[product]).toEqual(cycles);
+  });
+
+  it('does not split what one release is called', () => {
+    expect(Object.keys(withCycles('fold4'))).toEqual(['samsung-mobile']);
+    expect(Object.keys(withCycles('s21'))).not.toContain('samsung-galaxy-tab');
+  });
+
+  it('joins a number to the word before it, even when that word names the product', () => {
+    expect(withCycles('galaxy watch 4')).toEqual({
+      'samsung-galaxy-watch': ['galaxy-watch4-classic', 'galaxy-watch4'],
+    });
+    expect(withCycles('galaxy watch 7')).toEqual({ 'samsung-galaxy-watch': ['galaxy-watch7'] });
+  });
+
+  it('finds the release of a patch when the text names the product', () => {
+    expect(withCycles('ubuntu 22.04.3')).toEqual({ ubuntu: ['22.04'] });
+    // Cisco's system has a release 17.5 of its own.
+    expect(withCycles('ios 17.5')).toMatchObject({ ios: ['17'], 'cisco-ios-xe': ['17.5'] });
+    // Without a name, every product with a release 22 would fit.
+    expect(withCycles('22.04.3')).toEqual({});
+  });
+
+  it('knows the editions of Windows', () => {
+    expect(withCycles('windows 11 24h2 enterprise')).toEqual({ windows: ['11-24h2-e'] });
+    expect(withCycles('windows 10 home').windows).toHaveLength(14);
+  });
+
   it('takes a number for the releases under it', () => {
     const cycles = withCycles('python 3').python;
     expect(cycles).toHaveLength(16);
     expect(cycles).not.toContain('2.7');
   });
+});
+
+describe('the cycles of a product found by text', () => {
+  const PRODUCTS = catalogIndex().products;
+
+  /** What people write for the newest release of a product, in one form per product. */
+  const phrases = PRODUCTS.filter((_, i) => i % 6 === 0).flatMap(({ aliases, cycles, name }, i) => {
+    const [newest] = cycles;
+    if (!newest) return [];
+    const spelling = aliases[0] ?? name;
+    const number = newest.latest?.name ?? newest.name;
+    if (i % 3 === 0) return [`${spelling} ${newest.name}`];
+    return [i % 3 === 1 ? `${spelling}${newest.name}` : `${name} ${number}`];
+  });
+
+  it.each([
+    'rhel9',
+    'rhel 9.4',
+    'java 17.0.9',
+    'jdk 17',
+    'jdk17',
+    'Django6.1',
+    'kube 1.30',
+    'aurora mysql 8.0',
+    'mysql 8',
+    'galaxy watch 4',
+    'windows 10 home',
+    'win11 24h2',
+    'windows server 2019',
+    'sql server 2022',
+    ...phrases,
+  ])('are the ones the same text narrows it to: %s', (text) => {
+    const matches = searchCatalog(catalogIndex(), { text }).matches.filter(({ cycles }) => cycles);
+    const narrowed = matches.map(({ product }) =>
+      namesOf(filterCycles(catalogIndex(), product, text)),
+    );
+    expect(narrowed).toEqual(matches.map(({ cycles }) => namesOf(cycles ?? [])));
+  });
+
+  it.each([
+    ['go 1.21.5', ['go']],
+    ['vue 3.5.2', ['vue']],
+  ])(
+    'belong to products with that name, not to ones whose name begins like it: %s',
+    (text, names) => {
+      expect(found({ text })).toEqual(names);
+    },
+  );
 });
 
 describe('a category or a tag', () => {

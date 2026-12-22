@@ -119,6 +119,9 @@ describe('text', () => {
     ['samsung-mobile', 'galaxy s21', 's21'],
     ['windows', 'windows 11', '11'],
     ['aws-lambda', 'python', 'python'],
+    ['ubuntu', 'ubuntu 22.04.3', '22.04.3'],
+    ['windows', 'windows 10 home', '10 home'],
+    ['samsung-galaxy-watch', 'galaxy watch 4', 'watch 4'],
   ])('counts as many cycles of %s for %s as lifecycle_get_product lists', async (...row) => {
     const [product, text, cycle_filter] = row;
     const { products } = await search({ text });
@@ -205,7 +208,8 @@ describe('no filter', () => {
 });
 
 describe('a search that finds nothing says why', () => {
-  const COVERAGE = 'lifecycle_list_reference with topic coverage to see what is tracked.';
+  const BROWSE =
+    'or browse with category or tag: lifecycle_list_reference lists both, and its topic coverage the device brands and AI model providers.';
 
   it.each<[string, Input, string]>([
     [
@@ -221,12 +225,22 @@ describe('a search that finds nothing says why', () => {
     [
       'one word found nowhere',
       { text: 'zzzz' },
-      `No product or release contains "zzzz". Call ${COVERAGE}`,
+      `No product or release contains "zzzz". Check the spelling, ${BROWSE}`,
+    ],
+    [
+      'the name of a tag',
+      { text: 'Fortinet' },
+      'No product or release contains "Fortinet", but it is a tag. Send it as tag to list what it covers.',
     ],
     [
       'several words found nowhere together',
       { text: 'zzzz yyyy' },
-      `No product or release contains every word of "zzzz yyyy". Use fewer words, or call ${COVERAGE}`,
+      `No product or release contains every word of "zzzz yyyy". Use fewer words, check the spelling, ${BROWSE}`,
+    ],
+    [
+      'a release the product does not have',
+      { text: 'node 99' },
+      'No product or release contains every word of "node 99". Node.js is in the catalog: send its name alone, or call lifecycle_get_product with product "nodejs" to see its releases.',
     ],
     [
       'an identifier no product lists',

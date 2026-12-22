@@ -10,12 +10,15 @@ import { escapeMarkdownInline, markdownLink } from '@cyanheads/mcp-ts-core/utils
 import { listSupported } from '@/services/lifecycle/support-status.js';
 import { searchWords } from '@/services/resolver/filter-cycles.js';
 import { isCpe, isPurl } from '@/services/resolver/identifiers.js';
+import { resolve } from '@/services/resolver/resolve.js';
 import {
   type CatalogSearch,
   type ProductMatch,
   type SearchFilters,
   searchCatalog,
+  withTag,
 } from '@/services/resolver/search-catalog.js';
+import type { SnapshotIndex } from '@/services/snapshot/snapshot-types.js';
 import { categoryInput, explainUnknownFilter, tagInput } from '../shared/catalog-filters.js';
 import { CycleRefSchema, productFields, toCycleRef } from '../shared/cycle-schemas.js';
 import { cutPage, limitInput, nextOffsetOutput, offsetInput } from '../shared/list-page.js';
@@ -36,9 +39,6 @@ const MAX_PRODUCTS = 500;
 
 /** Cycle names listed for a product found through its cycles. The count is always complete. */
 const MAX_CYCLE_NAMES = 10;
-
-/** The rest of the advice when the text is found nowhere. */
-const COVERAGE = 'lifecycle_list_reference with topic coverage to see what is tracked.';
 
 const { category, label, name, product_url } = productFields;
 
@@ -62,7 +62,7 @@ const ProductSummarySchema = z
         names: z
           .array(z.string())
           .describe(
-            `Their names, the first ${MAX_CYCLE_NAMES}. lifecycle_get_product with the release words as cycle_filter, include_ended true, and limit 500 returns all of them.`,
+            `Their names, the first ${MAX_CYCLE_NAMES}. lifecycle_get_product with the same text as cycle_filter, include_ended true, and limit 500 returns all of them.`,
           ),
       })
       .optional()
@@ -125,7 +125,7 @@ export const searchProductsTool = tool(TOOL, {
       limit,
       offset,
     });
-    ctx.enrich(describe([...explainEmptySearch(search, filters), ...page.notices]));
+    ctx.enrich(describe([...explainEmptySearch(index, search, filters), ...page.notices]));
     return {
       products: page.items.map((match) => toSummary(match, checkedOn)),
       total: search.matches.length,
@@ -165,6 +165,7 @@ function toSummary({ cycles, product }: ProductMatch, checkedOn: string): Produc
 
 /** Names the filter that emptied the result, and what to send instead. */
 function explainEmptySearch(
+  index: SnapshotIndex,
   { matches, toDrop, unmatched }: CatalogSearch,
   filters: SearchFilters,
 ): string[] {
@@ -178,9 +179,7 @@ function explainEmptySearch(
     const value = filters[filter] ?? '';
     switch (filter) {
       case 'text':
-        return searchWords(value).length > 1
-          ? `No product or release contains every word of "${value}". Use fewer words, or call ${COVERAGE}`
-          : `No product or release contains "${value}". Call ${COVERAGE}`;
+        return explainUnknownText(index, value);
       case 'identifier':
         return isCpe(value) || isPurl(value)
           ? "No product lists this identifier. Search by the product's name in text."
@@ -189,6 +188,22 @@ function explainEmptySearch(
         return explainUnknownFilter(filter, value);
     }
   });
+}
+
+/** Says where else a text that no product or release holds can lead. */
+function explainUnknownText(index: SnapshotIndex, text: string): string {
+  const isPhrase = searchWords(text).length > 1;
+  const miss = `No product or release contains ${isPhrase ? 'every word of ' : ''}"${text}"`;
+  // Every category is a tag as well.
+  if (withTag(index, text).size > 0) {
+    return `${miss}, but it is a tag. Send it as tag to list what it covers.`;
+  }
+  const found = resolve(index, text);
+  if ('product' in found) {
+    const { label, name } = found.product;
+    return `${miss}. ${label} is in the catalog: send its name alone, or call lifecycle_get_product with product "${name}" to see its releases.`;
+  }
+  return `${miss}. ${isPhrase ? 'Use fewer words, check' : 'Check'} the spelling, or browse with category or tag: lifecycle_list_reference lists both, and its topic coverage the device brands and AI model providers.`;
 }
 
 function renderSummary(product: ProductSummary): string[] {

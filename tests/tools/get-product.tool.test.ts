@@ -180,6 +180,8 @@ describe('the cycles listed', () => {
     ['a codename', 'ubuntu', 'jammy', 1],
     ['a number, with the releases under it', 'python', '3', 16],
     ["the product's own name beside a word", 'windows', 'Windows 11 24h2', 4],
+    ['a servicing channel of Windows', 'windows', 'ltsc', 7],
+    ['a patch number', 'ubuntu', '22.04.3', 1],
   ])('match a filter by %s', async (_, product, cycle_filter, total) => {
     const result = await get({ product, cycle_filter, include_ended: true });
     expect(result.total).toBe(total);
@@ -269,14 +271,15 @@ describe('the notice', () => {
     expect(notice.split('\n')).toEqual([unused, expect.stringMatching(/ended cycles are not/)]);
   });
 
-  it('gives advice that works: every cycle is found by its own name', () => {
-    const lost = catalogIndex().products.flatMap((product) =>
-      product.cycles
-        .filter((cycle) => !filterCycles(product, cycle.name).includes(cycle))
-        .map((cycle) => `${product.name} ${cycle.name}`),
-    );
-    expect(lost).toEqual([]);
-  });
+  it.each(catalogIndex().products.map((product) => [product.name, product] as const))(
+    'gives advice that works: every cycle of %s is found by its own name',
+    (_, product) => {
+      const lost = product.cycles.filter(
+        (cycle) => !filterCycles(catalogIndex(), product, cycle.name).includes(cycle),
+      );
+      expect(lost.map(({ name }) => name)).toEqual([]);
+    },
+  );
 });
 
 describe('a product that is not found', () => {

@@ -5,7 +5,13 @@
  */
 
 import type { Cycle, Product, SnapshotIndex } from '@/services/snapshot/snapshot-types.js';
-import { holdsWords, searchWords } from './filter-cycles.js';
+import {
+  beginsName,
+  findCovering,
+  findHolding,
+  listReadings,
+  type TextReading,
+} from './filter-cycles.js';
 import { findProduct } from './find-product.js';
 import { isCpe, isPurl } from './identifiers.js';
 import { compact } from './normalize.js';
@@ -99,24 +105,37 @@ function withoutVersion(identifier: string): string {
     .join(':');
 }
 
-/**
- * Matches products by the words of a text. A word fits when it starts a word of the product's names,
- * or is a name on its own (`jdk`). The words that fit no name all have to be in one cycle.
- */
+/** Matches products by the first reading of a text that finds any. */
 function matchText(index: SnapshotIndex, text: string): TextMatch[] {
-  const spoken = searchWords(text);
-  if (spoken.length === 0) return [];
   const exact = new Set(index.names.get(compact(text)));
-  const named = new Map(spoken.map((word) => [word, new Set(index.names.get(word))]));
-  const isNameWord = (product: Product, word: string) =>
-    named.get(word)?.has(product) ||
-    [...product.terms.nameWords].some((own) => own.startsWith(word));
+  for (const reading of listReadings(index, text)) {
+    const found = matchReading(index, exact, reading);
+    if (found.length > 0) return found;
+  }
+  return [];
+}
 
-  return index.products.flatMap((product): TextMatch[] => {
+/**
+ * Matches products by words. A text whose words all begin a word of the product's names, or are one
+ * of its names (`jdk`), finds it by name. Otherwise the words that are no name have to be in one cycle.
+ */
+function matchReading(
+  { products }: SnapshotIndex,
+  exact: ReadonlySet<Product>,
+  reading: TextReading,
+): TextMatch[] {
+  const { isName, words } = reading;
+  return products.flatMap((product): TextMatch[] => {
     if (exact.has(product)) return [{ product, rank: RANKS.exact }];
-    const wanted = spoken.filter((word) => !isNameWord(product, word));
-    if (wanted.length === 0) return [{ product, rank: RANKS.name }];
-    const cycles = product.cycles.filter((cycle) => holdsWords(cycle, wanted));
+    if (words.every((word) => isName(product, word) || beginsName(product, word))) {
+      return [{ product, rank: RANKS.name }];
+    }
+    const holding = findHolding(product, reading);
+    // A patch number alone would fit a release of nearly every product.
+    const cycles =
+      holding.length > 0 || !words.some((word) => isName(product, word))
+        ? holding
+        : findCovering(product, reading);
     return cycles.length > 0 ? [{ product, cycles, rank: RANKS.cycle }] : [];
   });
 }

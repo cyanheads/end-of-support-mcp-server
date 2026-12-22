@@ -5,11 +5,11 @@
 
 import { describe, expect, it } from 'vitest';
 import { filterCycles, searchWords } from '@/services/resolver/filter-cycles.js';
-import { productNamed } from '../../helpers/catalog.js';
+import { catalogIndex, productNamed } from '../../helpers/catalog.js';
 import { namesOf } from '../../helpers/lifecycle.js';
 
 function filter(product: string, text: string): string[] {
-  return namesOf(filterCycles(productNamed(product), text));
+  return namesOf(filterCycles(catalogIndex(), productNamed(product), text));
 }
 
 const WINDOWS_11 = namesOf(productNamed('windows').cycles).filter((name) => name.startsWith('11-'));
@@ -45,8 +45,17 @@ describe('a number', () => {
     expect(filter('python', text)).toEqual(cycles);
   });
 
-  it('covers no release above it: a patch is not a cycle', () => {
-    expect(filter('python', '3.14.2')).toEqual([]);
+  it.each([
+    ['python', '3.14.2', ['3.14']],
+    ['ubuntu', '22.04.3', ['22.04']],
+    ['ios', '17.5', ['17']],
+  ])('finds the release a patch belongs to: %s %s', (product, text, cycles) => {
+    expect(filter(product, text)).toEqual(cycles);
+  });
+
+  it('finds nothing for a patch of a release that does not exist', () => {
+    expect(filter('python', '3.99.1')).toEqual([]);
+    expect(filter('python', '3.14.2 nope')).toEqual([]);
   });
 
   it('is found in the middle of a name', () => {
@@ -56,6 +65,36 @@ describe('a number', () => {
       '11-24h2-e',
       '11-24h2-w',
     ]);
+  });
+});
+
+describe('an edition of Windows', () => {
+  const LONG_TERM = namesOf(productNamed('windows').cycles).filter((name) => /-lts$/.test(name));
+
+  it.each(['ltsc', 'LTSB', 'lts'])('is long-term servicing: %s', (text) => {
+    expect(LONG_TERM).toHaveLength(7);
+    expect(filter('windows', text)).toEqual(LONG_TERM);
+  });
+
+  it.each([
+    ['enterprise 24h2', ['11-24h2-e']],
+    ['24h2 home', ['11-24h2-w']],
+    // One release for every edition.
+    ['10 22h2 pro', ['10-22h2']],
+    ['iot 24h2', ['11-24h2-iot-lts']],
+  ])('narrows a release: %s', (text, cycles) => {
+    expect(filter('windows', text)).toEqual(cycles);
+  });
+
+  it('leaves out the cycles of other editions', () => {
+    const home = filter('windows', 'home');
+    expect(home).toContain('11-26h2-w');
+    expect(home).toContain('10-22h2');
+    expect(home.filter((name) => /-(?:e|lts|iot)(?:-|$)/.test(name))).toEqual([]);
+  });
+
+  it('means nothing for another product', () => {
+    expect(filter('python', 'home')).toEqual([]);
   });
 });
 
@@ -104,6 +143,17 @@ describe("the product's own name", () => {
     expect(filter('windows', 'Windows 11')).toEqual(WINDOWS_11);
     expect(filter('ubuntu', 'Ubuntu jammy')).toEqual(['22.04']);
     expect(filter('postgresql', 'postgres 14')).toEqual(['14']);
+  });
+
+  it.each([
+    ['joined to the number', 'rhel', 'rhel9', ['9']],
+    ['joined to the number', 'nodejs', 'node18', ['18']],
+    ['joined to a patch', 'django', 'Django5.2.3', ['5.2']],
+    ['of the group it belongs to', 'eclipse-temurin', 'jdk 17', ['17']],
+    ['of the group it belongs to', 'amazon-corretto', 'java 17.0.9', ['17']],
+    ['cut short', 'kubernetes', 'kube 1.30', ['1.30']],
+  ])('may be %s: %s "%s"', (_, product, text, cycles) => {
+    expect(filter(product, text)).toEqual(cycles);
   });
 
   it('alone leaves every cycle', () => {
