@@ -1,0 +1,3811 @@
+[
+  {
+    "product": "Samsung phone",
+    "expect": { "outcome": "version_needed", "product": "samsung-mobile" }
+  },
+  {
+    "product": "registry.k8s.io/kube-apiserver:v1.28.3",
+    "expect": { "outcome": "matched", "product": "kubernetes", "cycle": "1.28" }
+  },
+  {
+    "product": "kindest/node:v1.28.0",
+    "expect": { "outcome": "matched", "product": "kubernetes", "cycle": "1.28" }
+  },
+  {
+    "product": "kafka_2.13-3.6.0",
+    "expect": { "outcome": "matched", "product": "apache-kafka", "cycle": "3.6" }
+  },
+  { "product": "Oracle 19c", "expect": { "outcome": "ambiguous_product" } },
+  {
+    "product": "iPhone SE (1st generation)",
+    "expect": { "outcome": "matched", "product": "iphone", "cycle": "se-1" }
+  },
+  {
+    "product": "iPad Pro 11 inch 2nd generation",
+    "expect": { "outcome": "matched", "product": "ipad", "cycle": "pro-2-11" }
+  },
+  {
+    "product": "Galaxy Note 9",
+    "expect": { "outcome": "matched", "product": "samsung-mobile", "cycle": "galaxy-note-9" }
+  },
+  { "product": "Pixel 5a", "expect": { "outcome": "matched", "product": "pixel", "cycle": "5a" } },
+  { "product": "OnePlus Nord 3", "expect": { "outcome": "product_not_found" } },
+  { "product": "Moto E", "expect": { "outcome": "product_not_found" } },
+  { "product": "Surface Duo", "expect": { "outcome": "product_not_found" } },
+  { "product": "gpt-3.5-turbo-0613", "expect": { "outcome": "product_not_found" } },
+  { "product": "text-davinci-003", "expect": { "outcome": "product_not_found" } },
+  { "product": "o1-preview", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "pkg:docker/library/varnish@7.4",
+    "expect": { "outcome": "matched", "product": "vinyl-cache", "cycle": "7.4" }
+  },
+  {
+    "product": "cpe:2.3:o:cisco:ios_xe:17.9.4a:*:*:*:*:*:*:*",
+    "expect": { "outcome": "product_not_found" }
+  },
+  {
+    "product": "OpenJDK Runtime Environment Temurin-17.0.9+9",
+    "expect": { "outcome": "matched", "product": "eclipse-temurin", "cycle": "17" }
+  },
+  { "product": "claude-3-5-sonnet@20240620", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "postgresql",
+    "version": "14.12",
+    "expect": { "outcome": "matched", "product": "postgresql", "cycle": "14" }
+  },
+  {
+    "product": "PostgreSQL",
+    "version": "9.6.24",
+    "expect": { "outcome": "matched", "product": "postgresql", "cycle": "9.6" }
+  },
+  {
+    "product": "postgres",
+    "version": "16.1",
+    "expect": { "outcome": "matched", "product": "postgresql", "cycle": "16" }
+  },
+  {
+    "product": "python",
+    "version": "3.9.18",
+    "expect": { "outcome": "matched", "product": "python", "cycle": "3.9" }
+  },
+  {
+    "product": "Python",
+    "version": "Python 3.12.1",
+    "expect": { "outcome": "matched", "product": "python", "cycle": "3.12" }
+  },
+  {
+    "product": "python",
+    "version": "3",
+    "expect": { "outcome": "ambiguous_cycle", "product": "python" }
+  },
+  {
+    "product": "python",
+    "version": "2",
+    "expect": { "outcome": "ambiguous_cycle", "product": "python" }
+  },
+  {
+    "product": "node",
+    "version": "v20.11.1",
+    "expect": { "outcome": "matched", "product": "nodejs", "cycle": "20" }
+  },
+  {
+    "product": "Node.js",
+    "version": "20",
+    "expect": { "outcome": "matched", "product": "nodejs", "cycle": "20" }
+  },
+  {
+    "product": "nodejs",
+    "version": "lts",
+    "expect": { "outcome": "version_needed", "product": "nodejs" }
+  },
+  {
+    "product": "ubuntu",
+    "version": "22.04",
+    "expect": { "outcome": "matched", "product": "ubuntu", "cycle": "22.04" }
+  },
+  {
+    "product": "ubuntu",
+    "version": "22.04.3 LTS (Jammy Jellyfish)",
+    "expect": { "outcome": "matched", "product": "ubuntu", "cycle": "22.04" }
+  },
+  {
+    "product": "ubuntu",
+    "version": "jammy",
+    "expect": { "outcome": "matched", "product": "ubuntu", "cycle": "22.04" }
+  },
+  {
+    "product": "Ubuntu",
+    "version": "Ubuntu 20.04.6 LTS",
+    "expect": { "outcome": "matched", "product": "ubuntu", "cycle": "20.04" }
+  },
+  {
+    "product": "ubuntu",
+    "version": "22",
+    "expect": { "outcome": "ambiguous_cycle", "product": "ubuntu" }
+  },
+  {
+    "product": "debian",
+    "version": "bookworm",
+    "expect": { "outcome": "matched", "product": "debian", "cycle": "12" }
+  },
+  {
+    "product": "debian",
+    "version": "12.4",
+    "expect": { "outcome": "matched", "product": "debian", "cycle": "12" }
+  },
+  {
+    "product": "rhel",
+    "version": "9.4",
+    "expect": { "outcome": "matched", "product": "rhel", "cycle": "9" }
+  },
+  {
+    "product": "Red Hat Enterprise Linux",
+    "version": "8.10 (Ootpa)",
+    "expect": { "outcome": "matched", "product": "rhel", "cycle": "8" }
+  },
+  {
+    "product": "centos",
+    "version": "7.9.2009",
+    "expect": { "outcome": "matched", "product": "centos", "cycle": "7" }
+  },
+  {
+    "product": "CentOS Stream",
+    "version": "9",
+    "expect": { "outcome": "matched", "product": "centos-stream", "cycle": "9" }
+  },
+  {
+    "product": "alpine",
+    "version": "3.19.1",
+    "expect": { "outcome": "matched", "product": "alpine-linux", "cycle": "3.19" }
+  },
+  {
+    "product": "alpine-linux",
+    "version": "3.2",
+    "expect": { "outcome": "matched", "product": "alpine-linux", "cycle": "3.2" }
+  },
+  {
+    "product": "amazon-linux",
+    "version": "2.0.20240109",
+    "expect": { "outcome": "matched", "product": "amazon-linux", "cycle": "2" }
+  },
+  {
+    "product": "amazon-linux",
+    "version": "2023.3.20240108",
+    "expect": { "outcome": "matched", "product": "amazon-linux", "cycle": "2023" }
+  },
+  {
+    "product": "Amazon Linux",
+    "version": "AMI 2018.03",
+    "expect": { "outcome": "matched", "product": "amazon-linux", "cycle": "2018.03" }
+  },
+  {
+    "product": "go",
+    "version": "go1.21.5",
+    "expect": { "outcome": "matched", "product": "go", "cycle": "1.21" }
+  },
+  {
+    "product": "golang",
+    "version": "1.22",
+    "expect": { "outcome": "matched", "product": "go", "cycle": "1.22" }
+  },
+  {
+    "product": "go",
+    "version": "1.2",
+    "expect": { "outcome": "matched", "product": "go", "cycle": "1.2" }
+  },
+  { "product": "java", "version": "1.8.0_392", "expect": { "outcome": "ambiguous_product" } },
+  {
+    "product": "eclipse-temurin",
+    "version": "1.8.0_392",
+    "expect": { "outcome": "matched", "product": "eclipse-temurin", "cycle": "8" }
+  },
+  {
+    "product": "temurin",
+    "version": "17.0.9+9",
+    "expect": { "outcome": "matched", "product": "eclipse-temurin", "cycle": "17" }
+  },
+  {
+    "product": "oracle-jdk",
+    "version": "8u381",
+    "expect": { "outcome": "matched", "product": "oracle-jdk", "cycle": "8" }
+  },
+  {
+    "product": "oracle-jdk",
+    "version": "1.7.0_80",
+    "expect": { "outcome": "matched", "product": "oracle-jdk", "cycle": "7" }
+  },
+  {
+    "product": "amazon-corretto",
+    "version": "11.0.21.9.1",
+    "expect": { "outcome": "matched", "product": "amazon-corretto", "cycle": "11" }
+  },
+  {
+    "product": "openssl",
+    "version": "1.1.1w",
+    "expect": { "outcome": "matched", "product": "openssl", "cycle": "1.1.1" }
+  },
+  {
+    "product": "openssl",
+    "version": "1.0.2k-fips",
+    "expect": { "outcome": "matched", "product": "openssl", "cycle": "1.0.2" }
+  },
+  {
+    "product": "openssl",
+    "version": "OpenSSL 3.0.2 15 Mar 2022",
+    "expect": { "outcome": "matched", "product": "openssl", "cycle": "3.0" }
+  },
+  {
+    "product": "openssl",
+    "version": "3.0.2-0ubuntu1.18",
+    "expect": { "outcome": "matched", "product": "openssl", "cycle": "3.0" }
+  },
+  {
+    "product": "nginx",
+    "version": "1.24.0",
+    "expect": { "outcome": "matched", "product": "nginx", "cycle": "1.24" }
+  },
+  {
+    "product": "nginx",
+    "version": "nginx/1.18.0 (Ubuntu)",
+    "expect": { "outcome": "matched", "product": "nginx", "cycle": "1.18" }
+  },
+  {
+    "product": "apache-http-server",
+    "version": "2.4.57",
+    "expect": { "outcome": "matched", "product": "apache-http-server", "cycle": "2.4" }
+  },
+  {
+    "product": "apache",
+    "version": "Apache/2.4.41 (Ubuntu)",
+    "expect": { "outcome": "matched", "product": "apache-http-server", "cycle": "2.4" }
+  },
+  {
+    "product": "mysql",
+    "version": "8.0.35",
+    "expect": { "outcome": "matched", "product": "mysql", "cycle": "8.0" }
+  },
+  {
+    "product": "mysql",
+    "version": "5.7.44-log",
+    "expect": { "outcome": "matched", "product": "mysql", "cycle": "5.7" }
+  },
+  {
+    "product": "mysql",
+    "version": "8.0.35-0ubuntu0.22.04.1",
+    "expect": { "outcome": "matched", "product": "mysql", "cycle": "8.0" }
+  },
+  {
+    "product": "mariadb",
+    "version": "10.6.16-MariaDB",
+    "expect": { "outcome": "matched", "product": "mariadb", "cycle": "10.6" }
+  },
+  {
+    "product": "mariadb",
+    "version": "10.11.6",
+    "expect": { "outcome": "matched", "product": "mariadb", "cycle": "10.11" }
+  },
+  {
+    "product": "mariadb",
+    "version": "10.1.48",
+    "expect": { "outcome": "matched", "product": "mariadb", "cycle": "10.1" }
+  },
+  {
+    "product": "mongodb",
+    "version": "6.0.12",
+    "expect": { "outcome": "matched", "product": "mongodb", "cycle": "6.0" }
+  },
+  {
+    "product": "redis",
+    "version": "7.2.4",
+    "expect": { "outcome": "matched", "product": "redis", "cycle": "7.2" }
+  },
+  {
+    "product": "redis",
+    "version": "7",
+    "expect": { "outcome": "ambiguous_cycle", "product": "redis" }
+  },
+  {
+    "product": "php",
+    "version": "8.1.2-1ubuntu2.14",
+    "expect": { "outcome": "matched", "product": "php", "cycle": "8.1" }
+  },
+  {
+    "product": "php",
+    "version": "7.4.33",
+    "expect": { "outcome": "matched", "product": "php", "cycle": "7.4" }
+  },
+  {
+    "product": "PHP",
+    "version": "PHP 8.2.13 (cli)",
+    "expect": { "outcome": "matched", "product": "php", "cycle": "8.2" }
+  },
+  {
+    "product": "django",
+    "version": "3.2.23",
+    "expect": { "outcome": "matched", "product": "django", "cycle": "3.2" }
+  },
+  {
+    "product": "rails",
+    "version": "7.0.8",
+    "expect": { "outcome": "matched", "product": "rails", "cycle": "7.0" }
+  },
+  {
+    "product": "spring-boot",
+    "version": "2.7.18",
+    "expect": { "outcome": "matched", "product": "spring-boot", "cycle": "2.7" }
+  },
+  {
+    "product": "tomcat",
+    "version": "9.0.83",
+    "expect": { "outcome": "matched", "product": "tomcat", "cycle": "9.0" }
+  },
+  {
+    "product": "tomcat",
+    "version": "7.0.109",
+    "expect": { "outcome": "matched", "product": "tomcat", "cycle": "7" }
+  },
+  {
+    "product": "dotnet",
+    "version": "6.0.25",
+    "expect": { "outcome": "matched", "product": "dotnet", "cycle": "6" }
+  },
+  {
+    "product": "dotnet",
+    "version": "6.0",
+    "expect": { "outcome": "matched", "product": "dotnet", "cycle": "6" }
+  },
+  {
+    "product": "dotnet",
+    "version": "net8.0",
+    "expect": { "outcome": "matched", "product": "dotnet", "cycle": "8" }
+  },
+  {
+    "product": ".NET",
+    "version": "8.0.100",
+    "expect": { "outcome": "matched", "product": "dotnet", "cycle": "8" }
+  },
+  {
+    "product": ".NET Framework",
+    "version": "4.8",
+    "expect": { "outcome": "matched", "product": "dotnetfx", "cycle": "4.8" }
+  },
+  {
+    "product": "dotnetfx",
+    "version": "4.7.2",
+    "expect": { "outcome": "matched", "product": "dotnetfx", "cycle": "4.7.2" }
+  },
+  {
+    "product": "dotnet",
+    "version": "netcoreapp3.1",
+    "expect": { "outcome": "matched", "product": "dotnet", "cycle": "3.1" }
+  },
+  {
+    "product": "angular",
+    "version": "15.2.0",
+    "expect": { "outcome": "matched", "product": "angular", "cycle": "15" }
+  },
+  {
+    "product": "react",
+    "version": "17.0.2",
+    "expect": { "outcome": "matched", "product": "react", "cycle": "17" }
+  },
+  {
+    "product": "vue",
+    "version": "2.7.14",
+    "expect": { "outcome": "matched", "product": "vue", "cycle": "2.7" }
+  },
+  {
+    "product": "vue",
+    "version": "3.4.0",
+    "expect": { "outcome": "matched", "product": "vue", "cycle": "3.4" }
+  },
+  {
+    "product": "jquery",
+    "version": "3.6.0",
+    "expect": { "outcome": "matched", "product": "jquery", "cycle": "3" }
+  },
+  {
+    "product": "kubernetes",
+    "version": "v1.28.3",
+    "expect": { "outcome": "matched", "product": "kubernetes", "cycle": "1.28" }
+  },
+  {
+    "product": "eks",
+    "version": "v1.28.3-eks-4f4795d",
+    "expect": { "outcome": "matched", "product": "amazon-eks", "cycle": "1.28" }
+  },
+  {
+    "product": "gke",
+    "version": "1.27.8-gke.1067004",
+    "expect": { "outcome": "matched", "product": "google-kubernetes-engine", "cycle": "1.27" }
+  },
+  {
+    "product": "k8s",
+    "version": "1.2",
+    "expect": { "outcome": "matched", "product": "kubernetes", "cycle": "1.2" }
+  },
+  {
+    "product": "elasticsearch",
+    "version": "7.17.15",
+    "expect": { "outcome": "matched", "product": "elasticsearch", "cycle": "7" }
+  },
+  {
+    "product": "elasticsearch",
+    "version": "8.11.1",
+    "expect": { "outcome": "cycle_not_found", "product": "elasticsearch" }
+  },
+  {
+    "product": "elasticsearch",
+    "version": "9.0.3",
+    "expect": { "outcome": "matched", "product": "elasticsearch", "cycle": "9.0" }
+  },
+  {
+    "product": "mediawiki",
+    "version": "1.39.5",
+    "expect": { "outcome": "matched", "product": "mediawiki", "cycle": "1.39" }
+  },
+  {
+    "product": "wordpress",
+    "version": "6.4.2",
+    "expect": { "outcome": "matched", "product": "wordpress", "cycle": "6.4" }
+  },
+  {
+    "product": "drupal",
+    "version": "7.98",
+    "expect": { "outcome": "matched", "product": "drupal", "cycle": "7" }
+  },
+  {
+    "product": "drupal",
+    "version": "10.1.6",
+    "expect": { "outcome": "matched", "product": "drupal", "cycle": "10.1" }
+  },
+  {
+    "product": "vmware esxi",
+    "version": "7.0 U3",
+    "expect": { "outcome": "matched", "product": "esxi", "cycle": "7.0" }
+  },
+  {
+    "product": "esxi",
+    "version": "VMware ESXi 7.0.3 build-21930508",
+    "expect": { "outcome": "matched", "product": "esxi", "cycle": "7.0" }
+  },
+  {
+    "product": "vcenter",
+    "version": "7.0.3",
+    "expect": { "outcome": "matched", "product": "vcenter", "cycle": "7.0" }
+  },
+  {
+    "product": "fortios",
+    "version": "v7.2.5",
+    "expect": { "outcome": "matched", "product": "fortios", "cycle": "7.2" }
+  },
+  {
+    "product": "panos",
+    "version": "10.1.9-h3",
+    "expect": { "outcome": "matched", "product": "panos", "cycle": "10.1" }
+  },
+  {
+    "product": "panos",
+    "version": "9.0.9-xfr",
+    "expect": { "outcome": "matched", "product": "panos", "cycle": "9.0-xfr" }
+  },
+  {
+    "product": "cisco-ios-xe",
+    "version": "17.09.04a",
+    "expect": { "outcome": "matched", "product": "cisco-ios-xe", "cycle": "17.9" }
+  },
+  {
+    "product": "unity",
+    "version": "2021.3.16f1",
+    "expect": { "outcome": "matched", "product": "unity", "cycle": "2021.3" }
+  },
+  {
+    "product": "unity",
+    "version": "2022.3.10f1",
+    "expect": { "outcome": "matched", "product": "unity", "cycle": "2022.3" }
+  },
+  {
+    "product": "ghc",
+    "version": "9.4.7",
+    "expect": { "outcome": "matched", "product": "ghc", "cycle": "9.4" }
+  },
+  {
+    "product": "aws-lambda",
+    "version": "nodejs18.x",
+    "expect": { "outcome": "matched", "product": "aws-lambda", "cycle": "nodejs18.x" }
+  },
+  {
+    "product": "aws-lambda",
+    "version": "python3.9",
+    "expect": { "outcome": "matched", "product": "aws-lambda", "cycle": "python3.9" }
+  },
+  {
+    "product": "lambda",
+    "version": "java8",
+    "expect": { "outcome": "matched", "product": "aws-lambda", "cycle": "java8" }
+  },
+  {
+    "product": "chrome",
+    "version": "120.0.6099.109",
+    "expect": { "outcome": "matched", "product": "chrome", "cycle": "120" }
+  },
+  {
+    "product": "firefox",
+    "version": "115.6.0esr",
+    "expect": { "outcome": "matched", "product": "firefox", "cycle": "115" }
+  },
+  {
+    "product": "ibm-aix",
+    "version": "7200-05-03",
+    "expect": { "outcome": "matched", "product": "ibm-aix", "cycle": "7.2.5" }
+  },
+  {
+    "product": "oracle-database",
+    "version": "19.21.0.0.0",
+    "expect": { "outcome": "matched", "product": "oracle-database", "cycle": "19" }
+  },
+  {
+    "product": "oracle-database",
+    "version": "19c",
+    "expect": { "outcome": "matched", "product": "oracle-database", "cycle": "19" }
+  },
+  {
+    "product": "oracle-database",
+    "version": "12.1.0.2",
+    "expect": { "outcome": "matched", "product": "oracle-database", "cycle": "12.1" }
+  },
+  {
+    "product": "linux",
+    "version": "5.15.0-91-generic",
+    "expect": { "outcome": "matched", "product": "linux", "cycle": "5.15" }
+  },
+  {
+    "product": "linux",
+    "version": "6.1.0-17-amd64",
+    "expect": { "outcome": "matched", "product": "linux", "cycle": "6.1" }
+  },
+  {
+    "product": "linux",
+    "version": "5.14.0-362.13.1.el9_3.x86_64",
+    "expect": { "outcome": "matched", "product": "linux", "cycle": "5.14" }
+  },
+  {
+    "product": "linux",
+    "version": "Linux web01 5.4.0-169-generic #187-Ubuntu SMP x86_64 GNU/Linux",
+    "expect": { "outcome": "matched", "product": "linux", "cycle": "5.4" }
+  },
+  {
+    "product": "linux",
+    "version": "6.6.8-arch1-1",
+    "expect": { "outcome": "matched", "product": "linux", "cycle": "6.6" }
+  },
+  {
+    "product": "linux",
+    "version": "4.18.0-513.el8",
+    "expect": { "outcome": "cycle_not_found", "product": "linux" }
+  },
+  {
+    "product": "windows",
+    "version": "10.0.19045.2311",
+    "expect": { "outcome": "matched", "product": "windows", "cycle": "10-22h2" }
+  },
+  {
+    "product": "windows",
+    "version": "19045.3803",
+    "expect": { "outcome": "matched", "product": "windows", "cycle": "10-22h2" }
+  },
+  {
+    "product": "windows",
+    "version": "Microsoft Windows [Version 10.0.19045.3803]",
+    "expect": { "outcome": "matched", "product": "windows", "cycle": "10-22h2" }
+  },
+  {
+    "product": "windows",
+    "version": "Version 22H2 (OS Build 19045.3803)",
+    "expect": { "outcome": "matched", "product": "windows", "cycle": "10-22h2" }
+  },
+  {
+    "product": "windows",
+    "version": "10.0.19044.1288",
+    "expect": { "outcome": "ambiguous_cycle", "product": "windows" }
+  },
+  {
+    "product": "windows",
+    "version": "10.0.26100.2314",
+    "expect": { "outcome": "ambiguous_cycle", "product": "windows" }
+  },
+  {
+    "product": "windows",
+    "version": "10 22H2",
+    "expect": { "outcome": "matched", "product": "windows", "cycle": "10-22h2" }
+  },
+  {
+    "product": "windows",
+    "version": "11 24H2",
+    "expect": { "outcome": "ambiguous_cycle", "product": "windows" }
+  },
+  {
+    "product": "windows",
+    "version": "Windows 11 Pro 24H2",
+    "expect": { "outcome": "matched", "product": "windows", "cycle": "11-24h2-w" }
+  },
+  {
+    "product": "windows",
+    "version": "11 Home 25H2",
+    "expect": { "outcome": "matched", "product": "windows", "cycle": "11-25h2-w" }
+  },
+  {
+    "product": "windows",
+    "version": "Windows 11 Enterprise 23H2",
+    "expect": { "outcome": "matched", "product": "windows", "cycle": "11-23h2-e" }
+  },
+  {
+    "product": "windows",
+    "version": "Windows 10 Home",
+    "expect": { "outcome": "ambiguous_cycle", "product": "windows" }
+  },
+  {
+    "product": "windows",
+    "version": "10",
+    "expect": { "outcome": "ambiguous_cycle", "product": "windows" }
+  },
+  {
+    "product": "windows",
+    "version": "11",
+    "expect": { "outcome": "ambiguous_cycle", "product": "windows" }
+  },
+  {
+    "product": "Windows 10 Home",
+    "expect": { "outcome": "ambiguous_cycle", "product": "windows" }
+  },
+  {
+    "product": "windows 7",
+    "expect": { "outcome": "matched", "product": "windows", "cycle": "7-sp1" }
+  },
+  {
+    "product": "windows",
+    "version": "7",
+    "expect": { "outcome": "matched", "product": "windows", "cycle": "7-sp1" }
+  },
+  {
+    "product": "windows",
+    "version": "Vista",
+    "expect": { "outcome": "matched", "product": "windows", "cycle": "6-sp2" }
+  },
+  {
+    "product": "windows",
+    "version": "XP",
+    "expect": { "outcome": "matched", "product": "windows", "cycle": "5-sp3" }
+  },
+  {
+    "product": "Windows XP",
+    "expect": { "outcome": "matched", "product": "windows", "cycle": "5-sp3" }
+  },
+  {
+    "product": "windows",
+    "version": "Windows 10 Enterprise LTSC 2019",
+    "expect": { "outcome": "matched", "product": "windows", "cycle": "10-1809-e-lts" }
+  },
+  {
+    "product": "windows",
+    "version": "10.0.20348.2159",
+    "expect": { "outcome": "cycle_not_found", "product": "windows" }
+  },
+  {
+    "product": "windows-server",
+    "version": "2019",
+    "expect": { "outcome": "matched", "product": "windows-server", "cycle": "2019" }
+  },
+  {
+    "product": "windows-server",
+    "version": "Windows Server 2016 Standard",
+    "expect": { "outcome": "matched", "product": "windows-server", "cycle": "2016" }
+  },
+  {
+    "product": "windows-server",
+    "version": "10.0.17763.5206",
+    "expect": { "outcome": "ambiguous_cycle", "product": "windows-server" }
+  },
+  {
+    "product": "windows-server",
+    "version": "2012 R2",
+    "expect": { "outcome": "matched", "product": "windows-server", "cycle": "2012-r2" }
+  },
+  {
+    "product": "windows-server",
+    "version": "2008 R2",
+    "expect": { "outcome": "matched", "product": "windows-server", "cycle": "2008-r2-sp1" }
+  },
+  {
+    "product": "windows-server",
+    "version": "2012",
+    "expect": { "outcome": "matched", "product": "windows-server", "cycle": "2012" }
+  },
+  {
+    "product": "Windows Server 2019",
+    "expect": { "outcome": "matched", "product": "windows-server", "cycle": "2019" }
+  },
+  {
+    "product": "mssqlserver",
+    "version": "2019",
+    "expect": { "outcome": "matched", "product": "mssqlserver", "cycle": "15.0" }
+  },
+  {
+    "product": "SQL Server",
+    "version": "15.0.4345.5",
+    "expect": { "outcome": "matched", "product": "mssqlserver", "cycle": "15.0" }
+  },
+  {
+    "product": "sql server",
+    "version": "2016",
+    "expect": { "outcome": "ambiguous_cycle", "product": "mssqlserver" }
+  },
+  {
+    "product": "mssql",
+    "version": "13.0.6300.2",
+    "expect": { "outcome": "matched", "product": "mssqlserver", "cycle": "13.0-sp3" }
+  },
+  {
+    "product": "mssqlserver",
+    "version": "13.0.5108.50",
+    "expect": { "outcome": "matched", "product": "mssqlserver", "cycle": "13.0-sp2" }
+  },
+  {
+    "product": "mssqlserver",
+    "version": "Microsoft SQL Server 2016 (SP3) (KB5003279) - 13.0.6300.2 (X64)",
+    "expect": { "outcome": "matched", "product": "mssqlserver", "cycle": "13.0-sp3" }
+  },
+  {
+    "product": "mssqlserver",
+    "version": "2008 R2",
+    "expect": { "outcome": "ambiguous_cycle", "product": "mssqlserver" }
+  },
+  {
+    "product": "msexchange",
+    "version": "2016",
+    "expect": { "outcome": "matched", "product": "msexchange", "cycle": "2016" }
+  },
+  {
+    "product": "office",
+    "version": "2016",
+    "expect": { "outcome": "matched", "product": "office", "cycle": "2016" }
+  },
+  {
+    "product": "Microsoft Office 2019",
+    "expect": { "outcome": "matched", "product": "office", "cycle": "2019" }
+  },
+  {
+    "product": "office",
+    "version": "2024 LTSC",
+    "expect": { "outcome": "matched", "product": "office", "cycle": "2024-ltsc" }
+  },
+  {
+    "product": "macos",
+    "version": "14.2.1",
+    "expect": { "outcome": "matched", "product": "macos", "cycle": "14" }
+  },
+  {
+    "product": "macos",
+    "version": "Sonoma",
+    "expect": { "outcome": "matched", "product": "macos", "cycle": "14" }
+  },
+  {
+    "product": "macOS Ventura",
+    "expect": { "outcome": "matched", "product": "macos", "cycle": "13" }
+  },
+  {
+    "product": "macos",
+    "version": "10.15.7",
+    "expect": { "outcome": "matched", "product": "macos", "cycle": "10.15" }
+  },
+  {
+    "product": "macos",
+    "version": "10.1",
+    "expect": { "outcome": "matched", "product": "macos", "cycle": "10.1" }
+  },
+  {
+    "product": "mac",
+    "version": "High Sierra",
+    "expect": { "outcome": "matched", "product": "macos", "cycle": "10.13" }
+  },
+  {
+    "product": "ios",
+    "version": "17.2",
+    "expect": { "outcome": "matched", "product": "ios", "cycle": "17" }
+  },
+  {
+    "product": "ios",
+    "version": "12.5.7",
+    "expect": { "outcome": "matched", "product": "ios", "cycle": "12" }
+  },
+  {
+    "product": "iphone",
+    "version": "iPhone 12",
+    "expect": { "outcome": "matched", "product": "iphone", "cycle": "12" }
+  },
+  {
+    "product": "iphone",
+    "version": "12",
+    "expect": { "outcome": "matched", "product": "iphone", "cycle": "12" }
+  },
+  {
+    "product": "iPhone 12 mini",
+    "expect": { "outcome": "matched", "product": "iphone", "cycle": "12-mini" }
+  },
+  {
+    "product": "iphone",
+    "version": "15 Pro",
+    "expect": { "outcome": "matched", "product": "iphone", "cycle": "15-pro" }
+  },
+  {
+    "product": "iphone",
+    "version": "XR",
+    "expect": { "outcome": "matched", "product": "iphone", "cycle": "xr" }
+  },
+  {
+    "product": "iphone",
+    "version": "SE 2020",
+    "expect": { "outcome": "matched", "product": "iphone", "cycle": "se-2" }
+  },
+  {
+    "product": "iphone",
+    "version": "SE",
+    "expect": { "outcome": "ambiguous_cycle", "product": "iphone" }
+  },
+  {
+    "product": "iphone",
+    "version": "SE (2nd generation)",
+    "expect": { "outcome": "matched", "product": "iphone", "cycle": "se-2" }
+  },
+  {
+    "product": "iPhone 17 Air",
+    "expect": { "outcome": "matched", "product": "iphone", "cycle": "air" }
+  },
+  {
+    "product": "ipad",
+    "version": "iPad Air 2",
+    "expect": { "outcome": "matched", "product": "ipad", "cycle": "air-2" }
+  },
+  {
+    "product": "ipad",
+    "version": "iPad (9th generation)",
+    "expect": { "outcome": "matched", "product": "ipad", "cycle": "9" }
+  },
+  {
+    "product": "apple-watch",
+    "version": "Series 6",
+    "expect": { "outcome": "matched", "product": "apple-watch", "cycle": "series-6" }
+  },
+  {
+    "product": "Apple Watch SE",
+    "expect": { "outcome": "ambiguous_cycle", "product": "apple-watch" }
+  },
+  {
+    "product": "samsung-mobile",
+    "version": "Galaxy S21",
+    "expect": { "outcome": "matched", "product": "samsung-mobile", "cycle": "galaxy-s21-5g" }
+  },
+  {
+    "product": "Samsung Galaxy S21",
+    "expect": { "outcome": "matched", "product": "samsung-mobile", "cycle": "galaxy-s21-5g" }
+  },
+  {
+    "product": "Galaxy S21 Ultra",
+    "expect": { "outcome": "matched", "product": "samsung-mobile", "cycle": "galaxy-s21-ultra-5g" }
+  },
+  {
+    "product": "samsung-mobile",
+    "version": "Galaxy S21+",
+    "expect": { "outcome": "matched", "product": "samsung-mobile", "cycle": "galaxy-s21+-5g" }
+  },
+  {
+    "product": "samsung-mobile",
+    "version": "S21 Plus",
+    "expect": { "outcome": "matched", "product": "samsung-mobile", "cycle": "galaxy-s21+-5g" }
+  },
+  {
+    "product": "samsung-mobile",
+    "version": "galaxy s22",
+    "expect": { "outcome": "matched", "product": "samsung-mobile", "cycle": "galaxy-s22" }
+  },
+  {
+    "product": "samsung-mobile",
+    "version": "Galaxy A13",
+    "expect": { "outcome": "matched", "product": "samsung-mobile", "cycle": "galaxy-a13" }
+  },
+  {
+    "product": "samsung-mobile",
+    "version": "Galaxy A54",
+    "expect": { "outcome": "matched", "product": "samsung-mobile", "cycle": "galaxy-a54-5g" }
+  },
+  {
+    "product": "samsung-mobile",
+    "version": "Galaxy Note 20",
+    "expect": { "outcome": "matched", "product": "samsung-mobile", "cycle": "galaxy-note20" }
+  },
+  {
+    "product": "samsung-mobile",
+    "version": "Galaxy Z Flip 5",
+    "expect": { "outcome": "matched", "product": "samsung-mobile", "cycle": "galaxy-z-flip5" }
+  },
+  {
+    "product": "samsung-mobile",
+    "version": "SM-G991B",
+    "expect": { "outcome": "cycle_not_found", "product": "samsung-mobile" }
+  },
+  {
+    "product": "Galaxy Tab A8",
+    "expect": { "outcome": "matched", "product": "samsung-galaxy-tab", "cycle": "galaxy-tab-a8" }
+  },
+  {
+    "product": "pixel",
+    "version": "Pixel 6a",
+    "expect": { "outcome": "matched", "product": "pixel", "cycle": "6a" }
+  },
+  {
+    "product": "Google Pixel 7 Pro",
+    "expect": { "outcome": "matched", "product": "pixel", "cycle": "7pro" }
+  },
+  {
+    "product": "pixel",
+    "version": "6 Pro",
+    "expect": { "outcome": "matched", "product": "pixel", "cycle": "6pro" }
+  },
+  {
+    "product": "Moto G Power 2024",
+    "expect": {
+      "outcome": "matched",
+      "product": "motorola-mobility",
+      "cycle": "moto-g-power-5g-2024"
+    }
+  },
+  {
+    "product": "motorola-mobility",
+    "version": "moto g power (2024)",
+    "expect": {
+      "outcome": "matched",
+      "product": "motorola-mobility",
+      "cycle": "moto-g-power-5g-2024"
+    }
+  },
+  {
+    "product": "Nokia 5.4",
+    "expect": { "outcome": "matched", "product": "nokia", "cycle": "5.4" }
+  },
+  {
+    "product": "Fairphone 4",
+    "expect": { "outcome": "matched", "product": "fairphone", "cycle": "4" }
+  },
+  { "product": "Xiaomi Redmi Note 10", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "android",
+    "version": "Android 13",
+    "expect": { "outcome": "matched", "product": "android", "cycle": "13" }
+  },
+  {
+    "product": "android",
+    "version": "12L",
+    "expect": { "outcome": "matched", "product": "android", "cycle": "12.1" }
+  },
+  { "product": "Android 8", "expect": { "outcome": "ambiguous_cycle", "product": "android" } },
+  {
+    "product": "node:20-alpine",
+    "expect": { "outcome": "matched", "product": "nodejs", "cycle": "20" }
+  },
+  {
+    "product": "postgres:14.12-bookworm",
+    "expect": { "outcome": "matched", "product": "postgresql", "cycle": "14" }
+  },
+  {
+    "product": "python:3.9-slim",
+    "expect": { "outcome": "matched", "product": "python", "cycle": "3.9" }
+  },
+  { "product": "redis:7-alpine", "expect": { "outcome": "ambiguous_cycle", "product": "redis" } },
+  { "product": "mysql:8", "expect": { "outcome": "ambiguous_cycle", "product": "mysql" } },
+  {
+    "product": "ubuntu:jammy",
+    "expect": { "outcome": "matched", "product": "ubuntu", "cycle": "22.04" }
+  },
+  {
+    "product": "debian:bookworm-slim",
+    "expect": { "outcome": "matched", "product": "debian", "cycle": "12" }
+  },
+  {
+    "product": "golang:1.21-alpine3.18",
+    "expect": { "outcome": "matched", "product": "go", "cycle": "1.21" }
+  },
+  { "product": "nginx:latest", "expect": { "outcome": "version_needed", "product": "nginx" } },
+  {
+    "product": "eclipse-temurin:17-jre",
+    "expect": { "outcome": "matched", "product": "eclipse-temurin", "cycle": "17" }
+  },
+  {
+    "product": "mcr.microsoft.com/dotnet/aspnet:6.0",
+    "expect": { "outcome": "matched", "product": "dotnet", "cycle": "6" }
+  },
+  {
+    "product": "docker.io/library/node:18.19.0",
+    "expect": { "outcome": "matched", "product": "nodejs", "cycle": "18" }
+  },
+  {
+    "product": "php:8.1-fpm",
+    "expect": { "outcome": "matched", "product": "php", "cycle": "8.1" }
+  },
+  {
+    "product": "amazonlinux:2",
+    "expect": { "outcome": "matched", "product": "amazon-linux", "cycle": "2" }
+  },
+  {
+    "product": "alpine:3.18",
+    "expect": { "outcome": "matched", "product": "alpine-linux", "cycle": "3.18" }
+  },
+  {
+    "product": "node:20@sha256:abc123",
+    "expect": { "outcome": "matched", "product": "nodejs", "cycle": "20" }
+  },
+  {
+    "product": "pkg:npm/express@4.18.2",
+    "expect": { "outcome": "matched", "product": "express", "cycle": "4" }
+  },
+  {
+    "product": "pkg:npm/%40angular/core@15.2.0",
+    "expect": { "outcome": "matched", "product": "angular", "cycle": "15" }
+  },
+  {
+    "product": "pkg:pypi/django@3.2.23",
+    "expect": { "outcome": "matched", "product": "django", "cycle": "3.2" }
+  },
+  {
+    "product": "pkg:maven/org.springframework/spring-core@5.3.31",
+    "expect": { "outcome": "matched", "product": "spring-framework", "cycle": "5.3" }
+  },
+  {
+    "product": "pkg:maven/org.apache.logging.log4j/log4j-core@2.17.1",
+    "expect": { "outcome": "matched", "product": "log4j", "cycle": "2" }
+  },
+  {
+    "product": "pkg:deb/ubuntu/openssl@3.0.2-0ubuntu1.10?arch=amd64&distro=ubuntu-22.04",
+    "expect": { "outcome": "matched", "product": "openssl", "cycle": "3.0" }
+  },
+  {
+    "product": "pkg:deb/debian/postgresql-15@15.5-0+deb12u1",
+    "expect": { "outcome": "matched", "product": "postgresql", "cycle": "15" }
+  },
+  {
+    "product": "pkg:rpm/redhat/openssl@1.1.1k-9.el8",
+    "expect": { "outcome": "matched", "product": "openssl", "cycle": "1.1.1" }
+  },
+  {
+    "product": "pkg:docker/library/node@20-alpine",
+    "expect": { "outcome": "matched", "product": "nodejs", "cycle": "20" }
+  },
+  {
+    "product": "pkg:docker/node@20-alpine",
+    "expect": { "outcome": "matched", "product": "nodejs", "cycle": "20" }
+  },
+  {
+    "product": "pkg:golang/stdlib@1.21.5",
+    "expect": { "outcome": "matched", "product": "go", "cycle": "1.21" }
+  },
+  {
+    "product": "pkg:nuget/jQuery@3.6.0",
+    "expect": { "outcome": "matched", "product": "jquery", "cycle": "3" }
+  },
+  {
+    "product": "pkg:gem/rails@7.0.8",
+    "expect": { "outcome": "matched", "product": "rails", "cycle": "7.0" }
+  },
+  { "product": "pkg:npm/lodash@4.17.21", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "pkg:npm/react@17.0.2",
+    "expect": { "outcome": "matched", "product": "react", "cycle": "17" }
+  },
+  {
+    "product": "pkg:composer/laravel/framework@9.52.16",
+    "expect": { "outcome": "matched", "product": "laravel", "cycle": "9" }
+  },
+  {
+    "product": "cpe:2.3:a:postgresql:postgresql:14.12:*:*:*:*:*:*:*",
+    "expect": { "outcome": "matched", "product": "postgresql", "cycle": "14" }
+  },
+  {
+    "product": "cpe:/a:apache:tomcat:9.0.50",
+    "expect": { "outcome": "matched", "product": "tomcat", "cycle": "9.0" }
+  },
+  {
+    "product": "cpe:2.3:o:canonical:ubuntu_linux:22.04:*:*:*:lts:*:*:*",
+    "expect": { "outcome": "matched", "product": "ubuntu", "cycle": "22.04" }
+  },
+  {
+    "product": "cpe:2.3:a:nodejs:node.js:20.11.1:*:*:*:lts:*:*:*",
+    "expect": { "outcome": "matched", "product": "nodejs", "cycle": "20" }
+  },
+  {
+    "product": "cpe:2.3:a:openssl:openssl:1.1.1w:*:*:*:*:*:*:*",
+    "expect": { "outcome": "matched", "product": "openssl", "cycle": "1.1.1" }
+  },
+  {
+    "product": "cpe:2.3:o:microsoft:windows_10_22h2:10.0.19045.3803:*:*:*:*:*:x64:*",
+    "expect": { "outcome": "matched", "product": "windows", "cycle": "10-22h2" }
+  },
+  {
+    "product": "cpe:2.3:o:microsoft:windows_server_2019:-:*:*:*:*:*:*:*",
+    "expect": { "outcome": "matched", "product": "windows-server", "cycle": "2019" }
+  },
+  {
+    "product": "cpe:2.3:a:oracle:jdk:1.8.0:update_381:*:*:*:*:*:*",
+    "expect": { "outcome": "matched", "product": "oracle-jdk", "cycle": "8" }
+  },
+  {
+    "product": "cpe:2.3:a:microsoft:sql_server:2019:*:*:*:*:*:x64:*",
+    "expect": { "outcome": "matched", "product": "mssqlserver", "cycle": "15.0" }
+  },
+  {
+    "product": "cpe:2.3:o:apple:iphone_os:17.2:*:*:*:*:*:*:*",
+    "expect": { "outcome": "matched", "product": "ios", "cycle": "17" }
+  },
+  {
+    "product": "cpe:2.3:a:python:python:3.9.18:*:*:*:*:*:*:*",
+    "expect": { "outcome": "matched", "product": "python", "cycle": "3.9" }
+  },
+  {
+    "product": "cpe:2.3:o:linux:linux_kernel:5.15.0:*:*:*:*:*:*:*",
+    "expect": { "outcome": "matched", "product": "linux", "cycle": "5.15" }
+  },
+  {
+    "product": "cpe:2.3:a:apache:http_server:2.4.57:*:*:*:*:*:*:*",
+    "expect": { "outcome": "matched", "product": "apache-http-server", "cycle": "2.4" }
+  },
+  {
+    "product": "cpe:2.3:o:fortinet:fortios:7.2.5:*:*:*:*:*:*:*",
+    "expect": { "outcome": "matched", "product": "fortios", "cycle": "7.2" }
+  },
+  {
+    "product": "Ubuntu 22.04",
+    "expect": { "outcome": "matched", "product": "ubuntu", "cycle": "22.04" }
+  },
+  {
+    "product": "PostgreSQL 14",
+    "expect": { "outcome": "matched", "product": "postgresql", "cycle": "14" }
+  },
+  {
+    "product": "Python 3.9",
+    "expect": { "outcome": "matched", "product": "python", "cycle": "3.9" }
+  },
+  {
+    "product": "Debian 11",
+    "expect": { "outcome": "matched", "product": "debian", "cycle": "11" }
+  },
+  {
+    "product": "OpenAI gpt-4o",
+    "expect": { "outcome": "matched", "product": "openai-api-models", "cycle": "gpt-4o" }
+  },
+  { "product": "TLS 1.1", "expect": { "outcome": "matched", "product": "tls", "cycle": "1.1" } },
+  {
+    "product": "PCI DSS 3.2.1",
+    "expect": { "outcome": "matched", "product": "pci-dss", "cycle": "3.2.1" }
+  },
+  {
+    "product": "Raspberry Pi 3 Model B",
+    "expect": { "outcome": "matched", "product": "raspberry-pi", "cycle": "3-b" }
+  },
+  { "product": "Dell Latitude 7490", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "Internet Explorer 11",
+    "expect": { "outcome": "matched", "product": "internet-explorer", "cycle": "11" }
+  },
+  {
+    "product": "python",
+    "version": "Python 2.7.18",
+    "expect": { "outcome": "matched", "product": "python", "cycle": "2.7" }
+  },
+  {
+    "product": "perl",
+    "version": "v5.34.0",
+    "expect": { "outcome": "matched", "product": "perl", "cycle": "5.34" }
+  },
+  {
+    "product": "ruby",
+    "version": "ruby 3.1.2p20 (2022-04-12 revision 4491bb740a) [x86_64-linux-gnu]",
+    "expect": { "outcome": "matched", "product": "ruby", "cycle": "3.1" }
+  },
+  {
+    "product": "git",
+    "version": "git version 2.43.0",
+    "expect": { "outcome": "matched", "product": "git", "cycle": "2.43" }
+  },
+  {
+    "product": "postgresql",
+    "version": "PostgreSQL 14.12 on x86_64-pc-linux-gnu, compiled by gcc (Debian 12.2.0-14) 12.2.0, 64-bit",
+    "expect": { "outcome": "matched", "product": "postgresql", "cycle": "14" }
+  },
+  {
+    "product": "mysql",
+    "version": "mysql  Ver 8.0.35-0ubuntu0.22.04.1 for Linux on x86_64 ((Ubuntu))",
+    "expect": { "outcome": "matched", "product": "mysql", "cycle": "8.0" }
+  },
+  {
+    "product": "redis",
+    "version": "Redis server v=7.2.4 sha=00000000:0 malloc=jemalloc-5.3.0 bits=64",
+    "expect": { "outcome": "matched", "product": "redis", "cycle": "7.2" }
+  },
+  {
+    "product": "temurin",
+    "version": "openjdk version \"17.0.9\" 2023-10-17",
+    "expect": { "outcome": "matched", "product": "eclipse-temurin", "cycle": "17" }
+  },
+  {
+    "product": "oracle-jdk",
+    "version": "java version \"1.8.0_381\"",
+    "expect": { "outcome": "matched", "product": "oracle-jdk", "cycle": "8" }
+  },
+  {
+    "product": "nginx",
+    "version": "nginx version: nginx/1.24.0",
+    "expect": { "outcome": "matched", "product": "nginx", "cycle": "1.24" }
+  },
+  {
+    "product": "haproxy",
+    "version": "HAProxy version 2.8.3-86e043a 2023/09/07",
+    "expect": { "outcome": "matched", "product": "haproxy", "cycle": "2.8" }
+  },
+  {
+    "product": "kubernetes",
+    "version": "Server Version: v1.28.3",
+    "expect": { "outcome": "matched", "product": "kubernetes", "cycle": "1.28" }
+  },
+  {
+    "product": "php",
+    "version": "PHP 8.1.2-1ubuntu2.14 (cli) (built: Aug 18 2023)",
+    "expect": { "outcome": "matched", "product": "php", "cycle": "8.1" }
+  },
+  {
+    "product": "docker",
+    "version": "Docker version 24.0.7, build afdd53b",
+    "expect": { "outcome": "matched", "product": "docker-engine", "cycle": "24.0" }
+  },
+  {
+    "product": "terraform",
+    "version": "Terraform v1.6.5",
+    "expect": { "outcome": "matched", "product": "terraform", "cycle": "1.6" }
+  },
+  {
+    "product": "ansible-core",
+    "version": "ansible [core 2.15.6]",
+    "expect": { "outcome": "matched", "product": "ansible-core", "cycle": "2.15" }
+  },
+  {
+    "product": "rhel",
+    "version": "Red Hat Enterprise Linux release 8.9 (Ootpa)",
+    "expect": { "outcome": "matched", "product": "rhel", "cycle": "8" }
+  },
+  {
+    "product": "centos",
+    "version": "CentOS Linux release 7.9.2009 (Core)",
+    "expect": { "outcome": "matched", "product": "centos", "cycle": "7" }
+  },
+  {
+    "product": "debian",
+    "version": "Debian GNU/Linux 12 (bookworm)",
+    "expect": { "outcome": "matched", "product": "debian", "cycle": "12" }
+  },
+  {
+    "product": "alpine",
+    "version": "Alpine Linux v3.18",
+    "expect": { "outcome": "matched", "product": "alpine-linux", "cycle": "3.18" }
+  },
+  {
+    "product": "fedora",
+    "version": "Fedora release 39 (Thirty Nine)",
+    "expect": { "outcome": "matched", "product": "fedora", "cycle": "39" }
+  },
+  {
+    "product": "debian",
+    "version": "PRETTY_NAME=\"Debian GNU/Linux 11 (bullseye)\"",
+    "expect": { "outcome": "matched", "product": "debian", "cycle": "11" }
+  },
+  {
+    "product": "amazon-linux",
+    "version": "Amazon Linux release 2 (Karoo)",
+    "expect": { "outcome": "matched", "product": "amazon-linux", "cycle": "2" }
+  },
+  {
+    "product": "macos",
+    "version": "ProductVersion: 14.2.1",
+    "expect": { "outcome": "matched", "product": "macos", "cycle": "14" }
+  },
+  {
+    "product": "Ubuntu 18.04 LTS",
+    "expect": { "outcome": "matched", "product": "ubuntu", "cycle": "18.04" }
+  },
+  { "product": "RHEL 7", "expect": { "outcome": "matched", "product": "rhel", "cycle": "7" } },
+  {
+    "product": "Oracle Linux 7.9",
+    "expect": { "outcome": "matched", "product": "oracle-linux", "cycle": "7" }
+  },
+  {
+    "product": "sles",
+    "version": "15 SP4",
+    "expect": { "outcome": "matched", "product": "sles", "cycle": "15.4" }
+  },
+  {
+    "product": "sles",
+    "version": "15-SP5",
+    "expect": { "outcome": "matched", "product": "sles", "cycle": "15.5" }
+  },
+  {
+    "product": "sles",
+    "version": "12 SP5",
+    "expect": { "outcome": "matched", "product": "sles", "cycle": "12.5" }
+  },
+  {
+    "product": "freebsd",
+    "version": "13.2-RELEASE-p4",
+    "expect": { "outcome": "matched", "product": "freebsd", "cycle": "13.2" }
+  },
+  {
+    "product": "FreeBSD",
+    "version": "14",
+    "expect": { "outcome": "matched", "product": "freebsd", "cycle": "14" }
+  },
+  {
+    "product": "openSUSE Leap 15.5",
+    "expect": { "outcome": "matched", "product": "opensuse", "cycle": "15.5" }
+  },
+  { "product": "Proxmox 7", "expect": { "outcome": "ambiguous_product" } },
+  {
+    "product": "cisco-ios-xe",
+    "version": "16.12.4",
+    "expect": { "outcome": "matched", "product": "cisco-ios-xe", "cycle": "16.12" }
+  },
+  {
+    "product": "Exchange 2019",
+    "expect": { "outcome": "matched", "product": "msexchange", "cycle": "2019" }
+  },
+  {
+    "product": "Exchange Server 2016 CU23",
+    "expect": { "outcome": "matched", "product": "msexchange", "cycle": "2016" }
+  },
+  {
+    "product": "msexchange",
+    "version": "15.2.1544.4",
+    "expect": { "outcome": "matched", "product": "msexchange", "cycle": "2019" }
+  },
+  {
+    "product": "SharePoint 2016",
+    "expect": { "outcome": "matched", "product": "sharepoint", "cycle": "2016" }
+  },
+  {
+    "product": "SQL Server 2012",
+    "expect": { "outcome": "ambiguous_cycle", "product": "mssqlserver" }
+  },
+  {
+    "product": "SQL Server 2019",
+    "expect": { "outcome": "matched", "product": "mssqlserver", "cycle": "15.0" }
+  },
+  {
+    "product": "mssqlserver",
+    "version": "16.0.1000.6",
+    "expect": { "outcome": "matched", "product": "mssqlserver", "cycle": "16.0" }
+  },
+  {
+    "product": "mssqlserver",
+    "version": "10.50.6000.34",
+    "expect": { "outcome": "matched", "product": "mssqlserver", "cycle": "10.50-sp3" }
+  },
+  {
+    "product": "mssqlserver",
+    "version": "12.0.6024.0",
+    "expect": { "outcome": "matched", "product": "mssqlserver", "cycle": "12.0-sp3" }
+  },
+  {
+    "product": "mssqlserver",
+    "version": "2016 SP2",
+    "expect": { "outcome": "matched", "product": "mssqlserver", "cycle": "13.0-sp2" }
+  },
+  {
+    "product": "mssqlserver",
+    "version": "2014 SP3",
+    "expect": { "outcome": "matched", "product": "mssqlserver", "cycle": "12.0-sp3" }
+  },
+  { "product": "Windows", "expect": { "outcome": "version_needed", "product": "windows" } },
+  { "product": "Windows 11", "expect": { "outcome": "ambiguous_cycle", "product": "windows" } },
+  {
+    "product": "Windows 11 Home",
+    "expect": { "outcome": "ambiguous_cycle", "product": "windows" }
+  },
+  {
+    "product": "Windows 8.1",
+    "expect": { "outcome": "matched", "product": "windows", "cycle": "8.1" }
+  },
+  {
+    "product": "windows",
+    "version": "22H2",
+    "expect": { "outcome": "ambiguous_cycle", "product": "windows" }
+  },
+  {
+    "product": "windows",
+    "version": "Windows 10 Pro 22H2",
+    "expect": { "outcome": "matched", "product": "windows", "cycle": "10-22h2" }
+  },
+  {
+    "product": "windows",
+    "version": "Windows 10 Enterprise LTSC 2021",
+    "expect": { "outcome": "matched", "product": "windows", "cycle": "10-21h2-e-lts" }
+  },
+  {
+    "product": "windows",
+    "version": "10 IoT Enterprise LTSC 2021",
+    "expect": { "outcome": "matched", "product": "windows", "cycle": "10-21h2-iot-lts" }
+  },
+  {
+    "product": "windows",
+    "version": "Windows 11 Pro 10.0.26100.2314",
+    "expect": { "outcome": "matched", "product": "windows", "cycle": "11-24h2-w" }
+  },
+  {
+    "product": "windows",
+    "version": "6.1.7601",
+    "expect": { "outcome": "matched", "product": "windows", "cycle": "7-sp1" }
+  },
+  {
+    "product": "windows",
+    "version": "Windows 10 Education 1909",
+    "expect": { "outcome": "matched", "product": "windows", "cycle": "10-1909-e" }
+  },
+  {
+    "product": "Windows Server 2008 R2",
+    "expect": { "outcome": "matched", "product": "windows-server", "cycle": "2008-r2-sp1" }
+  },
+  {
+    "product": "Windows Server 2003",
+    "expect": { "outcome": "ambiguous_cycle", "product": "windows-server" }
+  },
+  {
+    "product": "windows-server",
+    "version": "Microsoft Windows Server 2022 Datacenter",
+    "expect": { "outcome": "matched", "product": "windows-server", "cycle": "2022" }
+  },
+  {
+    "product": "windows-server",
+    "version": "10.0.20348",
+    "expect": { "outcome": "matched", "product": "windows-server", "cycle": "2022" }
+  },
+  { "product": "iPhone", "expect": { "outcome": "version_needed", "product": "iphone" } },
+  {
+    "product": "iPhone 5c",
+    "expect": { "outcome": "matched", "product": "iphone", "cycle": "5c" }
+  },
+  {
+    "product": "iphone",
+    "version": "12 Pro Max",
+    "expect": { "outcome": "matched", "product": "iphone", "cycle": "12-pro-max" }
+  },
+  {
+    "product": "iphone",
+    "version": "iPhone SE 2022",
+    "expect": { "outcome": "matched", "product": "iphone", "cycle": "se-3" }
+  },
+  {
+    "product": "iphone",
+    "version": "iOS 17",
+    "expect": { "outcome": "cycle_not_found", "product": "iphone" }
+  },
+  {
+    "product": "iphone",
+    "version": "8 Plus",
+    "expect": { "outcome": "matched", "product": "iphone", "cycle": "8-plus" }
+  },
+  {
+    "product": "iPhone 16",
+    "expect": { "outcome": "matched", "product": "iphone", "cycle": "16" }
+  },
+  { "product": "iPhone X", "expect": { "outcome": "matched", "product": "iphone", "cycle": "x" } },
+  {
+    "product": "iphone",
+    "version": "13 mini",
+    "expect": { "outcome": "matched", "product": "iphone", "cycle": "13-mini" }
+  },
+  {
+    "product": "iPad mini 4",
+    "expect": { "outcome": "matched", "product": "ipad", "cycle": "mini-4" }
+  },
+  {
+    "product": "ipad",
+    "version": "iPad Air (4th generation)",
+    "expect": { "outcome": "matched", "product": "ipad", "cycle": "air-4" }
+  },
+  { "product": "iPad Air", "expect": { "outcome": "ambiguous_cycle", "product": "ipad" } },
+  {
+    "product": "ipad",
+    "version": "iPad Pro 12.9-inch (3rd generation)",
+    "expect": { "outcome": "matched", "product": "ipad", "cycle": "pro-3-12" }
+  },
+  {
+    "product": "ipad",
+    "version": "iPad Pro 11-inch (M4)",
+    "expect": { "outcome": "matched", "product": "ipad", "cycle": "pro-7-11" }
+  },
+  {
+    "product": "iPad 9th gen",
+    "expect": { "outcome": "matched", "product": "ipad", "cycle": "9" }
+  },
+  {
+    "product": "Apple Watch Series 3",
+    "expect": { "outcome": "matched", "product": "apple-watch", "cycle": "series-3" }
+  },
+  {
+    "product": "Apple Watch Ultra 2",
+    "expect": { "outcome": "matched", "product": "apple-watch", "cycle": "ultra-2" }
+  },
+  {
+    "product": "Apple Watch Ultra",
+    "expect": { "outcome": "matched", "product": "apple-watch", "cycle": "ultra-1" }
+  },
+  {
+    "product": "Samsung S21",
+    "expect": { "outcome": "matched", "product": "samsung-mobile", "cycle": "galaxy-s21-5g" }
+  },
+  {
+    "product": "Samsung S9",
+    "expect": { "outcome": "matched", "product": "samsung-mobile", "cycle": "galaxy-s9" }
+  },
+  {
+    "product": "Galaxy A12",
+    "expect": { "outcome": "matched", "product": "samsung-mobile", "cycle": "galaxy-a12" }
+  },
+  {
+    "product": "Samsung Galaxy S20 FE",
+    "expect": { "outcome": "matched", "product": "samsung-mobile", "cycle": "galaxy-s20-fe" }
+  },
+  {
+    "product": "Samsung Galaxy A13 5G",
+    "expect": { "outcome": "matched", "product": "samsung-mobile", "cycle": "galaxy-a13-5g" }
+  },
+  {
+    "product": "samsung-mobile",
+    "version": "Galaxy Z Fold 4",
+    "expect": { "outcome": "matched", "product": "samsung-mobile", "cycle": "galaxy-z-fold4" }
+  },
+  {
+    "product": "samsung-mobile",
+    "version": "SM-A137F",
+    "expect": { "outcome": "cycle_not_found", "product": "samsung-mobile" }
+  },
+  {
+    "product": "Galaxy S7",
+    "expect": { "outcome": "matched", "product": "samsung-mobile", "cycle": "galaxy-s7" }
+  },
+  {
+    "product": "Galaxy S24 Ultra",
+    "expect": { "outcome": "matched", "product": "samsung-mobile", "cycle": "galaxy-s24-ultra" }
+  },
+  {
+    "product": "Galaxy S23+",
+    "expect": { "outcome": "matched", "product": "samsung-mobile", "cycle": "galaxy-s23+" }
+  },
+  {
+    "product": "Galaxy Watch 4",
+    "expect": { "outcome": "matched", "product": "samsung-galaxy-watch", "cycle": "galaxy-watch4" }
+  },
+  {
+    "product": "Galaxy Tab S7",
+    "expect": { "outcome": "matched", "product": "samsung-galaxy-tab", "cycle": "galaxy-tab-s7" }
+  },
+  { "product": "Pixel 4a", "expect": { "outcome": "matched", "product": "pixel", "cycle": "4a" } },
+  {
+    "product": "Pixel 4a 5G",
+    "expect": { "outcome": "matched", "product": "pixel", "cycle": "4a-5g" }
+  },
+  {
+    "product": "Google Pixel 6",
+    "expect": { "outcome": "matched", "product": "pixel", "cycle": "6" }
+  },
+  {
+    "product": "Pixel 3 XL",
+    "expect": { "outcome": "matched", "product": "pixel", "cycle": "3xl" }
+  },
+  {
+    "product": "Pixel Fold",
+    "expect": { "outcome": "matched", "product": "pixel", "cycle": "fold" }
+  },
+  {
+    "product": "Pixel 9 Pro XL",
+    "expect": { "outcome": "matched", "product": "pixel", "cycle": "9proxl" }
+  },
+  {
+    "product": "OnePlus 12",
+    "expect": { "outcome": "matched", "product": "oneplus", "cycle": "12" }
+  },
+  {
+    "product": "Nexus 5X",
+    "expect": { "outcome": "matched", "product": "google-nexus", "cycle": "5x" }
+  },
+  {
+    "product": "Nokia 6.1",
+    "expect": { "outcome": "matched", "product": "nokia", "cycle": "6.1" }
+  },
+  {
+    "product": "Motorola Edge 2023",
+    "expect": {
+      "outcome": "matched",
+      "product": "motorola-mobility",
+      "cycle": "motorola-edge-2023"
+    }
+  },
+  {
+    "product": "Moto G Power 2022",
+    "expect": { "outcome": "matched", "product": "motorola-mobility", "cycle": "moto-g-power-2022" }
+  },
+  {
+    "product": "Sony Xperia 5 IV",
+    "expect": { "outcome": "matched", "product": "sony-xperia", "cycle": "5-iv" }
+  },
+  {
+    "product": "Xperia 1 III",
+    "expect": { "outcome": "matched", "product": "sony-xperia", "cycle": "1-iii" }
+  },
+  { "product": "Redmi Note 9", "expect": { "outcome": "product_not_found" } },
+  { "product": "Huawei P30", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "Motorola Moto G7",
+    "expect": { "outcome": "cycle_not_found", "product": "motorola-mobility" }
+  },
+  {
+    "product": "Surface Pro 7",
+    "expect": { "outcome": "matched", "product": "surface", "cycle": "pro-7" }
+  },
+  {
+    "product": "Surface Laptop 3",
+    "expect": { "outcome": "matched", "product": "surface", "cycle": "laptop-3" }
+  },
+  {
+    "product": "Surface Pro 7+",
+    "expect": { "outcome": "matched", "product": "surface", "cycle": "pro-7+" }
+  },
+  {
+    "product": "Raspberry Pi 4",
+    "expect": { "outcome": "ambiguous_cycle", "product": "raspberry-pi" }
+  },
+  {
+    "product": "Kindle Paperwhite",
+    "expect": { "outcome": "ambiguous_cycle", "product": "kindle" }
+  },
+  {
+    "product": "Kindle Paperwhite 11th generation",
+    "expect": { "outcome": "matched", "product": "kindle", "cycle": "paperwhite-11" }
+  },
+  {
+    "product": "Chromecast Ultra",
+    "expect": { "outcome": "matched", "product": "chromecast", "cycle": "chromecast-ultra" }
+  },
+  { "product": "MacBook Air 2017", "expect": { "outcome": "product_not_found" } },
+  { "product": "HP laptop", "expect": { "outcome": "product_not_found" } },
+  { "product": "Outlook 2016", "expect": { "outcome": "product_not_found" } },
+  { "product": "Chromebook", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "gpt-4o",
+    "expect": { "outcome": "matched", "product": "openai-api-models", "cycle": "gpt-4o" }
+  },
+  {
+    "product": "claude-3-5-sonnet-20241022",
+    "expect": { "outcome": "matched", "product": "claude", "cycle": "claude-3-5-sonnet-20241022" }
+  },
+  {
+    "product": "Claude 3.5 Sonnet",
+    "expect": { "outcome": "ambiguous_cycle", "product": "claude" }
+  },
+  {
+    "product": "gpt-4-turbo",
+    "expect": { "outcome": "matched", "product": "openai-api-models", "cycle": "gpt-4-turbo" }
+  },
+  { "product": "Java 8", "expect": { "outcome": "ambiguous_product" } },
+  { "product": "java 17", "expect": { "outcome": "ambiguous_product" } },
+  {
+    "product": "Internet Explorer 11 LTSC",
+    "expect": { "outcome": "matched", "product": "internet-explorer", "cycle": "11-ltsc" }
+  },
+  {
+    "product": "ie",
+    "version": "11",
+    "expect": { "outcome": "matched", "product": "internet-explorer", "cycle": "11" }
+  },
+  {
+    "product": "pci-dss",
+    "version": "v3.2.1",
+    "expect": { "outcome": "matched", "product": "pci-dss", "cycle": "3.2.1" }
+  },
+  { "product": "SSL 3.0", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "log4j",
+    "version": "2.17.1",
+    "expect": { "outcome": "matched", "product": "log4j", "cycle": "2" }
+  },
+  {
+    "product": "log4j",
+    "version": "1.2.17",
+    "expect": { "outcome": "matched", "product": "log4j", "cycle": "1" }
+  },
+  {
+    "product": "jira",
+    "version": "9.12.1",
+    "expect": { "outcome": "matched", "product": "jira-software", "cycle": "9.12" }
+  },
+  {
+    "product": "dotnetfx",
+    "version": "3.5 SP1",
+    "expect": { "outcome": "matched", "product": "dotnetfx", "cycle": "3.5-sp1" }
+  },
+  {
+    "product": "dotnetfx",
+    "version": "4.8.09032",
+    "expect": { "outcome": "matched", "product": "dotnetfx", "cycle": "4.8" }
+  },
+  {
+    "product": "windows-embedded",
+    "version": "8.1 Pro",
+    "expect": { "outcome": "matched", "product": "windows-embedded", "cycle": "8.1-pro" }
+  },
+  {
+    "product": "linux",
+    "version": "6.8.0-49-generic",
+    "expect": { "outcome": "matched", "product": "linux", "cycle": "6.8" }
+  },
+  {
+    "product": "linux",
+    "version": "5.10.230-223.885.amzn2.x86_64",
+    "expect": { "outcome": "matched", "product": "linux", "cycle": "5.10" }
+  },
+  {
+    "product": "linux",
+    "version": "5.15.153.1-microsoft-standard-WSL2",
+    "expect": { "outcome": "matched", "product": "linux", "cycle": "5.15" }
+  },
+  {
+    "product": "linux",
+    "version": "6.8.12-4-pve",
+    "expect": { "outcome": "matched", "product": "linux", "cycle": "6.8" }
+  },
+  {
+    "product": "postgres:16",
+    "expect": { "outcome": "matched", "product": "postgresql", "cycle": "16" }
+  },
+  {
+    "product": "python:3.12-slim-bookworm",
+    "expect": { "outcome": "matched", "product": "python", "cycle": "3.12" }
+  },
+  { "product": "node:lts-alpine", "expect": { "outcome": "version_needed", "product": "nodejs" } },
+  {
+    "product": "mcr.microsoft.com/dotnet/sdk:8.0-jammy",
+    "expect": { "outcome": "matched", "product": "dotnet", "cycle": "8" }
+  },
+  {
+    "product": "mcr.microsoft.com/windows/servercore:ltsc2022",
+    "expect": { "outcome": "matched", "product": "windows-server-core", "cycle": "2022" }
+  },
+  {
+    "product": "bitnami/postgresql:15.4.0",
+    "expect": { "outcome": "matched", "product": "postgresql", "cycle": "15" }
+  },
+  { "product": "ghcr.io/acme/app:1.2.3", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "maven:3.9-eclipse-temurin-17",
+    "expect": { "outcome": "matched", "product": "apache-maven", "cycle": "3.9" }
+  },
+  {
+    "product": "traefik:v2.10",
+    "expect": { "outcome": "matched", "product": "traefik", "cycle": "2.10" }
+  },
+  {
+    "product": "mongo:6.0",
+    "expect": { "outcome": "matched", "product": "mongodb", "cycle": "6.0" }
+  },
+  {
+    "product": "pkg:deb/debian/openssl@1.1.1w-0+deb11u1",
+    "expect": { "outcome": "matched", "product": "openssl", "cycle": "1.1.1" }
+  },
+  {
+    "product": "pkg:apk/alpine/openssl@3.1.4-r5",
+    "expect": { "outcome": "matched", "product": "openssl", "cycle": "3.1" }
+  },
+  {
+    "product": "pkg:deb/ubuntu/python3.10@3.10.12-1~22.04.3",
+    "expect": { "outcome": "matched", "product": "python", "cycle": "3.10" }
+  },
+  {
+    "product": "pkg:maven/org.springframework.boot/spring-boot@2.7.18",
+    "expect": { "outcome": "matched", "product": "spring-boot", "cycle": "2.7" }
+  },
+  { "product": "pkg:npm/openssl@1.0.0", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "pkg:npm/vue@2.7.14",
+    "expect": { "outcome": "matched", "product": "vue", "cycle": "2.7" }
+  },
+  {
+    "product": "pkg:rpm/rhel/python39@3.9.18-1.el8",
+    "expect": { "outcome": "matched", "product": "python", "cycle": "3.9" }
+  },
+  {
+    "product": "cpe:2.3:o:microsoft:windows_10_1809:10.0.17763.5329:*:*:*:*:*:*:*",
+    "expect": { "outcome": "ambiguous_cycle", "product": "windows" }
+  },
+  {
+    "product": "cpe:2.3:o:microsoft:windows_11_23h2:10.0.22631.3007:*:*:*:*:*:*:*",
+    "expect": { "outcome": "ambiguous_cycle", "product": "windows" }
+  },
+  {
+    "product": "cpe:2.3:o:apple:macos:14.2.1:*:*:*:*:*:*:*",
+    "expect": { "outcome": "matched", "product": "macos", "cycle": "14" }
+  },
+  {
+    "product": "cpe:2.3:o:debian:debian_linux:11.0:*:*:*:*:*:*:*",
+    "expect": { "outcome": "matched", "product": "debian", "cycle": "11" }
+  },
+  {
+    "product": "cpe:2.3:o:redhat:enterprise_linux:8.0:*:*:*:*:*:*:*",
+    "expect": { "outcome": "matched", "product": "rhel", "cycle": "8" }
+  },
+  {
+    "product": "cpe:2.3:a:php:php:7.4.33:*:*:*:*:*:*:*",
+    "expect": { "outcome": "matched", "product": "php", "cycle": "7.4" }
+  },
+  {
+    "product": "cpe:2.3:a:apache:log4j:2.14.1:*:*:*:*:*:*:*",
+    "expect": { "outcome": "matched", "product": "log4j", "cycle": "2" }
+  },
+  {
+    "product": "Samsung Galaxy A52s",
+    "expect": { "outcome": "matched", "product": "samsung-mobile", "cycle": "galaxy-a52s-5g" }
+  },
+  {
+    "product": "Galaxy A51",
+    "expect": { "outcome": "matched", "product": "samsung-mobile", "cycle": "galaxy-a51" }
+  },
+  {
+    "product": "Galaxy Note 10+",
+    "expect": { "outcome": "matched", "product": "samsung-mobile", "cycle": "galaxy-note10+" }
+  },
+  {
+    "product": "samsung galaxy s10e",
+    "expect": { "outcome": "matched", "product": "samsung-mobile", "cycle": "galaxy-s10e" }
+  },
+  {
+    "product": "Galaxy S22 Ultra 5G",
+    "expect": { "outcome": "matched", "product": "samsung-mobile", "cycle": "galaxy-s22-ultra" }
+  },
+  {
+    "product": "Galaxy Z Fold3",
+    "expect": { "outcome": "matched", "product": "samsung-mobile", "cycle": "galaxy-z-fold3-5g" }
+  },
+  {
+    "product": "Samsung Tab S6 Lite",
+    "expect": {
+      "outcome": "matched",
+      "product": "samsung-galaxy-tab",
+      "cycle": "galaxy-tab-s6-lite"
+    }
+  },
+  { "product": "iPhone 7", "expect": { "outcome": "matched", "product": "iphone", "cycle": "7" } },
+  {
+    "product": "iphone 14 pro max",
+    "expect": { "outcome": "matched", "product": "iphone", "cycle": "14-pro-max" }
+  },
+  {
+    "product": "Apple iPhone XS Max",
+    "expect": { "outcome": "matched", "product": "iphone", "cycle": "xs-max" }
+  },
+  {
+    "product": "iPhone SE 3rd generation",
+    "expect": { "outcome": "matched", "product": "iphone", "cycle": "se-3" }
+  },
+  {
+    "product": "iPhone 6s",
+    "expect": { "outcome": "matched", "product": "iphone", "cycle": "6s" }
+  },
+  {
+    "product": "iPad 7th generation",
+    "expect": { "outcome": "matched", "product": "ipad", "cycle": "7" }
+  },
+  {
+    "product": "Apple Watch SE 2nd generation",
+    "expect": { "outcome": "matched", "product": "apple-watch", "cycle": "se-2" }
+  },
+  {
+    "product": "pixel",
+    "version": "Pixel 5",
+    "expect": { "outcome": "matched", "product": "pixel", "cycle": "5" }
+  },
+  {
+    "product": "Google Pixel 8a",
+    "expect": { "outcome": "matched", "product": "pixel", "cycle": "8a" }
+  },
+  { "product": "Pixel 7a", "expect": { "outcome": "matched", "product": "pixel", "cycle": "7a" } },
+  {
+    "product": "OnePlus 12R",
+    "expect": { "outcome": "matched", "product": "oneplus", "cycle": "12r" }
+  },
+  { "product": "OnePlus 9", "expect": { "outcome": "cycle_not_found", "product": "oneplus" } },
+  {
+    "product": "Fairphone 3+",
+    "expect": { "outcome": "matched", "product": "fairphone", "cycle": "3+" }
+  },
+  {
+    "product": "Nokia X20",
+    "expect": { "outcome": "matched", "product": "nokia", "cycle": "x20" }
+  },
+  {
+    "product": "Windows 11 23H2",
+    "expect": { "outcome": "ambiguous_cycle", "product": "windows" }
+  },
+  { "product": "Win 10", "expect": { "outcome": "ambiguous_cycle", "product": "windows" } },
+  { "product": "windows 10 pro", "expect": { "outcome": "ambiguous_cycle", "product": "windows" } },
+  {
+    "product": "Windows 7 Professional",
+    "expect": { "outcome": "matched", "product": "windows", "cycle": "7-sp1" }
+  },
+  {
+    "product": "Windows 10 LTSC",
+    "expect": { "outcome": "ambiguous_cycle", "product": "windows" }
+  },
+  {
+    "product": "windows",
+    "version": "10.0.22631.4460",
+    "expect": { "outcome": "ambiguous_cycle", "product": "windows" }
+  },
+  {
+    "product": "windows",
+    "version": "Windows 11 Home 23H2 build 22631.4460",
+    "expect": { "outcome": "matched", "product": "windows", "cycle": "11-23h2-w" }
+  },
+  {
+    "product": "windows",
+    "version": "21H2",
+    "expect": { "outcome": "ambiguous_cycle", "product": "windows" }
+  },
+  {
+    "product": "Windows Server 2012 R2 Standard",
+    "expect": { "outcome": "matched", "product": "windows-server", "cycle": "2012-r2" }
+  },
+  { "product": "Windows 95", "expect": { "outcome": "cycle_not_found", "product": "windows" } },
+  {
+    "product": "macOS 12.7.4",
+    "expect": { "outcome": "matched", "product": "macos", "cycle": "12" }
+  },
+  {
+    "product": "macOS Big Sur",
+    "expect": { "outcome": "matched", "product": "macos", "cycle": "11" }
+  },
+  {
+    "product": "OS X El Capitan",
+    "expect": { "outcome": "matched", "product": "macos", "cycle": "10.11" }
+  },
+  { "product": "iOS 16.7.2", "expect": { "outcome": "matched", "product": "ios", "cycle": "16" } },
+  {
+    "product": "iPadOS 17.5",
+    "expect": { "outcome": "matched", "product": "ipados", "cycle": "17" }
+  },
+  {
+    "product": "postgresql-13",
+    "version": "13.14-1.pgdg110+1",
+    "expect": { "outcome": "matched", "product": "postgresql", "cycle": "13" }
+  },
+  {
+    "product": "MySQL Community Server 5.7.44",
+    "expect": { "outcome": "matched", "product": "mysql", "cycle": "5.7" }
+  },
+  {
+    "product": "MongoDB 4.4.25",
+    "expect": { "outcome": "matched", "product": "mongodb", "cycle": "4.4" }
+  },
+  {
+    "product": "Redis 6.2.14",
+    "expect": { "outcome": "matched", "product": "redis", "cycle": "6.2" }
+  },
+  {
+    "product": "Apache Tomcat 8.5.93",
+    "expect": { "outcome": "matched", "product": "tomcat", "cycle": "8.5" }
+  },
+  {
+    "product": "tomcat",
+    "version": "Apache Tomcat/9.0.65 (Ubuntu)",
+    "expect": { "outcome": "matched", "product": "tomcat", "cycle": "9.0" }
+  },
+  {
+    "product": "Apache 2.4",
+    "expect": { "outcome": "matched", "product": "apache-http-server", "cycle": "2.4" }
+  },
+  {
+    "product": "Microsoft .NET 6",
+    "expect": { "outcome": "matched", "product": "dotnet", "cycle": "6" }
+  },
+  {
+    "product": ".NET Framework 4.7.2",
+    "expect": { "outcome": "matched", "product": "dotnetfx", "cycle": "4.7.2" }
+  },
+  { "product": "Node 16", "expect": { "outcome": "matched", "product": "nodejs", "cycle": "16" } },
+  { "product": "Python 3", "expect": { "outcome": "ambiguous_cycle", "product": "python" } },
+  { "product": "PHP 7", "expect": { "outcome": "ambiguous_cycle", "product": "php" } },
+  {
+    "product": "AngularJS 1.8",
+    "expect": { "outcome": "matched", "product": "angularjs", "cycle": "1.8" }
+  },
+  { "product": "Vue 2", "expect": { "outcome": "ambiguous_cycle", "product": "vue" } },
+  {
+    "product": "Spring Boot 2.7",
+    "expect": { "outcome": "matched", "product": "spring-boot", "cycle": "2.7" }
+  },
+  { "product": "Drupal 9", "expect": { "outcome": "ambiguous_cycle", "product": "drupal" } },
+  { "product": "VMware vSphere 7", "expect": { "outcome": "ambiguous_product" } },
+  {
+    "product": "ESXi 6.7 U3",
+    "expect": { "outcome": "matched", "product": "esxi", "cycle": "6.7" }
+  },
+  {
+    "product": "Ubuntu 16.04.7 LTS",
+    "expect": { "outcome": "matched", "product": "ubuntu", "cycle": "16.04" }
+  },
+  {
+    "product": "Linux Mint 21",
+    "expect": { "outcome": "matched", "product": "linuxmint", "cycle": "21" }
+  },
+  {
+    "product": "Debian Buster",
+    "expect": { "outcome": "matched", "product": "debian", "cycle": "10" }
+  },
+  { "product": "CentOS 7", "expect": { "outcome": "matched", "product": "centos", "cycle": "7" } },
+  {
+    "product": "Rocky Linux 9.3",
+    "expect": { "outcome": "matched", "product": "rocky-linux", "cycle": "9" }
+  },
+  {
+    "product": "Amazon Linux 2",
+    "expect": { "outcome": "matched", "product": "amazon-linux", "cycle": "2" }
+  },
+  {
+    "product": "kubernetes",
+    "version": "1.29.0+k3s1",
+    "expect": { "outcome": "matched", "product": "kubernetes", "cycle": "1.29" }
+  },
+  {
+    "product": "amazon-eks",
+    "version": "1.30",
+    "expect": { "outcome": "matched", "product": "amazon-eks", "cycle": "1.30" }
+  },
+  {
+    "product": "amazon-rds-postgresql",
+    "version": "13.13",
+    "expect": { "outcome": "matched", "product": "amazon-rds-postgresql", "cycle": "13" }
+  },
+  {
+    "product": "amazon-rds-mysql",
+    "version": "8.0.35",
+    "expect": { "outcome": "matched", "product": "amazon-rds-mysql", "cycle": "8.0" }
+  },
+  {
+    "product": "openssl",
+    "version": "3.1.4",
+    "expect": { "outcome": "matched", "product": "openssl", "cycle": "3.1" }
+  },
+  {
+    "product": "nodejs",
+    "version": "18",
+    "expect": { "outcome": "matched", "product": "nodejs", "cycle": "18" }
+  },
+  {
+    "product": "nodejs",
+    "version": "21.7.3",
+    "expect": { "outcome": "matched", "product": "nodejs", "cycle": "21" }
+  },
+  {
+    "product": "httpd:2.4",
+    "expect": { "outcome": "matched", "product": "apache-http-server", "cycle": "2.4" }
+  },
+  {
+    "product": "ruby:3.2-alpine",
+    "expect": { "outcome": "matched", "product": "ruby", "cycle": "3.2" }
+  },
+  {
+    "product": "mariadb:10.6",
+    "expect": { "outcome": "matched", "product": "mariadb", "cycle": "10.6" }
+  },
+  {
+    "product": "mcr.microsoft.com/mssql/server:2019-latest",
+    "expect": { "outcome": "matched", "product": "mssqlserver", "cycle": "15.0" }
+  },
+  {
+    "product": "elasticsearch:7.17.10",
+    "expect": { "outcome": "matched", "product": "elasticsearch", "cycle": "7" }
+  },
+  { "product": "openjdk:11-jre-slim", "expect": { "outcome": "ambiguous_product" } },
+  { "product": "busybox:1.36", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "quay.io/keycloak/keycloak:22.0.5",
+    "expect": { "outcome": "matched", "product": "keycloak", "cycle": "22.0" }
+  },
+  {
+    "product": "pkg:pypi/numpy@1.24.3",
+    "expect": { "outcome": "matched", "product": "numpy", "cycle": "1.24" }
+  },
+  {
+    "product": "pkg:npm/bootstrap@4.6.2",
+    "expect": { "outcome": "matched", "product": "bootstrap", "cycle": "4" }
+  },
+  {
+    "product": "pkg:composer/symfony/symfony@5.4.31",
+    "expect": { "outcome": "matched", "product": "symfony", "cycle": "5.4" }
+  },
+  {
+    "product": "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core@9.0.82",
+    "expect": { "outcome": "matched", "product": "tomcat", "cycle": "9.0" }
+  },
+  {
+    "product": "pkg:rpm/redhat/kernel@4.18.0-513.el8",
+    "expect": { "outcome": "cycle_not_found", "product": "linux" }
+  },
+  {
+    "product": "pkg:deb/ubuntu/nginx@1.18.0-6ubuntu14.4",
+    "expect": { "outcome": "matched", "product": "nginx", "cycle": "1.18" }
+  },
+  {
+    "product": "cpe:2.3:a:vmware:esxi:7.0:update_3:*:*:*:*:*:*",
+    "expect": { "outcome": "matched", "product": "esxi", "cycle": "7.0" }
+  },
+  {
+    "product": "cpe:2.3:a:oracle:mysql:8.0.35:*:*:*:*:*:*:*",
+    "expect": { "outcome": "matched", "product": "mysql", "cycle": "8.0" }
+  },
+  {
+    "product": "cpe:2.3:o:microsoft:windows_server_2012:r2:*:*:*:*:*:x64:*",
+    "expect": { "outcome": "matched", "product": "windows-server", "cycle": "2012-r2" }
+  },
+  {
+    "product": "cpe:2.3:o:microsoft:windows_7:-:sp1:*:*:*:*:x64:*",
+    "expect": { "outcome": "matched", "product": "windows", "cycle": "7-sp1" }
+  },
+  {
+    "product": "cpe:2.3:a:microsoft:exchange_server:2019:cumulative_update_13:*:*:*:*:*:*",
+    "expect": { "outcome": "matched", "product": "msexchange", "cycle": "2019" }
+  },
+  {
+    "product": "Adobe ColdFusion 2021",
+    "expect": { "outcome": "matched", "product": "coldfusion", "cycle": "2021" }
+  },
+  {
+    "product": "GitLab 16.5",
+    "expect": { "outcome": "matched", "product": "gitlab", "cycle": "16.5" }
+  },
+  {
+    "product": "Jenkins 2.426.1",
+    "expect": { "outcome": "matched", "product": "jenkins", "cycle": "2.426" }
+  },
+  {
+    "product": "Exchange Server 2019 CU14",
+    "expect": { "outcome": "matched", "product": "msexchange", "cycle": "2019" }
+  },
+  {
+    "product": "FortiGate FortiOS 7.0.12",
+    "expect": { "outcome": "matched", "product": "fortios", "cycle": "7.0" }
+  },
+  {
+    "product": "Palo Alto PAN-OS 10.1",
+    "expect": { "outcome": "matched", "product": "panos", "cycle": "10.1" }
+  },
+  { "product": "QuickBooks Desktop 2021", "expect": { "outcome": "product_not_found" } },
+  { "product": "Adobe Acrobat 2020", "expect": { "outcome": "product_not_found" } },
+  { "product": "Synology DSM 7", "expect": { "outcome": "product_not_found" } },
+  { "product": "Zoom", "expect": { "outcome": "product_not_found" } },
+  { "product": "Chrome OS 120", "expect": { "outcome": "product_not_found" } },
+  { "product": "Windows Phone 8.1", "expect": { "outcome": "product_not_found" } },
+  { "product": "Visual Studio Code 1.85", "expect": { "outcome": "product_not_found" } },
+  { "product": "MySQL Workbench 8.0", "expect": { "outcome": "product_not_found" } },
+  { "product": "Android Studio 2022.3", "expect": { "outcome": "product_not_found" } },
+  { "product": "SQL Server Management Studio 19", "expect": { "outcome": "product_not_found" } },
+  { "product": "macOS Server 5.12", "expect": { "outcome": "product_not_found" } },
+  { "product": "Kubernetes Dashboard 2.7", "expect": { "outcome": "product_not_found" } },
+  { "product": "Node-RED 3.1", "expect": { "outcome": "product_not_found" } },
+  { "product": "Python Django 3.2", "expect": { "outcome": "product_not_found" } },
+  { "product": "Apple TV 4K", "expect": { "outcome": "product_not_found" } },
+  { "product": "Office 365", "expect": { "outcome": "cycle_not_found", "product": "office" } },
+  { "product": "Microsoft 365", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "Firefox ESR 115",
+    "expect": { "outcome": "matched", "product": "firefox", "cycle": "115" }
+  },
+  { "product": "S21 Ultra", "expect": { "outcome": "product_not_found" } },
+  { "product": "Edge 120", "expect": { "outcome": "product_not_found" } },
+  { "product": "Windows Defender", "expect": { "outcome": "product_not_found" } },
+  { "product": "Ultra", "expect": { "outcome": "product_not_found" } },
+  { "product": "Note 10", "expect": { "outcome": "product_not_found" } },
+  { "product": "grafana/tempo:2.3.1", "expect": { "outcome": "product_not_found" } },
+  { "product": "grafana/agent:v0.39", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "grafana/loki:2.9.2",
+    "expect": { "outcome": "matched", "product": "grafana-loki", "cycle": "2.9" }
+  },
+  {
+    "product": "grafana/grafana:10.2.0",
+    "expect": { "outcome": "matched", "product": "grafana", "cycle": "10.2" }
+  },
+  {
+    "product": "grafana/grafana-oss:10.2.0",
+    "expect": { "outcome": "matched", "product": "grafana", "cycle": "10.2" }
+  },
+  {
+    "product": "kong/kubernetes-ingress-controller:3.0",
+    "expect": { "outcome": "product_not_found" }
+  },
+  {
+    "product": "calico/node:v3.26.1",
+    "expect": { "outcome": "matched", "product": "calico", "cycle": "3.26" }
+  },
+  {
+    "product": "quay.io/calico/node:v3.26.1",
+    "expect": { "outcome": "matched", "product": "calico", "cycle": "3.26" }
+  },
+  {
+    "product": "prom/prometheus:v2.45.0",
+    "expect": { "outcome": "matched", "product": "prometheus", "cycle": "2.45" }
+  },
+  { "product": "prom/node-exporter:v1.7.0", "expect": { "outcome": "product_not_found" } },
+  { "product": "hashicorp/consul-template:0.35", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "hashicorp/vault:1.15.2",
+    "expect": { "outcome": "matched", "product": "hashicorp-vault", "cycle": "1.15" }
+  },
+  {
+    "product": "hashicorp/terraform:1.6",
+    "expect": { "outcome": "matched", "product": "terraform", "cycle": "1.6" }
+  },
+  { "product": "rancher/k3s:v1.28.3-k3s1", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "jenkins/jenkins:2.426.1-lts-jdk17",
+    "expect": { "outcome": "matched", "product": "jenkins", "cycle": "2.426" }
+  },
+  { "product": "jenkins/inbound-agent:3107", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "nginx/nginx-prometheus-exporter:0.11",
+    "expect": { "outcome": "product_not_found" }
+  },
+  {
+    "product": "nginxinc/nginx-unprivileged:1.25",
+    "expect": { "outcome": "matched", "product": "nginx", "cycle": "1.25" }
+  },
+  { "product": "redis/redis-stack:7.2.0-v6", "expect": { "outcome": "product_not_found" } },
+  { "product": "acme/express:1.2.3", "expect": { "outcome": "product_not_found" } },
+  { "product": "acme/surface:4", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "myregistry.azurecr.io/base/postgres:15.4",
+    "expect": { "outcome": "matched", "product": "postgresql", "cycle": "15" }
+  },
+  {
+    "product": "registry.gitlab.com/acme/web/python:3.11",
+    "expect": { "outcome": "product_not_found" }
+  },
+  { "product": "ghcr.io/acme/office:2019", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "gitlab/gitlab-ce:16.5.1-ce.0",
+    "expect": { "outcome": "matched", "product": "gitlab", "cycle": "16.5" }
+  },
+  {
+    "product": "mcr.microsoft.com/powershell:7.4-ubuntu-22.04",
+    "expect": { "outcome": "matched", "product": "powershell", "cycle": "7.4" }
+  },
+  {
+    "product": "mcr.microsoft.com/dotnet/framework/aspnet:4.8",
+    "expect": { "outcome": "matched", "product": "dotnetfx", "cycle": "4.8" }
+  },
+  {
+    "product": "gcr.io/distroless/nodejs20-debian12",
+    "expect": { "outcome": "product_not_found" }
+  },
+  { "product": "public.ecr.aws/lambda/python:3.9", "expect": { "outcome": "product_not_found" } },
+  { "product": "amazon/aws-cli:2.13", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "opensearchproject/opensearch:2.11.0",
+    "expect": { "outcome": "matched", "product": "opensearch", "cycle": "2" }
+  },
+  { "product": "confluentinc/cp-kafka:7.5.0", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "docker:24-dind",
+    "expect": { "outcome": "matched", "product": "docker-engine", "cycle": "24.0" }
+  },
+  {
+    "product": "ruby",
+    "version": "3.2.2p53",
+    "expect": { "outcome": "matched", "product": "ruby", "cycle": "3.2" }
+  },
+  {
+    "product": "Apache Kafka 3.6.0",
+    "expect": { "outcome": "matched", "product": "apache-kafka", "cycle": "3.6" }
+  },
+  {
+    "product": "kafka",
+    "version": "2.13-3.6.0",
+    "expect": { "outcome": "cycle_not_found", "product": "apache-kafka" }
+  },
+  {
+    "product": "Apache Spark 3.5",
+    "expect": { "outcome": "matched", "product": "apache-spark", "cycle": "3.5" }
+  },
+  {
+    "product": "go version go1.21.5 linux/amd64",
+    "expect": { "outcome": "matched", "product": "go", "cycle": "1.21" }
+  },
+  {
+    "product": "java -version",
+    "version": "openjdk version \"17.0.9\" 2023-10-17",
+    "expect": { "outcome": "ambiguous_product" }
+  },
+  { "product": "OpenJDK 11", "expect": { "outcome": "ambiguous_product" } },
+  { "product": "java", "version": "11.0.2", "expect": { "outcome": "ambiguous_product" } },
+  {
+    "product": "Oracle Java 8",
+    "expect": { "outcome": "matched", "product": "oracle-jdk", "cycle": "8" }
+  },
+  {
+    "product": "Amazon Corretto 17.0.9",
+    "expect": { "outcome": "matched", "product": "amazon-corretto", "cycle": "17" }
+  },
+  { "product": "JRE 1.8.0_291", "expect": { "outcome": "ambiguous_product" } },
+  {
+    "product": "node",
+    "version": "Node.js v20.11.1.",
+    "expect": { "outcome": "matched", "product": "nodejs", "cycle": "20" }
+  },
+  {
+    "product": "Node.js 20.11.1 (LTS)",
+    "expect": { "outcome": "matched", "product": "nodejs", "cycle": "20" }
+  },
+  { "product": "npm 10.2.4", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "nvm 0.39.5",
+    "expect": { "outcome": "matched", "product": "nvm", "cycle": "0.39" }
+  },
+  {
+    "product": "Yarn 1.22.19",
+    "expect": { "outcome": "matched", "product": "yarn", "cycle": "1" }
+  },
+  {
+    "product": "React Native 0.72.6",
+    "expect": { "outcome": "matched", "product": "react-native", "cycle": "0.72" }
+  },
+  { "product": "React 18", "expect": { "outcome": "matched", "product": "react", "cycle": "18" } },
+  {
+    "product": "Next.js 13.5.6",
+    "expect": { "outcome": "matched", "product": "nextjs", "cycle": "13" }
+  },
+  { "product": "nuxt 3.8", "expect": { "outcome": "matched", "product": "nuxt", "cycle": "3" } },
+  { "product": "TypeScript 5.2", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "Python 3.11.4 (main, Jul  5 2023, 13:45:01) [GCC 11.2.0]",
+    "expect": { "outcome": "matched", "product": "python", "cycle": "3.11" }
+  },
+  { "product": "Django REST framework 3.14", "expect": { "outcome": "product_not_found" } },
+  { "product": "Flask 2.3", "expect": { "outcome": "product_not_found" } },
+  { "product": "Laravel Nova 4", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "Spring Boot 3.1.5",
+    "expect": { "outcome": "matched", "product": "spring-boot", "cycle": "3.1" }
+  },
+  { "product": "Spring Batch 5.0", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "Spring 5.3.30",
+    "expect": { "outcome": "matched", "product": "spring-framework", "cycle": "5.3" }
+  },
+  {
+    "product": "Hibernate 5.6",
+    "expect": { "outcome": "matched", "product": "hibernate-orm", "cycle": "5.6" }
+  },
+  {
+    "product": "Ruby on Rails 6.1",
+    "expect": { "outcome": "matched", "product": "rails", "cycle": "6.1" }
+  },
+  {
+    "product": "Elastic Kibana 7.17",
+    "expect": { "outcome": "matched", "product": "kibana", "cycle": "7" }
+  },
+  {
+    "product": "kibana 7.17.9",
+    "expect": { "outcome": "matched", "product": "kibana", "cycle": "7" }
+  },
+  {
+    "product": "filebeat 7.17.9",
+    "expect": { "outcome": "matched", "product": "beats", "cycle": "7" }
+  },
+  {
+    "product": "MySQL 5.7.44-log MySQL Community Server (GPL)",
+    "expect": { "outcome": "matched", "product": "mysql", "cycle": "5.7" }
+  },
+  {
+    "product": "mysql Ver 15.1 Distrib 10.6.16-MariaDB",
+    "expect": { "outcome": "cycle_not_found" }
+  },
+  {
+    "product": "mariadb",
+    "version": "mysql  Ver 15.1 Distrib 10.6.16-MariaDB, for debian-linux-gnu",
+    "expect": { "outcome": "matched", "product": "mariadb", "cycle": "10.6" }
+  },
+  { "product": "MySQL 8", "expect": { "outcome": "ambiguous_cycle", "product": "mysql" } },
+  { "product": "MySQL Router 8.0", "expect": { "outcome": "product_not_found" } },
+  { "product": "MySQL Shell 8.0.35", "expect": { "outcome": "product_not_found" } },
+  { "product": "MongoDB Compass 1.40", "expect": { "outcome": "product_not_found" } },
+  { "product": "MongoDB Atlas", "expect": { "outcome": "product_not_found" } },
+  { "product": "Redis Enterprise 6.4", "expect": { "outcome": "product_not_found" } },
+  { "product": "PostgreSQL JDBC 42.6", "expect": { "outcome": "product_not_found" } },
+  { "product": "PostGIS 3.4", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "Amazon RDS for MySQL 5.7",
+    "expect": { "outcome": "matched", "product": "amazon-rds-mysql", "cycle": "5.7" }
+  },
+  {
+    "product": "RDS PostgreSQL 13",
+    "expect": { "outcome": "matched", "product": "amazon-rds-postgresql", "cycle": "13" }
+  },
+  {
+    "product": "Aurora MySQL 2",
+    "expect": { "outcome": "matched", "product": "amazon-aurora-mysql", "cycle": "2" }
+  },
+  { "product": "Azure SQL Database", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "Oracle Database 19c Enterprise Edition Release 19.0.0.0.0 - Production",
+    "expect": { "outcome": "matched", "product": "oracle-database", "cycle": "19" }
+  },
+  {
+    "product": "Oracle Database 11g R2",
+    "expect": { "outcome": "matched", "product": "oracle-database", "cycle": "11.2" }
+  },
+  {
+    "product": "oracle-database",
+    "version": "11g",
+    "expect": { "outcome": "ambiguous_cycle", "product": "oracle-database" }
+  },
+  {
+    "product": "IBM Db2 11.5.8",
+    "expect": { "outcome": "matched", "product": "ibm-db2", "cycle": "11.5" }
+  },
+  {
+    "product": "DB2 11.5",
+    "expect": { "outcome": "matched", "product": "ibm-db2", "cycle": "11.5" }
+  },
+  {
+    "product": "AIX 7.2 TL5",
+    "expect": { "outcome": "matched", "product": "ibm-aix", "cycle": "7.2.5" }
+  },
+  {
+    "product": "ibm-aix",
+    "version": "7300-01-02-2320",
+    "expect": { "outcome": "matched", "product": "ibm-aix", "cycle": "7.3.1" }
+  },
+  {
+    "product": "Windows Server",
+    "expect": { "outcome": "version_needed", "product": "windows-server" }
+  },
+  {
+    "product": "Windows Server 2022 Standard 21H2",
+    "expect": { "outcome": "matched", "product": "windows-server", "cycle": "2022" }
+  },
+  {
+    "product": "Windows Server 2019 Datacenter (1809)",
+    "expect": { "outcome": "matched", "product": "windows-server", "cycle": "2019" }
+  },
+  {
+    "product": "windows-server",
+    "version": "2016 LTSC",
+    "expect": { "outcome": "matched", "product": "windows-server", "cycle": "2016" }
+  },
+  {
+    "product": "windows-server",
+    "version": "2008",
+    "expect": { "outcome": "matched", "product": "windows-server", "cycle": "2008-sp2" }
+  },
+  {
+    "product": "Windows Server 2025 Datacenter Azure Edition",
+    "expect": { "outcome": "matched", "product": "windows-server", "cycle": "2025" }
+  },
+  {
+    "product": "Windows 11 Pro for Workstations 24H2",
+    "expect": { "outcome": "matched", "product": "windows", "cycle": "11-24h2-w" }
+  },
+  {
+    "product": "Windows 11 Education 24H2",
+    "expect": { "outcome": "matched", "product": "windows", "cycle": "11-24h2-e" }
+  },
+  {
+    "product": "Windows 10 Pro 1607",
+    "expect": { "outcome": "matched", "product": "windows", "cycle": "10-1607-w" }
+  },
+  {
+    "product": "Windows 10 IoT Enterprise LTSC 2021",
+    "expect": { "outcome": "matched", "product": "windows", "cycle": "10-21h2-iot-lts" }
+  },
+  {
+    "product": "Windows 11 IoT Enterprise LTSC 2024",
+    "expect": { "outcome": "matched", "product": "windows", "cycle": "11-24h2-iot-lts" }
+  },
+  {
+    "product": "Windows 11 LTSC 2024",
+    "expect": { "outcome": "ambiguous_cycle", "product": "windows" }
+  },
+  {
+    "product": "Windows 10 version 2004",
+    "expect": { "outcome": "matched", "product": "windows", "cycle": "10-2004" }
+  },
+  {
+    "product": "Windows 11 26H1 Enterprise",
+    "expect": { "outcome": "matched", "product": "windows", "cycle": "11-26h1-e" }
+  },
+  { "product": "Windows 10 S", "expect": { "outcome": "ambiguous_cycle", "product": "windows" } },
+  {
+    "product": "Windows Vista",
+    "expect": { "outcome": "matched", "product": "windows", "cycle": "6-sp2" }
+  },
+  { "product": "Windows 2000", "expect": { "outcome": "cycle_not_found" } },
+  { "product": "Windows NT 4.0", "expect": { "outcome": "product_not_found" } },
+  { "product": "Windows ME", "expect": { "outcome": "product_not_found" } },
+  { "product": "Windows Subsystem for Linux 2", "expect": { "outcome": "product_not_found" } },
+  { "product": "Windows Admin Center 2311", "expect": { "outcome": "product_not_found" } },
+  { "product": "Windows Media Player 12", "expect": { "outcome": "product_not_found" } },
+  { "product": "Windows Terminal 1.18", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "Windows PowerShell 5.1",
+    "expect": { "outcome": "matched", "product": "windows-powershell", "cycle": "5.1" }
+  },
+  {
+    "product": "PowerShell 7.4.0",
+    "expect": { "outcome": "matched", "product": "powershell", "cycle": "7.4" }
+  },
+  { "product": "Windows CE 6.0", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "windows",
+    "version": "10.0.22000.318",
+    "expect": { "outcome": "ambiguous_cycle", "product": "windows" }
+  },
+  {
+    "product": "windows",
+    "version": "10.0.19045",
+    "expect": { "outcome": "matched", "product": "windows", "cycle": "10-22h2" }
+  },
+  {
+    "product": "windows",
+    "version": "6.3.9600",
+    "expect": { "outcome": "matched", "product": "windows", "cycle": "8.1" }
+  },
+  {
+    "product": "Windows 7 SP1",
+    "expect": { "outcome": "matched", "product": "windows", "cycle": "7-sp1" }
+  },
+  {
+    "product": "Windows 7 Ultimate x64",
+    "expect": { "outcome": "matched", "product": "windows", "cycle": "7-sp1" }
+  },
+  {
+    "product": "Windows 7 Home Premium",
+    "expect": { "outcome": "matched", "product": "windows", "cycle": "7-sp1" }
+  },
+  {
+    "product": "Windows 8 Pro",
+    "expect": { "outcome": "matched", "product": "windows", "cycle": "8" }
+  },
+  {
+    "product": "macOS Sequoia 15.2",
+    "expect": { "outcome": "matched", "product": "macos", "cycle": "15" }
+  },
+  {
+    "product": "macOS Tahoe",
+    "expect": { "outcome": "matched", "product": "macos", "cycle": "26" }
+  },
+  {
+    "product": "macOS 10.15 Catalina",
+    "expect": { "outcome": "matched", "product": "macos", "cycle": "10.15" }
+  },
+  {
+    "product": "macOS Mojave 10.14.6",
+    "expect": { "outcome": "matched", "product": "macos", "cycle": "10.14" }
+  },
+  {
+    "product": "Mac OS X 10.6.8 Snow Leopard",
+    "expect": { "outcome": "matched", "product": "macos", "cycle": "10.6" }
+  },
+  {
+    "product": "macOS 11.7.10",
+    "expect": { "outcome": "matched", "product": "macos", "cycle": "11" }
+  },
+  { "product": "MacBook Pro 14-inch 2021", "expect": { "outcome": "product_not_found" } },
+  { "product": "Mac mini M1", "expect": { "outcome": "product_not_found" } },
+  { "product": "iMac 2017", "expect": { "outcome": "product_not_found" } },
+  { "product": "Mac Pro 2013", "expect": { "outcome": "product_not_found" } },
+  { "product": "iPhone 8", "expect": { "outcome": "matched", "product": "iphone", "cycle": "8" } },
+  {
+    "product": "iPhone XS",
+    "expect": { "outcome": "matched", "product": "iphone", "cycle": "xs" }
+  },
+  {
+    "product": "iPhone 4S",
+    "expect": { "outcome": "matched", "product": "iphone", "cycle": "4s" }
+  },
+  {
+    "product": "iPhone 11 Pro",
+    "expect": { "outcome": "matched", "product": "iphone", "cycle": "11-pro" }
+  },
+  {
+    "product": "iPhone 14 Plus",
+    "expect": { "outcome": "matched", "product": "iphone", "cycle": "14-plus" }
+  },
+  {
+    "product": "iPhone 16e",
+    "expect": { "outcome": "matched", "product": "iphone", "cycle": "16e" }
+  },
+  {
+    "product": "iPhone SE 1",
+    "expect": { "outcome": "matched", "product": "iphone", "cycle": "se-1" }
+  },
+  {
+    "product": "iPhone 12 128GB blue",
+    "expect": { "outcome": "cycle_not_found", "product": "iphone" }
+  },
+  {
+    "product": "iPhone 13 Pro Max 256GB",
+    "expect": { "outcome": "matched", "product": "iphone", "cycle": "13-pro-max" }
+  },
+  { "product": "iPhone 20", "expect": { "outcome": "cycle_not_found", "product": "iphone" } },
+  { "product": "iPhone 99 Pro", "expect": { "outcome": "cycle_not_found", "product": "iphone" } },
+  { "product": "iPod touch 7th generation", "expect": { "outcome": "product_not_found" } },
+  { "product": "iPad Pro 2018", "expect": { "outcome": "ambiguous_cycle", "product": "ipad" } },
+  {
+    "product": "iPad Air 5",
+    "expect": { "outcome": "matched", "product": "ipad", "cycle": "air-5" }
+  },
+  {
+    "product": "iPad (6th generation)",
+    "expect": { "outcome": "matched", "product": "ipad", "cycle": "6" }
+  },
+  {
+    "product": "iPad mini 6",
+    "expect": { "outcome": "matched", "product": "ipad", "cycle": "mini-6" }
+  },
+  { "product": "iPad mini", "expect": { "outcome": "ambiguous_cycle", "product": "ipad" } },
+  { "product": "iPad 2", "expect": { "outcome": "matched", "product": "ipad", "cycle": "2" } },
+  { "product": "iPad 10", "expect": { "outcome": "matched", "product": "ipad", "cycle": "10" } },
+  {
+    "product": "Apple Watch Series 10",
+    "expect": { "outcome": "matched", "product": "apple-watch", "cycle": "series-10" }
+  },
+  {
+    "product": "Apple Watch 7",
+    "expect": { "outcome": "matched", "product": "apple-watch", "cycle": "series-7" }
+  },
+  { "product": "Apple Watch", "expect": { "outcome": "version_needed", "product": "apple-watch" } },
+  { "product": "Apple Pencil 2", "expect": { "outcome": "product_not_found" } },
+  { "product": "AirPods Pro 2", "expect": { "outcome": "product_not_found" } },
+  { "product": "HomePod mini", "expect": { "outcome": "product_not_found" } },
+  { "product": "Apple TV", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "Galaxy S20",
+    "expect": { "outcome": "matched", "product": "samsung-mobile", "cycle": "galaxy-s20" }
+  },
+  {
+    "product": "Galaxy S20+ 5G",
+    "expect": { "outcome": "matched", "product": "samsung-mobile", "cycle": "galaxy-s20+-5g" }
+  },
+  {
+    "product": "Galaxy S8 Active",
+    "expect": { "outcome": "matched", "product": "samsung-mobile", "cycle": "galaxy-s8-active" }
+  },
+  {
+    "product": "Galaxy S10 Lite",
+    "expect": { "outcome": "matched", "product": "samsung-mobile", "cycle": "galaxy-s10-lite" }
+  },
+  {
+    "product": "Galaxy S10",
+    "expect": { "outcome": "matched", "product": "samsung-mobile", "cycle": "galaxy-s10" }
+  },
+  {
+    "product": "Galaxy S25",
+    "expect": { "outcome": "matched", "product": "samsung-mobile", "cycle": "galaxy-s25" }
+  },
+  {
+    "product": "Galaxy S25 Edge",
+    "expect": { "outcome": "matched", "product": "samsung-mobile", "cycle": "galaxy-s25-edge" }
+  },
+  { "product": "Galaxy S99", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "Galaxy A14",
+    "expect": { "outcome": "matched", "product": "samsung-mobile", "cycle": "galaxy-a14" }
+  },
+  {
+    "product": "Galaxy A14 5G",
+    "expect": { "outcome": "matched", "product": "samsung-mobile", "cycle": "galaxy-a14-5g" }
+  },
+  {
+    "product": "Galaxy A5 2017",
+    "expect": { "outcome": "matched", "product": "samsung-mobile", "cycle": "galaxy-a5-2017" }
+  },
+  {
+    "product": "Galaxy J7",
+    "expect": { "outcome": "matched", "product": "samsung-mobile", "cycle": "galaxy-j7" }
+  },
+  {
+    "product": "Galaxy J7 2016",
+    "expect": { "outcome": "matched", "product": "samsung-mobile", "cycle": "galaxy-j7-2016" }
+  },
+  {
+    "product": "Galaxy Note20 Ultra 5G",
+    "expect": {
+      "outcome": "matched",
+      "product": "samsung-mobile",
+      "cycle": "galaxy-note20-ultra-5g"
+    }
+  },
+  {
+    "product": "Galaxy Z Flip",
+    "expect": { "outcome": "ambiguous_cycle", "product": "samsung-mobile" }
+  },
+  {
+    "product": "Galaxy XCover 6 Pro",
+    "expect": { "outcome": "matched", "product": "samsung-mobile", "cycle": "galaxy-xcover6-pro" }
+  },
+  { "product": "Galaxy Buds 2", "expect": { "outcome": "product_not_found" } },
+  { "product": "Galaxy Book 3", "expect": { "outcome": "product_not_found" } },
+  { "product": "Galaxy Fit 2", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "Galaxy Watch Active 2",
+    "expect": {
+      "outcome": "matched",
+      "product": "samsung-galaxy-watch",
+      "cycle": "galaxy-watch-active2"
+    }
+  },
+  {
+    "product": "Galaxy Watch 5 Pro",
+    "expect": {
+      "outcome": "matched",
+      "product": "samsung-galaxy-watch",
+      "cycle": "galaxy-watch5-pro"
+    }
+  },
+  {
+    "product": "Galaxy Tab S8 Ultra",
+    "expect": {
+      "outcome": "matched",
+      "product": "samsung-galaxy-tab",
+      "cycle": "galaxy-tab-s8-ultra"
+    }
+  },
+  {
+    "product": "Galaxy Tab A7 Lite",
+    "expect": {
+      "outcome": "matched",
+      "product": "samsung-galaxy-tab",
+      "cycle": "galaxy-tab-a7-lite"
+    }
+  },
+  { "product": "Samsung Galaxy", "expect": { "outcome": "ambiguous_product" } },
+  { "product": "Samsung TV", "expect": { "outcome": "product_not_found" } },
+  { "product": "Samsung 970 EVO", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "Samsung Galaxy S21 128GB",
+    "expect": { "outcome": "matched", "product": "samsung-mobile", "cycle": "galaxy-s21-5g" }
+  },
+  { "product": "Pixel 6", "expect": { "outcome": "matched", "product": "pixel", "cycle": "6" } },
+  {
+    "product": "Pixel 7 Pro",
+    "expect": { "outcome": "matched", "product": "pixel", "cycle": "7pro" }
+  },
+  {
+    "product": "Pixel 8 Pro 256GB",
+    "expect": { "outcome": "matched", "product": "pixel", "cycle": "8pro" }
+  },
+  { "product": "Pixel 10", "expect": { "outcome": "matched", "product": "pixel", "cycle": "10" } },
+  {
+    "product": "Pixel Tablet",
+    "expect": { "outcome": "matched", "product": "pixel", "cycle": "tablet" }
+  },
+  {
+    "product": "Pixel Watch 2",
+    "expect": { "outcome": "matched", "product": "pixel-watch", "cycle": "2" }
+  },
+  { "product": "Pixel Buds", "expect": { "outcome": "product_not_found" } },
+  { "product": "Pixelbook", "expect": { "outcome": "product_not_found" } },
+  { "product": "Google Pixel", "expect": { "outcome": "version_needed", "product": "pixel" } },
+  { "product": "Google Home", "expect": { "outcome": "product_not_found" } },
+  { "product": "Google Nest Hub", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "OnePlus 11",
+    "expect": { "outcome": "matched", "product": "oneplus", "cycle": "11" }
+  },
+  {
+    "product": "Moto G Power",
+    "expect": { "outcome": "ambiguous_cycle", "product": "motorola-mobility" }
+  },
+  {
+    "product": "Moto G Stylus 5G 2023",
+    "expect": {
+      "outcome": "matched",
+      "product": "motorola-mobility",
+      "cycle": "moto-g-stylus-5g-2023"
+    }
+  },
+  {
+    "product": "Motorola Razr 2023",
+    "expect": {
+      "outcome": "matched",
+      "product": "motorola-mobility",
+      "cycle": "motorola-razr-2023"
+    }
+  },
+  { "product": "Nokia 3310", "expect": { "outcome": "cycle_not_found" } },
+  {
+    "product": "Nokia G20",
+    "expect": { "outcome": "matched", "product": "nokia", "cycle": "g20" }
+  },
+  {
+    "product": "Sony Xperia 10 V",
+    "expect": { "outcome": "matched", "product": "sony-xperia", "cycle": "10-v" }
+  },
+  { "product": "Sony Xperia XZ2", "expect": { "outcome": "cycle_not_found" } },
+  { "product": "Sony WH-1000XM4", "expect": { "outcome": "product_not_found" } },
+  { "product": "Sony PlayStation 5", "expect": { "outcome": "product_not_found" } },
+  { "product": "LG G8", "expect": { "outcome": "product_not_found" } },
+  { "product": "HTC U11", "expect": { "outcome": "product_not_found" } },
+  { "product": "Asus Zenfone 9", "expect": { "outcome": "product_not_found" } },
+  { "product": "Nothing Phone 2", "expect": { "outcome": "product_not_found" } },
+  { "product": "Oppo Find X5", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "Surface Laptop 4",
+    "expect": { "outcome": "matched", "product": "surface", "cycle": "laptop-4" }
+  },
+  {
+    "product": "Surface Book 2",
+    "expect": { "outcome": "matched", "product": "surface", "cycle": "book-2" }
+  },
+  { "product": "Surface Go", "expect": { "outcome": "ambiguous_cycle", "product": "surface" } },
+  {
+    "product": "Surface Pro 9 5G",
+    "expect": { "outcome": "matched", "product": "surface", "cycle": "pro-9" }
+  },
+  {
+    "product": "Surface Hub 2S",
+    "expect": { "outcome": "matched", "product": "surface", "cycle": "hub-2s" }
+  },
+  {
+    "product": "Microsoft Surface Pro 8",
+    "expect": { "outcome": "matched", "product": "surface", "cycle": "pro-8" }
+  },
+  { "product": "ThinkPad X1 Carbon", "expect": { "outcome": "product_not_found" } },
+  { "product": "Dell XPS 13", "expect": { "outcome": "product_not_found" } },
+  { "product": "HP ProBook 450", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "Raspberry Pi 5",
+    "expect": { "outcome": "matched", "product": "raspberry-pi", "cycle": "5" }
+  },
+  {
+    "product": "Raspberry Pi Zero 2 W",
+    "expect": { "outcome": "matched", "product": "raspberry-pi", "cycle": "zero-2-w" }
+  },
+  {
+    "product": "Raspberry Pi Pico",
+    "expect": { "outcome": "matched", "product": "raspberry-pi", "cycle": "pico" }
+  },
+  { "product": "Raspberry Pi OS 11", "expect": { "outcome": "product_not_found" } },
+  { "product": "Kindle Oasis", "expect": { "outcome": "ambiguous_cycle", "product": "kindle" } },
+  { "product": "Kindle Fire HD 8", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "Chromecast 3rd gen",
+    "expect": { "outcome": "matched", "product": "chromecast", "cycle": "chromecast-3" }
+  },
+  { "product": "Nvidia RTX 3080", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "NVIDIA driver 535.129.03",
+    "expect": { "outcome": "ambiguous_cycle", "product": "nvidia" }
+  },
+  {
+    "product": "nvidia",
+    "version": "535.129.03",
+    "expect": { "outcome": "ambiguous_cycle", "product": "nvidia" }
+  },
+  {
+    "product": "gpt-4",
+    "expect": { "outcome": "matched", "product": "openai-api-models", "cycle": "gpt-4" }
+  },
+  {
+    "product": "gpt-3.5-turbo",
+    "expect": { "outcome": "matched", "product": "openai-api-models", "cycle": "gpt-3.5-turbo" }
+  },
+  { "product": "openai/gpt-4o", "expect": { "outcome": "product_not_found" } },
+  { "product": "gpt-9", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "GPT 4o mini",
+    "expect": { "outcome": "matched", "product": "openai-api-models", "cycle": "gpt-4o-mini" }
+  },
+  {
+    "product": "claude-3-opus-20240229",
+    "expect": { "outcome": "matched", "product": "claude", "cycle": "claude-3-opus-20240229" }
+  },
+  {
+    "product": "Claude Opus 4",
+    "expect": { "outcome": "matched", "product": "claude", "cycle": "claude-opus-4-20250514" }
+  },
+  {
+    "product": "claude",
+    "version": "claude-sonnet-4-20250514",
+    "expect": { "outcome": "matched", "product": "claude", "cycle": "claude-sonnet-4-20250514" }
+  },
+  { "product": "Claude Code 2.0", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "Claude 2.1",
+    "expect": { "outcome": "matched", "product": "claude", "cycle": "claude-2.1" }
+  },
+  { "product": "gemini-1.5-pro", "expect": { "outcome": "product_not_found" } },
+  { "product": "llama-3-70b", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "mysql",
+    "version": "5.5.5-10.6.16-MariaDB",
+    "expect": { "outcome": "cycle_not_found", "product": "mysql" }
+  },
+  {
+    "product": "mariadb",
+    "version": "5.5.5-10.6.16-MariaDB-1:10.6.16+maria~ubu2204",
+    "expect": { "outcome": "matched", "product": "mariadb", "cycle": "10.6" }
+  },
+  {
+    "product": "erlang",
+    "version": "Erlang/OTP 26 [erts-14.2.1] [source] [64-bit]",
+    "expect": { "outcome": "matched", "product": "erlang", "cycle": "26" }
+  },
+  {
+    "product": "python",
+    "version": "Python 3.10.12 (main, Nov 20 2023, 15:14:05) [GCC 11.4.0]",
+    "expect": { "outcome": "matched", "product": "python", "cycle": "3.10" }
+  },
+  {
+    "product": "openssl",
+    "version": "OpenSSL 1.1.1k  FIPS 25 Mar 2021",
+    "expect": { "outcome": "matched", "product": "openssl", "cycle": "1.1.1" }
+  },
+  {
+    "product": "Apache/2.4.52 (Ubuntu)",
+    "expect": { "outcome": "matched", "product": "apache-http-server", "cycle": "2.4" }
+  },
+  {
+    "product": "nginx/1.22.1",
+    "expect": { "outcome": "matched", "product": "nginx", "cycle": "1.22" }
+  },
+  {
+    "product": "linux",
+    "version": "Linux ip-10-0-1-5 5.10.205-195.804.amzn2.x86_64 #1 SMP",
+    "expect": { "outcome": "matched", "product": "linux", "cycle": "5.10" }
+  },
+  {
+    "product": "linux",
+    "version": "Darwin 23.2.0",
+    "expect": { "outcome": "cycle_not_found", "product": "linux" }
+  },
+  {
+    "product": "rust",
+    "version": "rustc 1.75.0 (82e1608df 2023-12-21)",
+    "expect": { "outcome": "matched", "product": "rust", "cycle": "1.75" }
+  },
+  {
+    "product": "gradle",
+    "version": "Gradle 8.5",
+    "expect": { "outcome": "matched", "product": "gradle", "cycle": "8" }
+  },
+  {
+    "product": "apache-maven",
+    "version": "Apache Maven 3.9.6 (bc0240f3c744dd6b6ec2920b3cd08dcc295161ae)",
+    "expect": { "outcome": "matched", "product": "apache-maven", "cycle": "3.9" }
+  },
+  {
+    "product": "postgresql",
+    "version": "psql (PostgreSQL) 15.5 (Ubuntu 15.5-1.pgdg22.04+1)",
+    "expect": { "outcome": "matched", "product": "postgresql", "cycle": "15" }
+  },
+  {
+    "product": "mongodb",
+    "version": "db version v5.0.23",
+    "expect": { "outcome": "matched", "product": "mongodb", "cycle": "5.0" }
+  },
+  { "product": "helm 3.13", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "pkg:pypi/django@4.2.7",
+    "expect": { "outcome": "matched", "product": "django", "cycle": "4.2" }
+  },
+  { "product": "pkg:pypi/requests@2.31.0", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "pkg:npm/next@13.5.6",
+    "expect": { "outcome": "matched", "product": "nextjs", "cycle": "13" }
+  },
+  { "product": "pkg:npm/%40angular/fire@7.6.1", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "pkg:maven/org.springframework/spring-web@5.3.30",
+    "expect": { "outcome": "matched", "product": "spring-framework", "cycle": "5.3" }
+  },
+  { "product": "pkg:maven/com.acme/tomcat@9.0.1", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "pkg:deb/debian/nginx@1.22.1-9?distro=debian-12",
+    "expect": { "outcome": "matched", "product": "nginx", "cycle": "1.22" }
+  },
+  {
+    "product": "pkg:rpm/fedora/python3@3.12.1-2.fc39",
+    "expect": { "outcome": "matched", "product": "python", "cycle": "3.12" }
+  },
+  {
+    "product": "pkg:apk/alpine/nodejs@20.10.0-r1",
+    "expect": { "outcome": "matched", "product": "nodejs", "cycle": "20" }
+  },
+  {
+    "product": "pkg:deb/debian/libssl1.1@1.1.1w-0+deb11u1",
+    "expect": { "outcome": "product_not_found" }
+  },
+  {
+    "product": "pkg:docker/bitnami/redis@7.2.3",
+    "expect": { "outcome": "matched", "product": "redis", "cycle": "7.2" }
+  },
+  { "product": "pkg:nuget/Newtonsoft.Json@13.0.3", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "pkg:gem/actionpack@6.1.7",
+    "expect": { "outcome": "matched", "product": "rails", "cycle": "6.1" }
+  },
+  {
+    "product": "cpe:2.3:a:redhat:ansible:2.9.27:*:*:*:*:*:*:*",
+    "expect": { "outcome": "ambiguous_product" }
+  },
+  {
+    "product": "cpe:2.3:a:mozilla:firefox:115.6.0:*:*:*:esr:*:*:*",
+    "expect": { "outcome": "matched", "product": "firefox", "cycle": "115" }
+  },
+  {
+    "product": "cpe:2.3:a:acme:office:2019:*:*:*:*:*:*:*",
+    "expect": { "outcome": "product_not_found" }
+  },
+  {
+    "product": "cpe:2.3:o:microsoft:windows_11_24h2:*:*:*:*:*:*:x64:*",
+    "expect": { "outcome": "ambiguous_cycle", "product": "windows" }
+  },
+  {
+    "product": "cpe:2.3:o:microsoft:windows_server_2016:-:*:*:*:*:*:*:*",
+    "expect": { "outcome": "matched", "product": "windows-server", "cycle": "2016" }
+  },
+  {
+    "product": "cpe:2.3:o:samsung:android:13.0:*:*:*:*:*:*:*",
+    "expect": { "outcome": "product_not_found" }
+  },
+  {
+    "product": "cpe:2.3:a:haxx:curl:8.4.0:*:*:*:*:*:*:*",
+    "expect": { "outcome": "product_not_found" }
+  },
+  {
+    "product": "memcached:1.6-alpine",
+    "expect": { "outcome": "matched", "product": "memcached", "cycle": "1.6" }
+  },
+  { "product": "node", "expect": { "outcome": "version_needed", "product": "nodejs" } },
+  { "product": "python:latest", "expect": { "outcome": "version_needed", "product": "python" } },
+  {
+    "product": "node:current-slim",
+    "expect": { "outcome": "version_needed", "product": "nodejs" }
+  },
+  {
+    "product": "debian:12-slim",
+    "expect": { "outcome": "matched", "product": "debian", "cycle": "12" }
+  },
+  { "product": "ubuntu", "expect": { "outcome": "version_needed", "product": "ubuntu" } },
+  {
+    "product": "tomcat:10.1-jdk17",
+    "expect": { "outcome": "matched", "product": "tomcat", "cycle": "10.1" }
+  },
+  { "product": "payments/vault:1.2.3", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "registry.example.com/acme/gateway:2.1",
+    "expect": { "outcome": "product_not_found" }
+  },
+  {
+    "product": "registry.example.com/mirror/nginx:1.24",
+    "expect": { "outcome": "matched", "product": "nginx", "cycle": "1.24" }
+  },
+  { "product": "kube-proxy:v1.28", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "Windows 11 Home Single Language 24H2",
+    "expect": { "outcome": "matched", "product": "windows", "cycle": "11-24h2-w" }
+  },
+  {
+    "product": "windows",
+    "version": "Microsoft Windows 11 Enterprise 10.0.22631 Build 22631",
+    "expect": { "outcome": "matched", "product": "windows", "cycle": "11-23h2-e" }
+  },
+  {
+    "product": "windows",
+    "version": "10.0.17763.1",
+    "expect": { "outcome": "ambiguous_cycle", "product": "windows" }
+  },
+  {
+    "product": "windows-server",
+    "version": "10.0.14393",
+    "expect": { "outcome": "matched", "product": "windows-server", "cycle": "2016" }
+  },
+  {
+    "product": "windows-server",
+    "version": "19045",
+    "expect": { "outcome": "cycle_not_found", "product": "windows-server" }
+  },
+  { "product": "Windows 12", "expect": { "outcome": "cycle_not_found" } },
+  { "product": "Windows 10 Mobile", "expect": { "outcome": "product_not_found" } },
+  { "product": "Windows Hello", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "SQL Server 2017 Express",
+    "expect": { "outcome": "matched", "product": "mssqlserver", "cycle": "14.0" }
+  },
+  {
+    "product": "SQL Server 2022 (RTM-CU10) (KB5031778) - 16.0.4095.4 (X64)",
+    "expect": { "outcome": "matched", "product": "mssqlserver", "cycle": "16.0" }
+  },
+  {
+    "product": "SQL Server 2014 SP2 CU5",
+    "expect": { "outcome": "matched", "product": "mssqlserver", "cycle": "12.0-sp2" }
+  },
+  {
+    "product": "Office 2021 Home and Business",
+    "expect": { "outcome": "matched", "product": "office", "cycle": "2021" }
+  },
+  {
+    "product": "Visual Studio 2022 17.8.3",
+    "expect": { "outcome": "matched", "product": "visual-studio", "cycle": "17.8" }
+  },
+  {
+    "product": "Exchange 2013",
+    "expect": { "outcome": "matched", "product": "msexchange", "cycle": "2013" }
+  },
+  { "product": "Teams 1.6", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "iPhone 15 Pro Max",
+    "expect": { "outcome": "matched", "product": "iphone", "cycle": "15-pro-max" }
+  },
+  { "product": "iPhone 6", "expect": { "outcome": "matched", "product": "iphone", "cycle": "6" } },
+  {
+    "product": "iPhone 7 Plus 32GB",
+    "expect": { "outcome": "matched", "product": "iphone", "cycle": "7-plus" }
+  },
+  {
+    "product": "iPad 5th gen",
+    "expect": { "outcome": "matched", "product": "ipad", "cycle": "5" }
+  },
+  {
+    "product": "iPad Air (M2) 11-inch",
+    "expect": { "outcome": "matched", "product": "ipad", "cycle": "air-6-11" }
+  },
+  {
+    "product": "Apple Watch Series 4 44mm",
+    "expect": { "outcome": "matched", "product": "apple-watch", "cycle": "series-4" }
+  },
+  {
+    "product": "Samsung Galaxy S8+",
+    "expect": { "outcome": "matched", "product": "samsung-mobile", "cycle": "galaxy-s8+" }
+  },
+  {
+    "product": "Samsung Galaxy Tab A 10.1",
+    "expect": { "outcome": "ambiguous_cycle", "product": "samsung-galaxy-tab" }
+  },
+  {
+    "product": "Galaxy Watch Ultra",
+    "expect": {
+      "outcome": "matched",
+      "product": "samsung-galaxy-watch",
+      "cycle": "galaxy-watch-ultra"
+    }
+  },
+  {
+    "product": "Galaxy Z Flip 4 5G",
+    "expect": { "outcome": "matched", "product": "samsung-mobile", "cycle": "galaxy-z-flip4" }
+  },
+  { "product": "Galaxy Ring", "expect": { "outcome": "product_not_found" } },
+  { "product": "Samsung fridge", "expect": { "outcome": "product_not_found" } },
+  { "product": "Pixel 4", "expect": { "outcome": "matched", "product": "pixel", "cycle": "4" } },
+  { "product": "Pixel 7 Pro Max", "expect": { "outcome": "cycle_not_found", "product": "pixel" } },
+  {
+    "product": "Motorola Edge 50 Pro",
+    "expect": {
+      "outcome": "matched",
+      "product": "motorola-mobility",
+      "cycle": "motorola-edge-50-pro"
+    }
+  },
+  {
+    "product": "Moto G54",
+    "expect": { "outcome": "matched", "product": "motorola-mobility", "cycle": "moto-g54-5g" }
+  },
+  {
+    "product": "Nokia 7.2",
+    "expect": { "outcome": "matched", "product": "nokia", "cycle": "7.2" }
+  },
+  {
+    "product": "Xperia 5 II",
+    "expect": { "outcome": "matched", "product": "sony-xperia", "cycle": "5-ii" }
+  },
+  {
+    "product": "Xperia 5",
+    "expect": { "outcome": "matched", "product": "sony-xperia", "cycle": "5" }
+  },
+  {
+    "product": "Surface Pro 6",
+    "expect": { "outcome": "matched", "product": "surface", "cycle": "pro-6" }
+  },
+  {
+    "product": "Surface Laptop Studio",
+    "expect": { "outcome": "matched", "product": "surface", "cycle": "laptop-studio" }
+  },
+  {
+    "product": "Raspberry Pi 4 Model B 8GB",
+    "expect": { "outcome": "matched", "product": "raspberry-pi", "cycle": "4-b" }
+  },
+  { "product": "Lenovo Tab M10", "expect": { "outcome": "product_not_found" } },
+  { "product": "Apple M1", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "Google Chrome 118",
+    "expect": { "outcome": "matched", "product": "chrome", "cycle": "118" }
+  },
+  {
+    "product": "Chrome 118.0.5993.70 (Official Build) (arm64)",
+    "expect": { "outcome": "matched", "product": "chrome", "cycle": "118" }
+  },
+  {
+    "product": "Firefox 102 ESR",
+    "expect": { "outcome": "matched", "product": "firefox", "cycle": "102" }
+  },
+  {
+    "product": "Ubuntu Server 20.04",
+    "expect": { "outcome": "matched", "product": "ubuntu", "cycle": "20.04" }
+  },
+  { "product": "Ubuntu Touch 20.04", "expect": { "outcome": "product_not_found" } },
+  { "product": "Kali Linux 2023.4", "expect": { "outcome": "product_not_found" } },
+  { "product": "Arch Linux", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "Red Hat Enterprise Linux 9.2",
+    "expect": { "outcome": "matched", "product": "rhel", "cycle": "9" }
+  },
+  { "product": "RHEL CoreOS 4.14", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "CentOS Stream 8",
+    "expect": { "outcome": "matched", "product": "centos-stream", "cycle": "8" }
+  },
+  {
+    "product": "SUSE Linux Enterprise Server 15 SP3",
+    "expect": { "outcome": "matched", "product": "sles", "cycle": "15.3" }
+  },
+  {
+    "product": "Debian 7 wheezy",
+    "expect": { "outcome": "matched", "product": "debian", "cycle": "7" }
+  },
+  {
+    "product": "VMware ESXi 8.0 Update 2",
+    "expect": { "outcome": "matched", "product": "esxi", "cycle": "8.0" }
+  },
+  { "product": "VMware Workstation 17", "expect": { "outcome": "product_not_found" } },
+  { "product": "VMware Tools 12.3", "expect": { "outcome": "product_not_found" } },
+  { "product": "FortiManager 7.2", "expect": { "outcome": "product_not_found" } },
+  { "product": "Cisco ASA 9.16", "expect": { "outcome": "product_not_found" } },
+  { "product": "Cisco IOS 15.2", "expect": { "outcome": "product_not_found" } },
+  { "product": "pfSense 2.7", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "Kubernetes 1.27",
+    "expect": { "outcome": "matched", "product": "kubernetes", "cycle": "1.27" }
+  },
+  { "product": "Kubernetes Ingress NGINX 1.9", "expect": { "outcome": "product_not_found" } },
+  { "product": "Terraform Enterprise 202310", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "Elasticsearch 6.8",
+    "expect": { "outcome": "matched", "product": "elasticsearch", "cycle": "6" }
+  },
+  { "product": "Elastic Agent 8.11", "expect": { "outcome": "product_not_found" } },
+  { "product": "Grafana Mimir 2.10", "expect": { "outcome": "product_not_found" } },
+  { "product": "Jenkins LTS", "expect": { "outcome": "version_needed", "product": "jenkins" } },
+  { "product": "PHPUnit 9", "expect": { "outcome": "product_not_found" } },
+  { "product": "Angular Material 15", "expect": { "outcome": "product_not_found" } },
+  { "product": "Vue Router 4", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "jQuery UI 1.12",
+    "expect": { "outcome": "matched", "product": "jquery-ui", "cycle": "1.12" }
+  },
+  { "product": "TLS 1.0", "expect": { "outcome": "matched", "product": "tls", "cycle": "1.0" } },
+  { "product": "Bootstrap Icons 1.11", "expect": { "outcome": "product_not_found" } },
+  { "product": "SM-S911B", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "iPhone 12 mini 64 GB",
+    "expect": { "outcome": "matched", "product": "iphone", "cycle": "12-mini" }
+  },
+  {
+    "product": "iphone13promax",
+    "expect": { "outcome": "matched", "product": "iphone", "cycle": "13-pro-max" }
+  },
+  {
+    "product": "Apple iPhone 14 Pro (A2650)",
+    "expect": { "outcome": "matched", "product": "iphone", "cycle": "14-pro" }
+  },
+  {
+    "product": "Samsung S22 Ultra",
+    "expect": { "outcome": "matched", "product": "samsung-mobile", "cycle": "galaxy-s22-ultra" }
+  },
+  {
+    "product": "Samsung Galaxy S21 FE",
+    "expect": { "outcome": "matched", "product": "samsung-mobile", "cycle": "galaxy-s21-fe-5g" }
+  },
+  {
+    "product": "Galaxy A52s 5G 128GB",
+    "expect": { "outcome": "matched", "product": "samsung-mobile", "cycle": "galaxy-a52s-5g" }
+  },
+  {
+    "product": "Galaxy Tab S7 FE",
+    "expect": { "outcome": "matched", "product": "samsung-galaxy-tab", "cycle": "galaxy-tab-s7-fe" }
+  },
+  {
+    "product": "Galaxy Watch4 Classic 46mm",
+    "expect": {
+      "outcome": "matched",
+      "product": "samsung-galaxy-watch",
+      "cycle": "galaxy-watch4-classic"
+    }
+  },
+  {
+    "product": "iPad Pro 12.9-inch (4th generation)",
+    "expect": { "outcome": "matched", "product": "ipad", "cycle": "pro-4-12" }
+  },
+  { "product": "iPad Pro 11 M1", "expect": { "outcome": "cycle_not_found", "product": "ipad" } },
+  {
+    "product": "Apple Watch SE (2nd generation) 40mm",
+    "expect": { "outcome": "matched", "product": "apple-watch", "cycle": "se-2" }
+  },
+  {
+    "product": "Pixel 8a 5G",
+    "expect": { "outcome": "matched", "product": "pixel", "cycle": "8a" }
+  },
+  {
+    "product": "Surface Laptop Go 2",
+    "expect": { "outcome": "matched", "product": "surface", "cycle": "laptop-go-2" }
+  },
+  { "product": "Moto G 5G", "expect": { "outcome": "ambiguous_cycle" } },
+  {
+    "product": "Kindle 10th generation",
+    "expect": { "outcome": "matched", "product": "kindle", "cycle": "kindle-10" }
+  },
+  { "product": "Dell PowerEdge R740", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "Win10 Pro 22H2",
+    "expect": { "outcome": "matched", "product": "windows", "cycle": "10-22h2" }
+  },
+  {
+    "product": "windows",
+    "version": "Edition Windows 10 Pro Version 21H2 OS build 19044.1288",
+    "expect": { "outcome": "matched", "product": "windows", "cycle": "10-21h2-w" }
+  },
+  {
+    "product": "windows",
+    "version": "Microsoft Windows [Version 10.0.26100.2605]",
+    "expect": { "outcome": "ambiguous_cycle", "product": "windows" }
+  },
+  { "product": "Windows 11 SE", "expect": { "outcome": "ambiguous_cycle", "product": "windows" } },
+  { "product": "Windows 365", "expect": { "outcome": "cycle_not_found" } },
+  {
+    "product": "Windows 7 Professional Service Pack 1",
+    "expect": { "outcome": "matched", "product": "windows", "cycle": "7-sp1" }
+  },
+  {
+    "product": "Windows 10 on ARM 22H2",
+    "expect": { "outcome": "matched", "product": "windows", "cycle": "10-22h2" }
+  },
+  {
+    "product": "Windows Server 2019 Essentials 10.0.17763.4252",
+    "expect": { "outcome": "matched", "product": "windows-server", "cycle": "2019" }
+  },
+  {
+    "product": "Windows Server 2012 R2 Datacenter Evaluation",
+    "expect": { "outcome": "matched", "product": "windows-server", "cycle": "2012-r2" }
+  },
+  {
+    "product": "Windows Server, version 1809",
+    "expect": { "outcome": "matched", "product": "windows-server", "cycle": "1809-sac" }
+  },
+  {
+    "product": "Mac OS X El Capitan 10.11.6",
+    "expect": { "outcome": "matched", "product": "macos", "cycle": "10.11" }
+  },
+  {
+    "product": "macos",
+    "version": "ProductName: macOS ProductVersion: 13.6.1 BuildVersion: 22G313",
+    "expect": { "outcome": "matched", "product": "macos", "cycle": "13" }
+  },
+  {
+    "product": "OS X Mavericks",
+    "expect": { "outcome": "matched", "product": "macos", "cycle": "10.9" }
+  },
+  { "product": "MacBook Pro M1 Ventura", "expect": { "outcome": "product_not_found" } },
+  { "product": "PRETTY_NAME=\"Ubuntu 20.04.6 LTS\"", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "Red Hat Enterprise Linux Server release 7.9 (Maipo)",
+    "expect": { "outcome": "matched", "product": "rhel", "cycle": "7" }
+  },
+  {
+    "product": "Rocky Linux release 8.9 (Green Obsidian)",
+    "expect": { "outcome": "matched", "product": "rocky-linux", "cycle": "8" }
+  },
+  {
+    "product": "Amazon Linux AMI release 2018.03",
+    "expect": { "outcome": "matched", "product": "amazon-linux", "cycle": "2018.03" }
+  },
+  {
+    "product": "SUSE Linux Enterprise Server 12 SP5 (x86_64)",
+    "expect": { "outcome": "matched", "product": "sles", "cycle": "12.5" }
+  },
+  {
+    "product": "Linux Mint 20.3 Una",
+    "expect": { "outcome": "matched", "product": "linuxmint", "cycle": "20.3" }
+  },
+  {
+    "product": "Oracle Linux Server 8.8",
+    "expect": { "outcome": "matched", "product": "oracle-linux", "cycle": "8" }
+  },
+  {
+    "product": "Pop!_OS 22.04",
+    "expect": { "outcome": "matched", "product": "pop-os", "cycle": "22.04" }
+  },
+  {
+    "product": "Linux 5.4",
+    "expect": { "outcome": "matched", "product": "linux", "cycle": "5.4" }
+  },
+  {
+    "product": "nginx on Ubuntu 20.04",
+    "expect": { "outcome": "version_needed", "product": "nginx" }
+  },
+  {
+    "product": "PHP 7.4 on Debian 11",
+    "expect": { "outcome": "matched", "product": "php", "cycle": "7.4" }
+  },
+  {
+    "product": "Apache 2.4.6 CentOS 7",
+    "expect": { "outcome": "matched", "product": "apache-http-server", "cycle": "2.4" }
+  },
+  {
+    "product": "postgresql",
+    "version": "Debian 11",
+    "expect": { "outcome": "cycle_not_found", "product": "postgresql" }
+  },
+  {
+    "product": "postgresql",
+    "version": "on Debian 11",
+    "expect": { "outcome": "version_needed", "product": "postgresql" }
+  },
+  {
+    "product": "MySQL on Windows Server 2019",
+    "expect": { "outcome": "version_needed", "product": "mysql" }
+  },
+  {
+    "product": "mysql",
+    "version": "running on Ubuntu 22.04",
+    "expect": { "outcome": "version_needed", "product": "mysql" }
+  },
+  { "product": "redis for Windows 7", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "java",
+    "version": "java version \"1.7.0_80\" Java(TM) SE Runtime Environment",
+    "expect": { "outcome": "ambiguous_product" }
+  },
+  {
+    "product": "Python 2.7.18 :: Anaconda, Inc.",
+    "expect": { "outcome": "matched", "product": "python", "cycle": "2.7" }
+  },
+  {
+    "product": "Microsoft .NET Core 3.1.32 Runtime",
+    "expect": { "outcome": "matched", "product": "dotnet", "cycle": "3.1" }
+  },
+  {
+    "product": "ASP.NET Core 6.0.25",
+    "expect": { "outcome": "matched", "product": "dotnet", "cycle": "6" }
+  },
+  { "product": "Node v18", "expect": { "outcome": "matched", "product": "nodejs", "cycle": "18" } },
+  { "product": "Go 1.20.14", "expect": { "outcome": "matched", "product": "go", "cycle": "1.20" } },
+  {
+    "product": "jQuery v3.6.0",
+    "expect": { "outcome": "matched", "product": "jquery", "cycle": "3" }
+  },
+  {
+    "product": "angular",
+    "version": "@angular/core 14.2.12",
+    "expect": { "outcome": "matched", "product": "angular", "cycle": "14" }
+  },
+  {
+    "product": "Ruby on Rails 5.2.8.1",
+    "expect": { "outcome": "matched", "product": "rails", "cycle": "5.2" }
+  },
+  {
+    "product": "Nexus Repository Manager 3.68",
+    "expect": { "outcome": "matched", "product": "nexus", "cycle": "3.68" }
+  },
+  {
+    "product": "MS SQL Server 2014 Express",
+    "expect": { "outcome": "ambiguous_cycle", "product": "mssqlserver" }
+  },
+  {
+    "product": "mssqlserver",
+    "version": "2017 CU31 (14.0.3456.2)",
+    "expect": { "outcome": "matched", "product": "mssqlserver", "cycle": "14.0" }
+  },
+  {
+    "product": "Postgres 9.6",
+    "expect": { "outcome": "matched", "product": "postgresql", "cycle": "9.6" }
+  },
+  {
+    "product": "redis",
+    "version": "redis_version:6.2.14",
+    "expect": { "outcome": "matched", "product": "redis", "cycle": "6.2" }
+  },
+  {
+    "product": "MariaDB Server 10.11.6",
+    "expect": { "outcome": "matched", "product": "mariadb", "cycle": "10.11" }
+  },
+  {
+    "product": "mysql",
+    "version": "mysqld  Ver 8.0.36 for Linux on x86_64 (MySQL Community Server - GPL)",
+    "expect": { "outcome": "matched", "product": "mysql", "cycle": "8.0" }
+  },
+  {
+    "product": "mongodb",
+    "version": "MongoDB shell version v4.2.24",
+    "expect": { "outcome": "matched", "product": "mongodb", "cycle": "4.2" }
+  },
+  { "product": "Percona Server for MySQL 5.7", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "Cisco IOS XE Software, Version 17.03.05",
+    "expect": { "outcome": "matched", "product": "cisco-ios-xe", "cycle": "17.3" }
+  },
+  {
+    "product": "Cisco IOS Software, C2960 Software, Version 15.0(2)SE11",
+    "expect": { "outcome": "product_not_found" }
+  },
+  {
+    "product": "fortios",
+    "version": "FortiGate-60F v7.0.12,build0523,230606 (GA.M)",
+    "expect": { "outcome": "matched", "product": "fortios", "cycle": "7.0" }
+  },
+  {
+    "product": "panos",
+    "version": "sw-version: 10.1.9-h1",
+    "expect": { "outcome": "matched", "product": "panos", "cycle": "10.1" }
+  },
+  {
+    "product": "BIG-IP 15.1.10.2 Build 0.0.2",
+    "expect": { "outcome": "matched", "product": "big-ip", "cycle": "15.1" }
+  },
+  { "product": "Cisco Nexus 9000", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "MikroTik RouterOS 6.49.10",
+    "expect": { "outcome": "matched", "product": "routeros", "cycle": "6.49" }
+  },
+  {
+    "product": "Lambda python3.8",
+    "expect": { "outcome": "matched", "product": "aws-lambda", "cycle": "python3.8" }
+  },
+  {
+    "product": "AWS Lambda Python 3.9",
+    "expect": { "outcome": "matched", "product": "aws-lambda", "cycle": "python3.9" }
+  },
+  {
+    "product": "AWS Lambda Node.js 18",
+    "expect": { "outcome": "matched", "product": "aws-lambda", "cycle": "nodejs18.x" }
+  },
+  {
+    "product": "GKE 1.30.5-gke.1014001",
+    "expect": { "outcome": "matched", "product": "google-kubernetes-engine", "cycle": "1.30" }
+  },
+  {
+    "product": "AKS 1.29",
+    "expect": { "outcome": "matched", "product": "azure-kubernetes-service", "cycle": "1.29" }
+  },
+  {
+    "product": "RDS Postgres 12",
+    "expect": { "outcome": "matched", "product": "amazon-rds-postgresql", "cycle": "12" }
+  },
+  {
+    "product": "Aurora PostgreSQL 13.9",
+    "expect": { "outcome": "matched", "product": "amazon-aurora-postgresql", "cycle": "13" }
+  },
+  {
+    "product": "ElastiCache Redis 5.0.6",
+    "expect": { "outcome": "matched", "product": "amazon-elasticache-redis", "cycle": "5" }
+  },
+  { "product": "Azure SQL Managed Instance", "expect": { "outcome": "product_not_found" } },
+  { "product": "Microsoft Exchange Online", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "claude-3-5-sonnet-latest",
+    "expect": { "outcome": "ambiguous_cycle", "product": "claude" }
+  },
+  {
+    "product": "anthropic.claude-3-haiku-20240307-v1:0",
+    "expect": { "outcome": "product_not_found" }
+  },
+  {
+    "product": "Claude Sonnet 4",
+    "expect": { "outcome": "matched", "product": "claude", "cycle": "claude-sonnet-4-20250514" }
+  },
+  {
+    "product": "claude-opus-4-5",
+    "expect": { "outcome": "matched", "product": "claude", "cycle": "claude-opus-4-5-20251101" }
+  },
+  { "product": "claude-opus-5-6", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "gpt-4o-mini-2024-07-18",
+    "expect": { "outcome": "matched", "product": "openai-api-models", "cycle": "gpt-4o-mini" }
+  },
+  {
+    "product": "gpt-4-0613",
+    "expect": { "outcome": "matched", "product": "openai-api-models", "cycle": "gpt-4" }
+  },
+  { "product": "gpt-5.4-turbo", "expect": { "outcome": "product_not_found" } },
+  { "product": "azure/gpt-4o", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "docker.io/library/python:3.8-slim-buster",
+    "expect": { "outcome": "matched", "product": "python", "cycle": "3.8" }
+  },
+  {
+    "product": "amazoncorretto:17-alpine",
+    "expect": { "outcome": "matched", "product": "amazon-corretto", "cycle": "17" }
+  },
+  {
+    "product": "mcr.microsoft.com/dotnet/aspnet:6.0-bullseye-slim",
+    "expect": { "outcome": "matched", "product": "dotnet", "cycle": "6" }
+  },
+  {
+    "product": "ghcr.io/home-assistant/home-assistant:2024.1",
+    "expect": { "outcome": "product_not_found" }
+  },
+  { "product": "myorg/node-exporter:1.3.1", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "registry.access.redhat.com/ubi8/nodejs-16:1-118",
+    "expect": { "outcome": "product_not_found" }
+  },
+  {
+    "product": "ubuntu/postgres:14-22.04_beta",
+    "expect": { "outcome": "matched", "product": "postgresql", "cycle": "14" }
+  },
+  { "product": "company/php:7.4-fpm", "expect": { "outcome": "product_not_found" } },
+  { "product": "internal/python-app:3.1.0", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "harbor.example.com/library/redis:6.2.7-alpine",
+    "expect": { "outcome": "matched", "product": "redis", "cycle": "6.2" }
+  },
+  {
+    "product": "debian:bullseye-20240110-slim",
+    "expect": { "outcome": "matched", "product": "debian", "cycle": "11" }
+  },
+  {
+    "product": "cpe:2.3:o:apple:mac_os_x:10.15.7:*:*:*:*:*:*:*",
+    "expect": { "outcome": "product_not_found" }
+  },
+  {
+    "product": "cpe:2.3:a:f5:nginx:1.18.0:*:*:*:*:*:*:*",
+    "expect": { "outcome": "matched", "product": "nginx", "cycle": "1.18" }
+  },
+  {
+    "product": "cpe:2.3:o:microsoft:windows_10:1809:*:*:*:*:*:x64:*",
+    "expect": { "outcome": "ambiguous_cycle", "product": "windows" }
+  },
+  {
+    "product": "cpe:2.3:a:microsoft:sql_server_2019:15.0.4153.1:*:*:*:*:*:x64:*",
+    "expect": { "outcome": "product_not_found" }
+  },
+  {
+    "product": "cpe:/o:redhat:enterprise_linux:8::baseos",
+    "expect": { "outcome": "matched", "product": "rhel", "cycle": "8" }
+  },
+  {
+    "product": "cpe:2.3:a:microsoft:.net:6.0.0:*:*:*:*:*:*:*",
+    "expect": { "outcome": "matched", "product": "dotnet", "cycle": "6" }
+  },
+  {
+    "product": "cpe:2.3:a:openbsd:openssh:8.9:p1:*:*:*:*:*:*",
+    "expect": { "outcome": "product_not_found" }
+  },
+  {
+    "product": "cpe:2.3:o:cisco:ios:15.2\\(4\\)e10:*:*:*:*:*:*:*",
+    "expect": { "outcome": "product_not_found" }
+  },
+  {
+    "product": "cpe:2.3:a:oracle:jre:1.8.0:update_202:*:*:*:*:*:*",
+    "expect": { "outcome": "matched", "product": "oracle-jdk", "cycle": "8" }
+  },
+  { "product": "pkg:npm/react-scripts@5.0.1", "expect": { "outcome": "product_not_found" } },
+  { "product": "pkg:npm/vue-router@4.2.5", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "pkg:npm/electron@22.3.27",
+    "expect": { "outcome": "matched", "product": "electron", "cycle": "22" }
+  },
+  {
+    "product": "pkg:pypi/ansible@2.9.27",
+    "expect": { "outcome": "matched", "product": "ansible", "cycle": "2.9" }
+  },
+  {
+    "product": "pkg:deb/ubuntu/python3.8@3.8.10-0ubuntu1~20.04.9?arch=amd64&distro=ubuntu-20.04",
+    "expect": { "outcome": "matched", "product": "python", "cycle": "3.8" }
+  },
+  {
+    "product": "pkg:deb/debian/redis-tools@5:6.0.16-1+deb11u2",
+    "expect": { "outcome": "product_not_found" }
+  },
+  {
+    "product": "pkg:deb/debian/linux-image-5.10.0-26-amd64@5.10.197-1",
+    "expect": { "outcome": "product_not_found" }
+  },
+  {
+    "product": "pkg:rpm/redhat/openssl-libs@1.1.1k-9.el8_7?arch=x86_64&epoch=1&distro=rhel-8.7",
+    "expect": { "outcome": "product_not_found" }
+  },
+  {
+    "product": "pkg:maven/org.eclipse.jetty/jetty-server@9.4.51.v20230217",
+    "expect": { "outcome": "matched", "product": "eclipse-jetty", "cycle": "9.4" }
+  },
+  {
+    "product": "pkg:golang/stdlib@v1.21.5",
+    "expect": { "outcome": "matched", "product": "go", "cycle": "1.21" }
+  },
+  {
+    "product": "pkg:composer/laravel/framework@v8.83.27",
+    "expect": { "outcome": "matched", "product": "laravel", "cycle": "8" }
+  },
+  {
+    "product": "Microsoft Office Professional Plus 2016",
+    "expect": { "outcome": "matched", "product": "office", "cycle": "2016" }
+  },
+  {
+    "product": "Office Home & Student 2019",
+    "expect": { "outcome": "matched", "product": "office", "cycle": "2019" }
+  },
+  {
+    "product": "LibreOffice 7.6.4.1",
+    "expect": { "outcome": "matched", "product": "libreoffice", "cycle": "7.6" }
+  },
+  {
+    "product": "Confluence Data Center 7.19.16",
+    "expect": { "outcome": "matched", "product": "confluence", "cycle": "7.19" }
+  },
+  {
+    "product": "GitLab Runner 18.6",
+    "expect": { "outcome": "matched", "product": "gitlab-runner", "cycle": "18.6" }
+  },
+  {
+    "product": "Jira Service Management 5.4",
+    "expect": { "outcome": "matched", "product": "jira-service-management", "cycle": "5.4" }
+  },
+  { "product": "Veeam 12", "expect": { "outcome": "ambiguous_product" } },
+  { "product": "node:alpine3.18", "expect": { "outcome": "version_needed", "product": "nodejs" } },
+  {
+    "product": "mysql:oraclelinux8",
+    "expect": { "outcome": "version_needed", "product": "mysql" }
+  },
+  {
+    "product": "postgres:bookworm",
+    "expect": { "outcome": "version_needed", "product": "postgresql" }
+  },
+  {
+    "product": "mcr.microsoft.com/mssql/server:2022-CU10-ubuntu-22.04",
+    "expect": { "outcome": "matched", "product": "mssqlserver", "cycle": "16.0" }
+  },
+  { "product": "JDK 17", "expect": { "outcome": "ambiguous_product" } },
+  { "product": "jdk-17.0.9", "expect": { "outcome": "ambiguous_product" } },
+  { "product": "Symfony CLI 5.4", "expect": { "outcome": "product_not_found" } },
+  { "product": "Terraform Enterprise 1.1.2", "expect": { "outcome": "product_not_found" } },
+  { "product": "Traefik Enterprise 2.10", "expect": { "outcome": "product_not_found" } },
+  { "product": "HAProxy Enterprise 2.8", "expect": { "outcome": "product_not_found" } },
+  { "product": ".NET Standard 2.0", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "Office 2016 for Mac",
+    "expect": { "outcome": "cycle_not_found", "product": "office" }
+  },
+  {
+    "product": "Windows XP Professional SP2",
+    "expect": { "outcome": "cycle_not_found", "product": "windows" }
+  },
+  { "product": "Surface Pro", "expect": { "outcome": "ambiguous_cycle", "product": "surface" } },
+  { "product": "centos7", "expect": { "outcome": "matched", "product": "centos", "cycle": "7" } },
+  {
+    "product": "python3.9",
+    "expect": { "outcome": "matched", "product": "python", "cycle": "3.9" }
+  },
+  { "product": "win11", "expect": { "outcome": "ambiguous_cycle", "product": "windows" } },
+  { "product": "java8", "expect": { "outcome": "ambiguous_product" } }
+]
