@@ -6,14 +6,14 @@
     "url": "https://github.com/cyanheads/end-of-support-mcp-server",
     "source": "github"
   },
-  "version": "0.1.0",
+  "version": "0.1.1",
   "packages": [
     {
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "@cyanheads/end-of-support-mcp-server",
       "runtimeHint": "npx",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "environmentVariables": [
         {
           "name": "LIFECYCLE_CLAMP_LIMITS",
@@ -39,7 +39,7 @@
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "@cyanheads/end-of-support-mcp-server",
       "runtimeHint": "npx",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "environmentVariables": [
         {
           "name": "MCP_TRANSPORT_TYPE",
