@@ -52,55 +52,73 @@ export interface SupportScope {
   readonly unresolved: readonly UnresolvedEntry[];
 }
 
-/** Reads the scope. A product named once with a version and once without counts whole. */
+/** One text as it was read, before it is added to a scope. */
+export type EntryReading =
+  | { readonly kind: 'entry'; readonly entry: ScopeEntry; readonly isPackaged: boolean }
+  | { readonly kind: 'unresolved'; readonly entry: UnresolvedEntry };
+
+/** Reads one of the texts a scope is limited to. The answer depends on nothing but the text. */
+export function readEntry(index: SnapshotIndex, input: string): EntryReading {
+  const resolution = resolve(index, input);
+  const toEntry = (meanings: readonly Meaning[]): EntryReading => {
+    const related = findRelated(index, resolution, input);
+    const systems = related.filter(({ relation }) => relation !== 'runs_os');
+    return {
+      kind: 'entry',
+      entry: { input, meanings, systems },
+      isPackaged: isPackaged(related),
+    };
+  };
+
+  switch (resolution.outcome) {
+    case 'matched':
+      return toEntry([{ product: resolution.product, cycles: [resolution.cycle] }]);
+    case 'ambiguous_cycle':
+      return toEntry([{ product: resolution.product, cycles: resolution.cycles }]);
+    case 'version_needed':
+      return toEntry([{ product: resolution.product }]);
+    case 'ambiguous_product': {
+      const meanings = readCandidates(resolution);
+      return meanings.length > 0
+        ? toEntry(meanings)
+        : { kind: 'unresolved', entry: { input, resolution } };
+    }
+    case 'cycle_not_found':
+    case 'product_not_found':
+      return { kind: 'unresolved', entry: { input, resolution } };
+    default:
+      return resolution satisfies never;
+  }
+}
+
+/**
+ * Puts the scope together from the readings of `products`, one for each text in the order sent. A
+ * product named once with a version and once without counts whole.
+ */
 export function readScope(
   index: SnapshotIndex,
   { category, products: inputs, tag }: ScopeRequest,
+  readings: readonly EntryReading[],
 ): SupportScope {
   const entries: ScopeEntry[] = [];
   const unresolved: UnresolvedEntry[] = [];
   const named = new Map<Product, Set<Cycle>>();
   const packaged = new Set<Cycle>();
   const upstream = new Set<Cycle>();
-  const add = (input: string, resolution: Resolution, meanings: readonly Meaning[]) => {
-    const related = findRelated(index, resolution, input);
-    const builds = isPackaged(related) ? packaged : upstream;
-    for (const { cycles, product } of meanings) {
+  for (const reading of readings) {
+    if (reading.kind === 'unresolved') {
+      unresolved.push(reading.entry);
+      continue;
+    }
+    entries.push(reading.entry);
+    const builds = reading.isPackaged ? packaged : upstream;
+    for (const { cycles, product } of reading.entry.meanings) {
       const listed = named.get(product) ?? new Set();
       for (const cycle of cycles ?? product.cycles) {
         listed.add(cycle);
         builds.add(cycle);
       }
       named.set(product, listed);
-    }
-    const systems = related.filter(({ relation }) => relation !== 'runs_os');
-    entries.push({ input, meanings, systems });
-  };
-
-  for (const input of inputs) {
-    const resolution = resolve(index, input);
-    switch (resolution.outcome) {
-      case 'matched':
-        add(input, resolution, [{ product: resolution.product, cycles: [resolution.cycle] }]);
-        break;
-      case 'ambiguous_cycle':
-        add(input, resolution, [{ product: resolution.product, cycles: resolution.cycles }]);
-        break;
-      case 'version_needed':
-        add(input, resolution, [{ product: resolution.product }]);
-        break;
-      case 'ambiguous_product': {
-        const meanings = readCandidates(resolution);
-        if (meanings.length > 0) add(input, resolution, meanings);
-        else unresolved.push({ input, resolution });
-        break;
-      }
-      case 'cycle_not_found':
-      case 'product_not_found':
-        unresolved.push({ input, resolution });
-        break;
-      default:
-        resolution satisfies never;
     }
   }
 

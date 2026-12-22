@@ -6,6 +6,7 @@
 
 import { describe, expect, it } from 'vitest';
 import {
+  readEntry,
   readScope,
   type ScopeRequest,
   type SupportScope,
@@ -16,7 +17,9 @@ const ALL_POSTGRES = namesOf(productNamed('postgresql').cycles);
 const SQL_SERVER_2016 = ['13.0-sp3-acp', '13.0-sp3', '13.0-sp2', '13.0-sp1', '13.0'];
 
 function scopeOf(request: Partial<ScopeRequest>): SupportScope {
-  return readScope(catalogIndex(), { products: [], ...request });
+  const index = catalogIndex();
+  const readings = (request.products ?? []).map((text) => readEntry(index, text));
+  return readScope(index, { products: [], ...request }, readings);
 }
 
 /** The cycles in scope by product, as `[product, cycles]` pairs in order. */

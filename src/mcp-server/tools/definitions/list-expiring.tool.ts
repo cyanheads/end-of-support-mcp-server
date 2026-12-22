@@ -7,6 +7,7 @@
 import { tool, z } from '@cyanheads/mcp-ts-core';
 import { JsonRpcErrorCode } from '@cyanheads/mcp-ts-core/errors';
 import { escapeMarkdownInline, markdownLink } from '@cyanheads/mcp-ts-core/utils';
+import { answerEach } from '@/mcp-server/tools/shared/answer-each.js';
 import {
   categoryInput,
   explainUnknownFilter,
@@ -46,6 +47,7 @@ import {
 } from '@/services/lifecycle/phase-ends.js';
 import { findProductNote } from '@/services/lifecycle/product-notes.js';
 import {
+  readEntry,
   readScope,
   type ScopeEntry,
   type ScopeRequest,
@@ -62,6 +64,9 @@ const MAX_EVENTS = 2500;
 
 const MAX_PRODUCTS = 500;
 const DEFAULT_WINDOW_DAYS = 90;
+
+/** Room for a date in any notation, time zone included, so that a wrong one is named in the error. */
+const MAX_DATE_LENGTH = 50;
 
 const EventSchema = z
   .object({
@@ -131,10 +136,10 @@ export const listExpiringTool = tool(TOOL, {
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
 
   input: z.object({
-    from: optionalText(z.string().trim()).describe(
+    from: optionalText(z.string().trim().max(MAX_DATE_LENGTH)).describe(
       'First day of the window, YYYY-MM-DD. Defaults to today (UTC).',
     ),
-    to: optionalText(z.string().trim()).describe(
+    to: optionalText(z.string().trim().max(MAX_DATE_LENGTH)).describe(
       'Last day of the window, included, YYYY-MM-DD. Defaults to 90 days after from.',
     ),
     phases: z
@@ -260,7 +265,14 @@ export const listExpiringTool = tool(TOOL, {
     const phases = asked.length > 0 ? asked : (['standard'] as const);
     const inputs = withoutBlanks(input.products);
     const request: ScopeRequest = { products: inputs, category, tag };
-    const scope = readScope(index, request);
+    const read = await answerEach(
+      inputs,
+      (text) => text,
+      (text) => readEntry(index, text),
+      ctx.signal,
+    );
+    const readings = read.map(({ answer }) => answer);
+    const scope = readScope(index, request, readings);
     const { ends, undated } = listPhaseEnds(scope.cycles, phases, checkedOn);
     const inWindow = ends.filter(({ date }) => isWithin(window, date));
     const eventCounts = new Map<Cycle, number>();

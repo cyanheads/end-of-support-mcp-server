@@ -123,6 +123,26 @@ describe('a window that makes no sense', () => {
     });
     expect(failure.text).toContain(recovery);
   });
+
+  it('names a value of up to 50 characters', async () => {
+    const value = 'x'.repeat(50);
+    const { data, message } = await failTool(listExpiringTool, { from: value });
+    expect(data).toMatchObject({ reason: 'invalid_window' });
+    expect(message).toBe(`from "${value}" is not a calendar date.`);
+  });
+
+  it.each(['from', 'to'])('refuses a longer %s without repeating it', async (field) => {
+    const { code, message, text } = await failTool(listExpiringTool, { [field]: 'x'.repeat(1000) });
+    expect(code).toBe(JsonRpcErrorCode.InvalidParams);
+    expect(message).toContain(field);
+    expect(message.length).toBeLessThan(500);
+    expect(text.length).toBeLessThan(500);
+  });
+
+  it('trims a date before it is measured', async () => {
+    const { window } = await list({ from: `${' '.repeat(100)}2026-12-31` });
+    expect(window.from).toBe('2026-12-31');
+  });
 });
 
 describe('phases', () => {

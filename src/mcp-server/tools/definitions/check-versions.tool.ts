@@ -7,6 +7,7 @@
 import { tool, z } from '@cyanheads/mcp-ts-core';
 import { JsonRpcErrorCode } from '@cyanheads/mcp-ts-core/errors';
 import { createCounter, escapeMarkdownInline, markdownLink } from '@cyanheads/mcp-ts-core/utils';
+import { answerEach } from '@/mcp-server/tools/shared/answer-each.js';
 import { productFields, toProductFacts } from '@/mcp-server/tools/shared/cycle-schemas.js';
 import { optionalText } from '@/mcp-server/tools/shared/optional-text.js';
 import { code, renderProductFacts } from '@/mcp-server/tools/shared/render-lifecycle.js';
@@ -15,8 +16,8 @@ import { metaFields, metaTrailer, readCatalog } from '@/mcp-server/tools/shared/
 import {
   checkVersion,
   OUTCOMES,
-  type VersionAnswer,
   VersionCheckSchema,
+  type VersionItem,
 } from '@/mcp-server/tools/shared/version-check.js';
 import { STATUSES } from '@/services/lifecycle/support-status.js';
 
@@ -101,17 +102,18 @@ export const checkVersionsTool = tool('lifecycle_check_versions', {
   async handler({ items }, ctx) {
     const { checkedOn, describe, index } = await readCatalog(ctx.signal);
     // An inventory repeats the same few systems, so equal items share one answer.
-    const answers = new Map<string, VersionAnswer>();
-    const results = items.map(({ product, version }, position) => {
-      const key = JSON.stringify([product, version]);
-      const answer = answers.get(key) ?? checkVersion(index, { product, version }, checkedOn);
-      answers.set(key, answer);
-      return {
-        index: position,
-        input: { product, ...(version !== undefined && { version }) },
-        ...answer.check,
-      };
-    });
+    const answered = await answerEach(
+      items,
+      keyOf,
+      (item) => checkVersion(index, item, checkedOn),
+      ctx.signal,
+    );
+    const results = answered.map(({ answer, input: { product, version } }, position) => ({
+      index: position,
+      input: { product, ...(version !== undefined && { version }) },
+      ...answer.check,
+    }));
+    const distinct = [...new Set(answered.map(({ answer }) => answer))];
 
     const outcomeCounts = countEach(
       OUTCOMES,
@@ -124,10 +126,9 @@ export const checkVersionsTool = tool('lifecycle_check_versions', {
     for (const outcome of OUTCOMES) {
       if (outcomeCounts[outcome] > 0) outcomeCounter.add(outcomeCounts[outcome], { outcome });
     }
-    ctx.log.info('Versions checked', { items: items.length, distinct: answers.size });
+    ctx.log.info('Versions checked', { items: items.length, distinct: distinct.length });
     ctx.enrich({ ...describe([]), outcome_counts: outcomeCounts, status_counts: statusCounts });
 
-    const distinct = [...answers.values()];
     const products = new Set(distinct.flatMap((answer) => answer.products));
     const notes = new Map(
       distinct.flatMap((answer) => answer.notes).map((note) => [note.id, note]),
@@ -155,6 +156,11 @@ export const checkVersionsTool = tool('lifecycle_check_versions', {
     },
   ],
 });
+
+/** What makes two items equal. The fields stay apart, since `node 20` can be one or both. */
+function keyOf({ product, version }: VersionItem): string {
+  return JSON.stringify([product, version]);
+}
 
 /** A single item sent without the list around it, as an object or bare text. A list sent as JSON stays. */
 function loneItemToList(value: unknown): unknown {
