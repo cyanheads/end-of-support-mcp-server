@@ -23,6 +23,7 @@ const SECOND = 1000;
 const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
+const MEGABYTE = 1024 * 1024;
 
 /** Attempts of one load whose failures are worth retrying at once. */
 const ATTEMPTS = 3;
@@ -253,6 +254,63 @@ describe('reading the response', () => {
     expect(upstream.calls).toHaveLength(1);
     expect(service.getStatus()).toMatchObject({ isLoading: false, productCount: 0 });
     expect(service.getStatus().lastFailure).not.toBeNull();
+  });
+
+  it('stops reading a body over 32 MB, without asking again at once', async () => {
+    let sentBytes = 0;
+    let wasCanceled = false;
+    const chunk = new Uint8Array(MEGABYTE).fill(0x20);
+    answerAlways(
+      () =>
+        new Response(
+          new ReadableStream({
+            pull(controller) {
+              sentBytes += chunk.byteLength;
+              if (sentBytes > 64 * MEGABYTE) controller.close();
+              else controller.enqueue(chunk);
+            },
+            cancel() {
+              wasCanceled = true;
+            },
+          }),
+        ),
+    );
+    const service = await startAndSettle();
+    await vi.waitFor(() => expect(service.getStatus().isLoading).toBe(false));
+    await advance(ATTEMPT_PAUSES);
+
+    expect(service.getStatus().lastFailure).toMatchObject({
+      message: expect.stringContaining('32 MB'),
+    });
+    expect(upstream.calls).toHaveLength(1);
+    expect(wasCanceled).toBe(true);
+    expect(sentBytes).toBeLessThan(40 * MEGABYTE);
+  });
+
+  it('takes a body of exactly 32 MB, characters split between chunks included', async () => {
+    const body = sample();
+    const [first] = body.result;
+    if (first) first.label = 'Ädönis 日本';
+    const text = new TextEncoder().encode(JSON.stringify(body));
+    const padded = new Uint8Array(32 * MEGABYTE).fill(0x20);
+    padded.set(text);
+    const split = text.indexOf(0xe6) + 1;
+    answer(
+      () =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(padded.subarray(0, split));
+              controller.enqueue(padded.subarray(split));
+              controller.close();
+            },
+          }),
+        ),
+    );
+    const service = await startAndSettle();
+    await vi.waitFor(() => expect(service.getStatus().isLoading).toBe(false));
+    expect(service.getStatus()).toMatchObject({ productCount: 20, lastFailure: null });
+    expect((await call(service)).index.byName.get('adonisjs')?.label).toBe('Ädönis 日本');
   });
 
   it('takes fields and values it has never seen, and drops the fields', async () => {
@@ -582,6 +640,31 @@ describe('the daily refresh', () => {
 
     await advance(MINUTE);
     expect(conditionOf(2), 'the ETag still belongs to the copy it serves').toBe('W/"first"');
+  });
+
+  it('keeps the old copy when the new one has lost over a fifth of the products', async () => {
+    answer(ok(sample(20)), ok(sample(15), 'W/"small"'), notModified());
+    const service = await startAndSettle();
+    const { index } = await call(service);
+
+    await advance(DAY);
+    expect(await call(service)).toMatchObject({ refreshFailed: true });
+    expect((await call(service)).index).toBe(index);
+    expect(service.getStatus()).toMatchObject({
+      productCount: 20,
+      lastFailure: { message: expect.stringContaining('fewer products') },
+    });
+    expect(upstream.calls, 'the same body would be refused again').toHaveLength(2);
+
+    await advance(MINUTE);
+    expect(conditionOf(2), 'the ETag still belongs to the copy it serves').toBe('W/"first"');
+  });
+
+  it('takes a copy that has lost exactly a fifth of the products', async () => {
+    answer(ok(sample(20)), ok(sample(16), 'W/"small"'));
+    const service = await startAndSettle();
+    await advance(DAY);
+    expect(service.getStatus()).toMatchObject({ productCount: 16, lastFailure: null });
   });
 });
 

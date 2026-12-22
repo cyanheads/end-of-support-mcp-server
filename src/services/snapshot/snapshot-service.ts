@@ -4,7 +4,7 @@
  * @module services/snapshot/snapshot-service
  */
 
-import { McpError, serviceUnavailable } from '@cyanheads/mcp-ts-core/errors';
+import { McpError, serializationError, serviceUnavailable } from '@cyanheads/mcp-ts-core/errors';
 import {
   createCounter,
   fetchWithTimeout,
@@ -28,6 +28,11 @@ const ATTEMPT_TIMEOUT_MS = 30 * SECOND_MS;
 const LOAD_DEADLINE_MS = 45 * SECOND_MS;
 const MAX_RETRIES = 2;
 const RETRY_BASE_DELAY_MS = SECOND_MS;
+
+/** Ten times the size of the catalog. */
+const MAX_BODY_MB = 32;
+/** A refresh with a smaller share of the products held is a broken build, so the held copy stays. */
+const MIN_KEPT_SHARE = 0.8;
 
 const REFRESH_INTERVAL_MS = 24 * 60 * MINUTE_MS;
 /** Waits between background loads while they fail. The last one repeats. */
@@ -229,7 +234,14 @@ export class SnapshotService {
       throw error;
     }
 
-    const catalog = parseCatalog(parseJson(await response.text()));
+    const catalog = parseCatalog(parseJson(await readBody(response)));
+    const held = this.copy?.index.products.length ?? 0;
+    if (catalog.products.length < held * MIN_KEPT_SHARE) {
+      throw serializationError(
+        'The endoflife.date response has far fewer products than the copy being served.',
+        { held, received: catalog.products.length, retryable: false },
+      );
+    }
     if (catalog.schemaVersion.split('.')[0] !== SUPPORTED_SCHEMA_MAJOR) {
       logger.warning('Catalog has a new schema version', {
         ...context,
@@ -248,6 +260,23 @@ export class SnapshotService {
       skipped: catalog.skipped,
     };
   }
+}
+
+/** Reads a body as text. Throws a non-retryable `SerializationError` once it is over the limit. */
+async function readBody(response: Response): Promise<string> {
+  const decoder = new TextDecoder();
+  let sizeBytes = 0;
+  let text = '';
+  for await (const chunk of response.body ?? []) {
+    sizeBytes += chunk.byteLength;
+    if (sizeBytes > MAX_BODY_MB * 1024 * 1024) {
+      throw serializationError(`The endoflife.date response is larger than ${MAX_BODY_MB} MB.`, {
+        retryable: false,
+      });
+    }
+    text += decoder.decode(chunk, { stream: true });
+  }
+  return text + decoder.decode();
 }
 
 /** An HTML page or a cut-off body with status 200 is an outage in passing, so it is retryable. */
