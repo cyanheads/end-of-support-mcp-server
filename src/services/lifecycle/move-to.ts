@@ -6,7 +6,8 @@
 
 import { compact, compareNumbers, numericParts } from '@/services/resolver/normalize.js';
 import type { Cycle, Product } from '@/services/snapshot/snapshot-types.js';
-import { isLongTerm, listSupported } from './support-status.js';
+import type { PhaseEnd } from './phase-ends.js';
+import { isLongTerm, listSupported, readSupport } from './support-status.js';
 
 /** Upgrade targets. Each is absent when there is none to name. */
 export interface MoveTo {
@@ -54,6 +55,42 @@ export function findMoveTo(product: Product, cycle: Cycle, checkedOn: string): M
       longTerm !== cycle &&
       longTerm.releaseDate >= cycle.releaseDate && { newestLts: longTerm }),
   };
+}
+
+/**
+ * Finds the one release to plan for when a support phase ends: the newest that came out later and is
+ * supported longer, and for a long-term release the newest such long-term one. For an AI model it is
+ * the first replacement the product lists. Undefined when nothing is known to outlast the phase.
+ */
+export function findRenewalTarget(
+  { cycle, date, phase, product, support }: PhaseEnd,
+  checkedOn: string,
+): Cycle | undefined {
+  if (product.category === 'device') return;
+  if (product.hasModels) return readReplacement(product, cycle)?.cycles[0];
+
+  // Whoever stays until extended support ends can use the extended support of the next release too.
+  const isExtended = phase.phase === 'extended';
+  const end = isExtended ? date : support.standard.until;
+  const isOver = isExtended ? date < checkedOn : support.standard.state === 'over';
+  const isLasting = (other: Cycle) => {
+    // Whatever is supported today outlasts what is over.
+    if (isOver) return true;
+    const { phases, standard } = readSupport(product, other, checkedOn);
+    const extended = phases.find((one) => one.phase === 'extended' && one.state !== 'not_offered');
+    const otherEnd = (isExtended && extended ? extended : standard).until;
+    // A date nobody published is a reason to pass a release over only when long-term support is lost.
+    return end === null || otherEnd === null
+      ? !isLongTerm(cycle, checkedOn) || isLongTerm(other, checkedOn)
+      : otherEnd > end;
+  };
+  const lasting = listOnTrack(product, cycle, listSupported(product, checkedOn)).filter(
+    (other) => other !== cycle && other.releaseDate >= cycle.releaseDate && isLasting(other),
+  );
+  const longTerm = isLongTerm(cycle, checkedOn)
+    ? lasting.find((other) => isLongTerm(other, checkedOn))
+    : undefined;
+  return longTerm ?? lasting[0];
 }
 
 /**

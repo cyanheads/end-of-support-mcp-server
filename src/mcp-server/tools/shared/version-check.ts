@@ -10,6 +10,7 @@ import { findMoveTo, type MoveTo } from '@/services/lifecycle/move-to.js';
 import type { Note } from '@/services/lifecycle/product-notes.js';
 import {
   findRelated,
+  isPackaged,
   RELATIONS,
   type RelatedRecord,
 } from '@/services/lifecycle/related-records.js';
@@ -266,7 +267,7 @@ function readFindings(
     case 'matched':
       return readMatch(found, related, checkedOn);
     case 'ambiguous_cycle':
-      return readAmbiguity(found, checkedOn);
+      return readAmbiguity(found, related, checkedOn);
     case 'version_needed': {
       const { product } = found;
       const supported = listSupported(product, checkedOn);
@@ -294,9 +295,7 @@ function readMatch(
   const { status } = support;
   const latest = toLatest(cycle);
   const latePatch = findLatePatch(support, latest);
-  // A distribution's package is replaced by the next release of the distribution, not by upstream's.
-  const isPackaged = related.some(({ relation }) => relation === 'packaged_by');
-  const moveTo = isPackaged ? {} : findMoveTo(product, cycle, checkedOn);
+  const moveTo = findSharedTargets(product, [cycle], related, checkedOn);
 
   return {
     known: { status, support, replacement: moveTo.replacement },
@@ -334,26 +333,45 @@ function findLatePatch(
 /** Several cycles fit, and what they agree on still answers. */
 function readAmbiguity(
   { cycles, product }: Extract<Resolution, { outcome: 'ambiguous_cycle' }>,
+  related: readonly RelatedRecord[],
   checkedOn: string,
 ): Findings {
   const supports = cycles.map((cycle) => readSupport(product, cycle, checkedOn));
-  const targets = cycles.map((cycle) => findMoveTo(product, cycle, checkedOn));
+  const moveTo = findSharedTargets(product, cycles, related, checkedOn);
   const status = agreeOn(supports.map((support) => support.status));
   const standardSupport = agreeOn(supports.map(toStandardSupport));
-  const newest = agreeOn(targets.map((target) => target.newest));
-  const newestLts = agreeOn(targets.map((target) => target.newestLts));
   return {
-    known: { status },
+    known: { status, replacement: moveTo.replacement },
     fields: {
       ...(status && { status }),
       ...(standardSupport && { standard_support: standardSupport }),
-      ...describeMoveTo(
-        product,
-        { ...(newest && { newest }), ...(newestLts && { newestLts }) },
-        checkedOn,
-      ),
+      ...describeMoveTo(product, moveTo, checkedOn),
       ...listCandidates(product, cycles, MAX_AMBIGUOUS, checkedOn),
     },
+  };
+}
+
+/**
+ * The targets every cycle shares. A distribution's package has none, since the distribution's next
+ * release replaces it and upstream's does not.
+ */
+function findSharedTargets(
+  product: Product,
+  cycles: readonly Cycle[],
+  related: readonly RelatedRecord[],
+  checkedOn: string,
+): MoveTo {
+  if (isPackaged(related)) return {};
+  const targets = cycles.map((cycle) => findMoveTo(product, cycle, checkedOn));
+  const newest = agreeOn(targets.map((target) => target.newest));
+  const newestLts = agreeOn(targets.map((target) => target.newestLts));
+  // Each model has a record of its own, so the wording is what they share.
+  const wording = agreeOn(targets.map((target) => target.replacement?.text));
+  const replacement = wording === undefined ? undefined : targets[0]?.replacement;
+  return {
+    ...(newest && { newest }),
+    ...(newestLts && { newestLts }),
+    ...(replacement && { replacement }),
   };
 }
 

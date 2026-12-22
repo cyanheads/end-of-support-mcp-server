@@ -26,6 +26,9 @@ describe('a release tag in the package version', () => {
     ['nginx', '1.22.1-1.amzn2.0.1', 'amazon-linux 2'],
     ['nginx', '1.24.0-1.amzn2023.0.2', 'amazon-linux 2023'],
     ['linux', '5.15.0-200.131.27.el8uek.x86_64', 'oracle-linux 8'],
+    // A version without a dot is still the version, not the start of the name.
+    ['redis', '7-1+deb12u1', 'debian 12'],
+    ['postgresql', '16-1.fc40', 'fedora 40'],
   ])('names the distribution release: %s %s', (product, version, distribution) => {
     expect(related(product, version)).toEqual([`packaged_by ${distribution}`]);
   });
@@ -45,6 +48,7 @@ describe('a release tag in the package version', () => {
       'AlmaLinux',
       'Rocky Linux',
       'Oracle Linux',
+      'EPEL',
     ]) {
       expect(records[0]?.note).toContain(rebuild);
     }
@@ -81,6 +85,7 @@ describe('a release tag in the package version', () => {
   it('is found in one field as well as in two', () => {
     expect(related('nginx 1.22.1-9+deb12u1')).toEqual(['packaged_by debian 12']);
     expect(related('nginx/1.22.1-9+deb12u1')).toEqual(['packaged_by debian 12']);
+    expect(related('redis 7-1.el9')).toEqual(['packaged_by rhel 9']);
   });
 
   it('names the distribution alone when the tag gives a release the catalog lacks', () => {
@@ -91,6 +96,7 @@ describe('a release tag in the package version', () => {
 describe('evidence of a distribution without its release', () => {
   it.each([
     ['nginx', '1.18.0-6ubuntu14.4', 'ubuntu'],
+    ['nginx', '1-2ubuntu3', 'ubuntu'],
     ['openssl', '3.0.2-0ubuntu1.15', 'ubuntu'],
     ['nginx/1.18.0 (Ubuntu)', undefined, 'ubuntu'],
     ['Apache/2.4.57 (Debian)', undefined, 'debian'],
@@ -99,6 +105,8 @@ describe('evidence of a distribution without its release', () => {
     ['linux', '6.1.0-17-amd64', 'debian'],
     ['linux', '6.1.0-17-cloud-amd64', 'debian'],
     ['linux', '6.5.11-7-pve', 'proxmox-ve'],
+    ['linux-image-5.15.0-91-generic', undefined, 'ubuntu'],
+    ['linux-image-6.1.0-17-amd64', undefined, 'debian'],
     ['pkg:apk/alpine/nginx@1.24.0-r6', undefined, 'alpine-linux'],
   ])('%s %s', (product, version, distribution) => {
     expect(related(product, version)).toEqual([`packaged_by ${distribution}`]);
@@ -152,6 +160,12 @@ describe('what is no evidence of a distribution', () => {
     ['a plain version', 'nginx', '1.24.0'],
     ["PostgreSQL's own package", 'PostgreSQL 13.14 (Debian 13.14-1.pgdg110+1)', undefined],
     ["PostgreSQL's own package", 'postgresql', '14.10-1.pgdg22.04+1'],
+    ["Docker's own package", 'docker-ce', '24.0.7-1.el9'],
+    ["Docker's own package", 'docker-ce-24.0.7-1.el9.x86_64', undefined],
+    ["nginx's own package", 'nginx', '1.26.0-1.el9.ngx'],
+    ["MongoDB's own package", 'mongodb', 'mongodb-org-server-7.0.4-1.el9'],
+    ["a third party's package", 'php', '8.1.27-1.el9.remi'],
+    ["a third party's package", 'nodejs', '20.10.0-1nodesource.el9'],
     [
       "PostgreSQL's own package",
       'pkg:deb/ubuntu/postgresql@14.10-1.pgdg110%2B1?distro=debian-11',
@@ -195,6 +209,7 @@ describe('the system a text names', () => {
     ['nginx on Ubuntu 20.04', 'ubuntu 20.04'],
     ['nginx on Ubuntu', 'ubuntu'],
     ['nginx 1.24 on Windows Server 2019', 'windows-server 2019'],
+    ['MacBook running Big Sur', 'macos 11'],
   ])('is where the software is installed: %s', (text, host) => {
     expect(related(text)).toEqual([`installed_on ${host}`]);
   });
@@ -255,6 +270,8 @@ describe('the system under an image', () => {
     ['an image of a system', 'debian:bookworm'],
     ['an image of a system', 'ubuntu:jammy'],
     ['an image of a system', 'alpine:3.18'],
+    ['an image of a system', 'registry.access.redhat.com/ubi9/ubi-minimal:9.4'],
+    ['the runtime of a service', 'public.ecr.aws/lambda/python:3.9'],
   ])('is not made up for %s: %s', (_, image) => {
     expect(resolveText(image)).toHaveProperty('product');
     expect(related(image)).toEqual([]);

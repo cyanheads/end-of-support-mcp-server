@@ -8,7 +8,7 @@ import { tool, z } from '@cyanheads/mcp-ts-core';
 import { JsonRpcErrorCode } from '@cyanheads/mcp-ts-core/errors';
 import { escapeMarkdownInline, markdownLink } from '@cyanheads/mcp-ts-core/utils';
 import { addDays, isCalendarDate } from '@/services/lifecycle/calendar-date.js';
-import { findMoveTo } from '@/services/lifecycle/move-to.js';
+import { findRenewalTarget } from '@/services/lifecycle/move-to.js';
 import {
   type DateWindow,
   findNearestEnd,
@@ -25,7 +25,7 @@ import {
 } from '@/services/lifecycle/support-scope.js';
 import { daysBetween, PHASES, readSupport } from '@/services/lifecycle/support-status.js';
 import { inCategory, withTag } from '@/services/resolver/search-catalog.js';
-import type { Cycle, Product, SnapshotIndex } from '@/services/snapshot/snapshot-types.js';
+import type { Cycle, SnapshotIndex } from '@/services/snapshot/snapshot-types.js';
 import { categoryInput, explainUnknownFilter, tagInput } from '../shared/catalog-filters.js';
 import {
   CycleRefSchema,
@@ -80,7 +80,7 @@ const EventSchema = z
         'Last day of the extended phase, YYYY-MM-DD. Null when the cycle has none or its date is not published.',
       ),
     move_to: CycleRefSchema.nullable().describe(
-      'Newest supported release on the same track. For an AI model, the first recommended replacement the catalog lists; lifecycle_check_versions returns the full wording. Null for devices, when this release is already the newest, and when there is none.',
+      'Release to plan for: the newest on the same track whose support ends later or has no published end. For a long-term release, the newest later long-term one, or another only when that one is known to last longer. For an AI model, the first recommended replacement the catalog lists; lifecycle_check_versions returns the full wording. Null for devices and for a package its Linux distribution builds. Also null when no newer release is known to last longer: lifecycle_check_versions still names the newest.',
     ),
     product_url: productFields.product_url,
   })
@@ -284,7 +284,7 @@ export const listExpiringTool = tool(TOOL, {
 
     const notes = listNotes(page.items);
     return {
-      events: page.items.map((end) => toEvent(end, checkedOn)),
+      events: page.items.map((end) => toEvent(end, scope.packaged, checkedOn)),
       total: inWindow.length,
       ...page.continuation,
       ...(notes.length > 0 && { notes }),
@@ -328,6 +328,7 @@ export const listExpiringTool = tool(TOOL, {
       lines.push(
         '',
         '## Scope',
+        ...(scope.length === 0 ? ['No entry of products was found.'] : []),
         ...scope.map(
           ({ cycles, event_count: count, input, products, status }) =>
             `- ${escapeMarkdownInline(input)}: ${codeList(products)}, ${cycles ? `cycles ${codeList(cycles)}` : 'every cycle'}${status ? `, ${status}` : ''}, ${plural(count, 'event')}`,
@@ -356,7 +357,10 @@ export const listExpiringTool = tool(TOOL, {
 
 type ExpiringEvent = z.infer<typeof EventSchema>;
 
-function toEvent({ cycle, date, phase, product, support }: PhaseEnd, checkedOn: string) {
+function toEvent(end: PhaseEnd, packaged: ReadonlySet<Cycle>, checkedOn: string) {
+  const { cycle, date, phase, product, support } = end;
+  // Upstream's next release does not replace a distribution's package.
+  const target = packaged.has(cycle) ? undefined : findRenewalTarget(end, checkedOn);
   return {
     product: product.name,
     product_label: product.label,
@@ -368,16 +372,9 @@ function toEvent({ cycle, date, phase, product, support }: PhaseEnd, checkedOn: 
     date_status: phase.dateStatus === 'earliest' ? ('earliest' as const) : ('published' as const),
     days_from_today: daysBetween(checkedOn, date),
     extended_until: support.phases.find((other) => other.phase === 'extended')?.until ?? null,
-    move_to: findTarget(product, cycle, checkedOn),
+    move_to: target ? toCycleRef(product, target, checkedOn) : null,
     product_url: product.links.html,
   } satisfies ExpiringEvent;
-}
-
-/** The one release to plan for: the newest, else the newest long-term one, else the replacement. */
-function findTarget(product: Product, cycle: Cycle, checkedOn: string) {
-  const { newest, newestLts, replacement } = findMoveTo(product, cycle, checkedOn);
-  const target = newest ?? newestLts ?? replacement?.cycles[0];
-  return target ? toCycleRef(product, target, checkedOn) : null;
 }
 
 /** The notes on the products of a page, each once. */

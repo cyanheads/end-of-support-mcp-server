@@ -200,6 +200,58 @@ describe('an event', () => {
     const { events } = await list({ products: ['gpt-4o'], ...NEVER });
     expect(events[0]?.move_to).toMatchObject({ name: 'gpt-6-luna', status: 'supported' });
   });
+
+  it('sends a long-term release to the next long-term one', async () => {
+    const { events } = await list({
+      products: ['quarkus 3.33', 'Ubuntu 22.04'],
+      from: '2027-01-01',
+      to: '2027-12-31',
+    });
+    expect(events.map(({ cycle, move_to }) => [cycle, move_to?.name])).toEqual([
+      ['3.33', '3.40'],
+      ['22.04', '26.04'],
+    ]);
+  });
+
+  it('has no target when every later release ends first', async () => {
+    const { events } = await list({ products: ['apache-spark 4.1', 'corretto 25'], ...NEVER });
+    expect(events.map(({ cycle, move_to }) => [cycle, move_to?.name ?? null])).toEqual([
+      ['4.1', '4.2'],
+      ['25', null],
+    ]);
+  });
+
+  it('has a target for extended support only when that one lasts beyond it', async () => {
+    const { data, text } = await callTool(listExpiringTool, {
+      products: ['rabbitmq 4.2', 'EKS 1.33'],
+      phases: ['standard', 'extended'],
+      ...NEVER,
+    });
+    expect(data.events.map((event) => [lineOf(event), event.move_to?.name ?? null])).toEqual([
+      ['2026-07-29 amazon-eks 1.33 standard', '1.37'],
+      // RabbitMQ 4.4 is supported until July 2027, and with extended support until October 2028.
+      ['2026-07-31 rabbitmq 4.2 standard', '4.4'],
+      ['2027-07-29 amazon-eks 1.33 extended', '1.37'],
+      ['2030-06-30 rabbitmq 4.2 extended', null],
+    ]);
+    expect(text.match(/move to: [^;]*/g)).toHaveLength(4);
+    expect(text).toMatch(/\*\*2030-06-30\*\*.*; move to: none named;/);
+    expect(text).toMatch(/\*\*2027-07-29\*\*.*; move to: [^;]*1\.37/);
+  });
+
+  it('has no target for a package its distribution replaces', async () => {
+    const packaged = 'nginx 1.22.1-9+deb12u1';
+    const { events } = await list({ products: [packaged], ...NEVER });
+    expect(events).toMatchObject([{ product: 'nginx', cycle: '1.22', move_to: null }]);
+    // Sent once more as upstream's own build, the release has a target again.
+    for (const products of [
+      [packaged, 'nginx 1.22.1'],
+      ['nginx', packaged],
+    ]) {
+      const { events: both } = await list({ products, ...NEVER, limit: 500 });
+      expect(both.find(({ cycle }) => cycle === '1.22')?.move_to).toMatchObject({ name: '1.31' });
+    }
+  });
 });
 
 describe('order and paging', () => {

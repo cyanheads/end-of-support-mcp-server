@@ -237,6 +237,29 @@ describe('several cycles fit', () => {
     expect(await checkOne('Windows 10')).not.toHaveProperty('move_to');
   });
 
+  it('names the replacement every candidate model shares', async () => {
+    const sonnet = await checkOne('claude-3-5-sonnet');
+    expect(sonnet).toMatchObject({ outcome: 'ambiguous_cycle', candidate_count: 2 });
+    expect(sonnet.move_to).toEqual({
+      replacement: {
+        text: 'claude-sonnet-5-5',
+        cycles: [expect.objectContaining({ name: 'claude-sonnet-5-5' })],
+      },
+    });
+  });
+
+  it.each([
+    'pkg:deb/debian/redis@7-1?distro=debian-12',
+    { product: 'redis', version: '7-1+deb12u1' },
+  ])('has no upstream target when a distribution built the package: %j', async (item) => {
+    const redis = await checkOne(item);
+    expect(redis).toMatchObject({
+      outcome: 'ambiguous_cycle',
+      related: [{ relation: 'packaged_by', product: 'debian', cycle: { name: '12' } }],
+    });
+    expect(redis).not.toHaveProperty('move_to');
+  });
+
   it('lists twenty and counts them all', async () => {
     const ten = await checkOne('Windows 10');
     expect(ten.candidates).toHaveLength(20);
@@ -367,6 +390,20 @@ describe('a miss', () => {
       outcome: 'product_not_found',
       guidance: expect.stringContaining('its support is unknown'),
     });
+  });
+
+  it('names the software and the service when the text does not say that one runs the other', async () => {
+    const { data, text } = await callTool(checkVersionsTool, {
+      items: [{ product: 'PostgreSQL 14, no longer on RDS' }],
+    });
+    expect(data.results).toMatchObject([
+      {
+        outcome: 'product_not_found',
+        product_candidates: [{ product: 'postgresql' }, { product: 'amazon-rds-postgresql' }],
+        guidance: expect.stringContaining('Closest: PostgreSQL, Amazon RDS for PostgreSQL.'),
+      },
+    ]);
+    for (const name of ['`postgresql`', '`amazon-rds-postgresql`']) expect(text).toContain(name);
   });
 
   it('still has the system the text names', async () => {

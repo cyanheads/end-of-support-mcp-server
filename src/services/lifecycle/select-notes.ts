@@ -14,7 +14,7 @@ import {
   getGeneralNote,
   type Note,
 } from './product-notes.js';
-import { LINUX_TAG, type RelatedRecord } from './related-records.js';
+import { isPackaged, LINUX_TAG, type RelatedRecord } from './related-records.js';
 import {
   type CycleSupport,
   listSupported,
@@ -37,19 +37,19 @@ export interface AnswerFacts {
 /** The notes for one answer, in reading order. */
 export function selectNotes(facts: AnswerFacts, checkedOn: string): Note[] {
   const { product, related, replacement, source, status, support } = facts;
-  const isPackaged = related.some(({ relation }) => relation === 'packaged_by');
+  const isPackage = isPackaged(related);
   const isOnLinux = isInstalledOnLinux(related);
   const isImage = source.kind === 'image' && product.category !== 'os';
   const isEarliest = support?.standard.dateStatus === 'earliest';
 
   const conditions: readonly (readonly [GeneralNoteId, boolean])[] = [
-    ['distribution_build', isPackaged],
+    ['distribution_build', isPackage],
     ['host_distribution', isOnLinux],
     [
       'extended_support',
       status === 'extended_only' &&
         !explainsExtendedPhase(product.name) &&
-        !isPackaged &&
+        !isPackage &&
         !isOnLinux,
     ],
     // The note on Claude says what its earliest dates mean.
@@ -75,7 +75,7 @@ export function selectNotes(facts: AnswerFacts, checkedOn: string): Note[] {
  * its old number, so the number says nothing about how current it is.
  */
 export function isDistributionBuild(related: readonly RelatedRecord[]): boolean {
-  return related.some(({ relation }) => relation === 'packaged_by') || isInstalledOnLinux(related);
+  return isPackaged(related) || isInstalledOnLinux(related);
 }
 
 function isInstalledOnLinux(related: readonly RelatedRecord[]): boolean {

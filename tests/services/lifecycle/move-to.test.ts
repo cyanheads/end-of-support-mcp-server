@@ -6,8 +6,15 @@
 
 import { describe, expect, it } from 'vitest';
 import { checkVersion } from '@/mcp-server/tools/shared/version-check.js';
-import { findMoveTo } from '@/services/lifecycle/move-to.js';
-import { hasStandardSupport, readSupport } from '@/services/lifecycle/support-status.js';
+import { findMoveTo, findRenewalTarget } from '@/services/lifecycle/move-to.js';
+import { listPhaseEnds, type PhaseEnd } from '@/services/lifecycle/phase-ends.js';
+import {
+  hasStandardSupport,
+  isLongTerm,
+  PHASES,
+  type Phase,
+  readSupport,
+} from '@/services/lifecycle/support-status.js';
 import { catalogIndex, productNamed, TODAY } from '../../helpers/catalog.js';
 import { cycleOf, namesOf } from '../../helpers/lifecycle.js';
 
@@ -245,6 +252,96 @@ describe('software without a target', () => {
 
     const upstream = checkVersion(catalogIndex(), { product: 'nginx', version: '1.22.1' }, TODAY);
     expect(upstream.check).toMatchObject({ move_to: { newest: { name: '1.31' } } });
+  });
+});
+
+describe('the one release to plan a renewal around', () => {
+  /** The end of one phase of a cycle, as the expiring list holds it. */
+  const endOf = (product: string, cycle: string, phase: Phase): PhaseEnd => {
+    const found = productNamed(product);
+    const scope = new Map([[found, [cycleOf(found, cycle)]]]);
+    const [end] = listPhaseEnds(scope, [phase], TODAY).ends;
+    if (!end) throw new Error(`${product} ${cycle} has no dated end of its ${phase} phase.`);
+    return end;
+  };
+  const renewalOf = (product: string, cycle: string, phase: Phase = 'standard') =>
+    findRenewalTarget(endOf(product, cycle, phase), TODAY)?.name;
+
+  it.each([
+    // Java 27 is the newest, and ends in 2027. Java 25 is the next long-term release, until 2032.
+    ['a long-term release goes to the next one', 'amazon-corretto', '21', '25'],
+    ['a long-term release goes to the next one', 'ubuntu', '22.04', '26.04'],
+    ['a long-term release goes to the next one', 'quarkus-framework', '3.33', '3.40'],
+    ['any other release goes to the newest', 'postgresql', '18', '19'],
+    ['any other release goes to the newest', 'eclipse-temurin', '26', '27'],
+    // Spark 4.3 is the newest, and ends before 4.1 does. 4.2 runs until 2028.
+    ['a newest release that ends first is passed over', 'apache-spark', '4.1', '4.2'],
+    // The end of 5.0 is not published, but it is supported today, and 2.6 ended years ago.
+    ['a long-term release that has ended goes to any supported one', 'wireshark', '2.6', '5.0'],
+    ['an AI model goes to its replacement', 'openai-api-models', 'gpt-4o', 'gpt-6-luna'],
+  ])('%s: %s %s', (_, product, cycle, target) => {
+    expect(renewalOf(product, cycle)).toBe(target);
+  });
+
+  it.each([
+    ['no later release outlasts it', 'amazon-corretto', '25'],
+    ['no later release outlasts it', 'ubuntu', '26.04'],
+    ['the only one that outlasts it came out before it', 'cockroachdb', '26.4'],
+    ['the newest ends on the same day', 'aws-lambda', 'java21'],
+    // The innovation releases before 26.10 were supported for three months each, 9.7 is until 2034.
+    ['a long-term release would go to one without a published end', 'mysql', '9.7'],
+    ['a long-term release would go to one without a published end', 'linux', '6.18'],
+    ['a long-term release would go to one without a published end', 'visual-studio', '17.14'],
+    ['a long-term release would go to one without a published end', 'bind-9', '9.20'],
+  ])('has none when %s: %s %s', (_, product, cycle) => {
+    expect(renewalOf(product, cycle)).toBeUndefined();
+  });
+
+  it('has none for a device', () => {
+    expect(renewalOf('samsung-mobile', 'galaxy-s22')).toBeUndefined();
+  });
+
+  it.each([
+    // Extended support of RabbitMQ 4.4, the newest, ends in 2028, and that of 4.2 in 2030.
+    ['rabbitmq', '4.2', undefined],
+    ['spring-boot', '3.5', undefined],
+    // Free support of both ends sooner than that.
+    ['amazon-eks', '1.33', '1.37'],
+    ['rhel', '8', '10'],
+  ])('lasts beyond extended support when that is what ends: %s %s', (product, cycle, target) => {
+    expect(renewalOf(product, cycle, 'extended')).toBe(target);
+  });
+
+  it('is released later and supported longer, for every end in the catalog', () => {
+    const software = catalogIndex().products.filter(({ hasModels }) => !hasModels);
+    const scope = new Map(software.map((product) => [product, product.cycles]));
+    const wrong: string[] = [];
+    let targets = 0;
+    for (const phaseEnd of listPhaseEnds(scope, PHASES, TODAY).ends) {
+      const { cycle, phase, product, support } = phaseEnd;
+      const target = findRenewalTarget(phaseEnd, TODAY);
+      if (!target) continue;
+      targets++;
+      const { phases, standard } = readSupport(product, target, TODAY);
+      const extended = phases.find((other) => other.phase === 'extended');
+      const isExtended = phase.phase === 'extended';
+      const isOver = isExtended ? phaseEnd.date < TODAY : support.standard.state === 'over';
+      const ends = isExtended ? phaseEnd.date : support.standard.until;
+      const lasts =
+        isExtended && extended && extended.state !== 'not_offered'
+          ? extended.until
+          : standard.until;
+      const isGood =
+        target.releaseDate >= cycle.releaseDate &&
+        standard.state !== 'over' &&
+        (isOver ||
+          (ends !== null && lasts !== null
+            ? lasts > ends
+            : !isLongTerm(cycle, TODAY) || isLongTerm(target, TODAY)));
+      if (!isGood) wrong.push(`${product.name} ${cycle.name} ${phase.phase} -> ${target.name}`);
+    }
+    expect(wrong).toEqual([]);
+    expect(targets).toBeGreaterThan(1000);
   });
 });
 

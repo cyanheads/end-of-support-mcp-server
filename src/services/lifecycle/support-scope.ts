@@ -9,7 +9,7 @@ import { resolve } from '@/services/resolver/resolve.js';
 import type { HostSystem, Resolution } from '@/services/resolver/resolver-types.js';
 import { byName, inCategory, withTag } from '@/services/resolver/search-catalog.js';
 import type { Cycle, Product, SnapshotIndex } from '@/services/snapshot/snapshot-types.js';
-import { findRelated } from './related-records.js';
+import { findRelated, isPackaged } from './related-records.js';
 
 /** What the caller limits the list to. Every limit given has to hold. */
 export interface ScopeRequest {
@@ -47,6 +47,8 @@ export interface SupportScope {
   /** Products by name, each with its cycles in upstream order. */
   readonly cycles: ReadonlyMap<Product, readonly Cycle[]>;
   readonly entries: readonly ScopeEntry[];
+  /** Cycles named only as a distribution's package, which upstream's releases do not replace. */
+  readonly packaged: ReadonlySet<Cycle>;
   readonly unresolved: readonly UnresolvedEntry[];
 }
 
@@ -58,15 +60,20 @@ export function readScope(
   const entries: ScopeEntry[] = [];
   const unresolved: UnresolvedEntry[] = [];
   const named = new Map<Product, Set<Cycle>>();
+  const packaged = new Set<Cycle>();
+  const upstream = new Set<Cycle>();
   const add = (input: string, resolution: Resolution, meanings: readonly Meaning[]) => {
+    const related = findRelated(index, resolution, input);
+    const builds = isPackaged(related) ? packaged : upstream;
     for (const { cycles, product } of meanings) {
       const listed = named.get(product) ?? new Set();
-      for (const cycle of cycles ?? product.cycles) listed.add(cycle);
+      for (const cycle of cycles ?? product.cycles) {
+        listed.add(cycle);
+        builds.add(cycle);
+      }
       named.set(product, listed);
     }
-    const systems = findRelated(index, resolution, input).filter(
-      ({ relation }) => relation !== 'runs_os',
-    );
+    const systems = related.filter(({ relation }) => relation !== 'runs_os');
     entries.push({ input, meanings, systems });
   };
 
@@ -111,6 +118,7 @@ export function readScope(
   return {
     cycles: new Map(covered.map((product) => [product, cyclesInScope(product)])),
     entries,
+    packaged: packaged.difference(upstream),
     unresolved,
   };
 }

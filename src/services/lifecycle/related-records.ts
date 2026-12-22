@@ -26,7 +26,11 @@ export interface RelatedRecord {
 export const LINUX_TAG = 'linux-distribution';
 
 const REBUILD_NOTE =
-  'CentOS, CentOS Stream, AlmaLinux, Rocky Linux, and Oracle Linux packages carry the same tag. If the host runs one of those, check that system instead.';
+  'CentOS, CentOS Stream, AlmaLinux, Rocky Linux, and Oracle Linux packages carry the same tag. If the host runs one of those, check that system instead. EPEL and vendor repositories use it too, and the dates of RHEL do not cover their packages.';
+
+/** What marks a build by the project itself or a third party, made for a distribution's release. */
+const VENDOR_BUILD =
+  /pgdg|\.ngx\b|\.remi\b|nodesource|\b(?:docker-ce|mongodb-org|mysql-community)\b/i;
 
 /** Distributions whose packages carry the `.el` tag of the RHEL release they rebuild. */
 const RHEL_FAMILY: ReadonlySet<string> = new Set([
@@ -114,6 +118,11 @@ export function findRelated(
   ];
 }
 
+/** Whether a distribution built the package, so that its own next release replaces it. */
+export function isPackaged(related: readonly RelatedRecord[]): boolean {
+  return related.some(({ relation }) => relation === 'packaged_by');
+}
+
 type ProductResolution = Extract<Resolution, { product: Product }>;
 
 interface Packager extends HostSystem {
@@ -140,8 +149,7 @@ function findPackager(
   if (product.category === 'os' && !isKernel) return;
   // The version of an identifier is percent-encoded in the input.
   const text = contract(source.kind === 'text' ? input : resolution.version);
-  // PostgreSQL's own packages carry the release they were built for.
-  if (text.includes('pgdg')) return;
+  if (VENDOR_BUILD.test(input)) return;
 
   const named = source.kind === 'purl' ? readDistro(index, source) : undefined;
   if (named) return named;
@@ -182,10 +190,17 @@ interface PackageText {
   readonly comment: string;
 }
 
-/** Cuts out the version. Without a known one, it starts at the first dotted number, or any number. */
+/**
+ * Cuts out the version. Without a known one, it starts at the first dotted number, or else at the
+ * first number that begins a word: `redis 7-1.el9`.
+ */
 function packageText(text: string, installed: string | undefined): PackageText {
-  const known = installed === undefined ? -1 : text.indexOf(installed);
-  const start = known >= 0 ? known : Math.max(text.search(/\d+\.\d/), 0);
+  const starts = [
+    installed === undefined ? -1 : text.indexOf(installed),
+    text.search(/\d+\.\d/),
+    text.search(/(?<![\w-])\d/),
+  ];
+  const start = starts.find((position) => position >= 0) ?? 0;
   const parts = /^(?<build>\S*)(?:\s*\(+(?<comment>[^()]*)\))?/.exec(text.slice(start))?.groups;
   return { build: parts?.build ?? '', comment: parts?.comment ?? '' };
 }
