@@ -13,7 +13,7 @@ Support dates for devices, operating systems, software, cloud services, and AI m
 
 - Dates only. Vulnerabilities, prices, and what a support contract covers come from elsewhere.
 - Computers are tracked by operating system, not by model. Microsoft Surface is the exception.
-- ChromeOS, Synology DSM, SonicOS, Gemini models, home routers other than MikroTik, and most libraries are not in the catalog. `lifecycle_list_reference` topic `coverage` lists the device brands that are.
+- ChromeOS, Synology DSM, SonicOS, Gemini models, home routers (apart from MikroTik RouterOS and OpenWrt), and most libraries are not in the catalog. `lifecycle_list_reference` topic `coverage` lists the device brands that are.
 - The vendor's policy page is the authority. Link `release_policy_url` when a date decides a purchase or an audit.
 
 ## Identifiers
@@ -24,7 +24,7 @@ Support dates for devices, operating systems, software, cloud services, and AI m
 | Cycle name (`10-22h2`, `galaxy-s21-5g`) | `name` in `cycle`, `cycles`, `candidates`, `alternatives`, and `move_to`; `events[].cycle` |
 | CPE, purl, image reference | Pass a scanner's or SBOM's string unchanged as `product`, version included |
 
-Names work in every tool, so nothing has to be looked up first. Send what the person said, unsplit.
+Names work in every tool, so nothing has to be looked up first. Send what the person said, unsplit. The exception is a computer: send its operating system alone, `macOS Big Sur` rather than `MacBook running Big Sur`.
 
 ## Gates
 
@@ -45,7 +45,8 @@ Names work in every tool, so nothing has to be looked up first. Send what the pe
 - **`packaged_by` present: the distribution decides.** It backports fixes under the old version number, so upstream's end date is a false alarm while the distribution release is supported. Report the distribution's dates, checked as an item of its own.
 - **`installed_on` present: ask where the software came from.** From the distribution's packages, the distribution's dates decide. Installed another way, upstream's do.
 - **`behind_latest` is `unknown` for both** on a Linux distribution, because the version number of a distribution's build does not show which fixes it has.
-- **iPhone, iPad, Apple Watch: read `runs_os` in `related` too.** The device record ends when it stops getting new major versions. Apple sometimes patches the last system it runs for longer.
+- **iPhone, iPad, Apple Watch: read `runs_os` in `related` too.** The device record ends when it stops getting new major versions. Apple sometimes patches the last system it runs for longer. To check the installed system, send it as an item of its own: `iOS 15.8` is not a version of the product `iPhone`.
+- **A managed service has its own dates.** Kubernetes on EKS or PostgreSQL on RDS can stay supported, or billed as extended, after the community release has ended. Name the service with the version, and when the person runs something in a cloud without saying how, ask.
 - **An `earliest` date is a floor, not an end.** This includes one that has passed: a Claude model with no scheduled retirement stays `supported` after it. Never write "shut down on" for it.
 - **`product_not_found` is not "unsupported".** Report it as unknown.
 
@@ -59,7 +60,7 @@ Names work in every tool, so nothing has to be looked up first. Send what the pe
 
 **Inventory or SBOM.** Send everything in one `lifecycle_check_versions` call and group the results by `outcome` and `status`. Settle the ambiguous ones from `standard_support`. Resend each identifier that missed by the product's name: the catalog lists few package URLs per product, so a sub-package often misses while its product is there. Report what is left as unknown.
 
-**Renewal calendar.** `lifecycle_list_expiring` takes the installed versions, not only product names, so the list holds only what is in use. Ask for the `standard` and `extended` phases together: the first is when charges or upgrades start, the second when they end. It lists what ends inside the window. An entry whose `scope` row reads `extended_only` with no events is already on extended support, and `lifecycle_check_versions` says until when. Read `undated` before calling a month empty. Prices are not in the data.
+**Renewal calendar.** `lifecycle_list_expiring` takes the installed versions, not only product names, so the list holds only what is in use. Ask for the `standard` and `extended` phases together: the first is when charges or upgrades start, the second when they end. It lists what ends inside the window. An entry whose `scope` row reads `extended_only` with no events is already on extended support, and `lifecycle_check_versions` says until when. Read `undated` ("Cycles without a published end date" in the text) before calling a month empty. Prices are not in the data.
 
 **Java.** `java 17` fits a dozen vendors with different dates. The second line of `java -version` names the vendor, so send the whole output as `version`.
 

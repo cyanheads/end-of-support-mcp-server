@@ -8,7 +8,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { checkVersionsTool } from '@/mcp-server/tools/definitions/check-versions.tool.js';
 import { getProductTool } from '@/mcp-server/tools/definitions/get-product.tool.js';
 import { listExpiringTool } from '@/mcp-server/tools/definitions/list-expiring.tool.js';
+import { nameCycle } from '@/mcp-server/tools/shared/guidance.js';
 import type { SnapshotService } from '@/services/snapshot/snapshot-service.js';
+import { productNamed } from '../helpers/catalog.js';
+import { cycleOf } from '../helpers/lifecycle.js';
 import { loadSnapshotService } from '../helpers/loaded-service.js';
 import { callTool } from '../helpers/tool-calls.js';
 
@@ -22,7 +25,7 @@ afterAll(() => service.stop());
 
 const NOT_FOUND = 'No product in the catalog matched, so its support is unknown.';
 const COMPUTERS =
-  'Computers are checked by operating system, not model. Search with lifecycle_search_products.';
+  'For a computer, send its operating system, not its model. For anything else, search with lifecycle_search_products.';
 const BY_NAME = 'Search for the software by name with lifecycle_search_products.';
 const SEND_VERSION =
   'Send the installed version as version. The products list says where to read it.';
@@ -118,7 +121,7 @@ describe('lifecycle_check_versions', () => {
     [
       'the text names another product',
       ['windows', '10.0.20348.2159'],
-      'The text names Microsoft Windows Server, not Microsoft Windows. Send product "windows-server".',
+      'The text reads like a release of Microsoft Windows Server, not Microsoft Windows. If it is one, send product "windows-server". Otherwise, send the installed version as version. The products list says where to read it.',
     ],
   ])('cycle_not_found: %s', async (_, [product = '', version], guidance) => {
     expect(await guidanceFor(product, version)).toMatchObject({
@@ -163,6 +166,11 @@ describe('lifecycle_check_versions', () => {
       `${NOT_FOUND} The text also names Ubuntu 22.04 'Jammy Jellyfish' (LTS), which is in the catalog. Check that as its own item.`,
     ],
     [
+      'the label of the release repeats the name of its system',
+      'MacBook on macOS Sonoma 14.8.9',
+      `${NOT_FOUND} The text also names Apple macOS 14 (Sonoma), which is in the catalog. Check that as its own item.`,
+    ],
+    [
       'the text names a system without a release',
       'Zoom on Windows',
       `${NOT_FOUND} The text also names Microsoft Windows, which is in the catalog. Check that as its own item with its version.`,
@@ -175,6 +183,24 @@ describe('lifecycle_check_versions', () => {
     ],
   ])('product_not_found: %s', async (_, product, guidance) => {
     expect(await guidanceFor(product)).toMatchObject({ outcome: 'product_not_found', guidance });
+  });
+});
+
+describe('a release named on its own', () => {
+  it.each([
+    ['nodejs', '20', 'Node.js 20 (LTS)'],
+    ['iphone', '12', 'Apple iPhone 12'],
+    ['samsung-mobile', 'galaxy-s22', 'Samsung Mobile Galaxy S22'],
+    // These labels begin with words the product's label ends with.
+    ['macos', '14', 'Apple macOS 14 (Sonoma)'],
+    ['windows-server', '2025', 'Microsoft Windows Server 2025 (LTSC)'],
+    ['redhat-build-of-openjdk', '11', 'Red Hat build of OpenJDK 11'],
+    ['dapr', '1.13', 'Dapr Runtime 1.13'],
+    // The oldest releases of macOS had another name.
+    ['macos', '10.11', 'Apple macOS OS X 10.11 (El Capitan)'],
+  ])('%s %s is %s', (product, cycle, expected) => {
+    const found = productNamed(product);
+    expect(nameCycle(found, cycleOf(found, cycle))).toBe(expected);
   });
 });
 
@@ -213,7 +239,7 @@ describe('unresolved_products of lifecycle_list_expiring', () => {
     [
       'the text names another product',
       'windows 10.0.20348.2159',
-      'The text names Microsoft Windows Server. Send "windows-server".',
+      'The text reads like a release of Microsoft Windows Server, not Microsoft Windows. If it is one, start the entry with "windows-server".',
     ],
     [
       'products are close',

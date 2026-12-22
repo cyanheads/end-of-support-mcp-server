@@ -4,7 +4,7 @@
  */
 
 import { JsonRpcErrorCode } from '@cyanheads/mcp-ts-core/errors';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /** The configuration is parsed once per process, so every case loads the module afresh. */
 async function readConfig(value: string | undefined) {
@@ -14,6 +14,11 @@ async function readConfig(value: string | undefined) {
 }
 
 describe('LIFECYCLE_CLAMP_LIMITS', () => {
+  // Reads the framework from disk once, so the first case does no more than the others.
+  beforeAll(async () => {
+    await import('@/config/server-config.js');
+  });
+
   beforeEach(() => {
     vi.resetModules();
   });

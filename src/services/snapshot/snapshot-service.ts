@@ -4,7 +4,7 @@
  * @module services/snapshot/snapshot-service
  */
 
-import { JsonRpcErrorCode, McpError, serviceUnavailable } from '@cyanheads/mcp-ts-core/errors';
+import { McpError, serviceUnavailable } from '@cyanheads/mcp-ts-core/errors';
 import {
   createCounter,
   fetchWithTimeout,
@@ -255,8 +255,7 @@ function parseJson(body: string): unknown {
   try {
     return JSON.parse(body);
   } catch (cause) {
-    throw new McpError(
-      JsonRpcErrorCode.ServiceUnavailable,
+    throw serviceUnavailable(
       'endoflife.date answered with a body that is not JSON.',
       { sizeChars: body.length },
       { cause },

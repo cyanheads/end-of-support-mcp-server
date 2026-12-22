@@ -62,12 +62,12 @@ const CASES: readonly (readonly [AnyToolDefinition, readonly Record<string, unkn
   ],
   [
     searchProductsTool,
-    [{ text: 'windows 11', limit: 5 }, { text: 'freebsd' }, { tag: 'java-runtime', limit: 40 }],
+    [{ text: 'windows 11', limit: 5 }, { text: 'freebsd' }, { tag: 'java-runtime', limit: 10 }],
   ],
   [
     listExpiringTool,
     [
-      { phases: ['standard', 'extended'], limit: 40 },
+      { phases: ['standard', 'extended'], limit: 10 },
       {
         products: ['Windows 11', 'eclipse-temurin', 'nodejs 20', 'Zoom'],
         phases: ['standard', 'extended'],

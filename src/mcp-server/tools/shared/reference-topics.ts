@@ -140,7 +140,7 @@ const RELATION_TEXT: Record<Relation, string> = {
 
 const MATCHING_RULES = {
   'whole phrases':
-    'product can hold everything at once: name, version, edition, and the system it runs on. A word that neither the product nor its releases explain causes a miss, never a guess.',
+    'product can hold everything at once: name, version, edition, and the system it runs on. A word before the version that neither the product nor its releases explain causes a miss, never a guess. Text after the version is ignored, since pasted output goes on to name other things, unless it names a system or a managed service: PostgreSQL 14 on RDS is read as Amazon RDS. A text that says anything else about a service, such as "no longer on RDS", is a miss that names both.',
   'both fields':
     'version is read together with the version text in product. When the two name different releases, the result is ambiguous.',
   images:
@@ -173,6 +173,12 @@ const ABSENT: readonly { description: string; name: string; words: readonly stri
     words: ['gemini'],
     description:
       'Not in the catalog. The AI model providers listed above are the only ones that are.',
+  },
+  {
+    name: 'home routers',
+    words: ['linksys', 'netgear', 'tplink'],
+    description:
+      "Not in the catalog, apart from MikroTik RouterOS and OpenWrt. Check the maker's own support pages.",
   },
   { name: 'Huawei phones', words: ['huawei'], description: MAKER_ONLY },
   { name: 'SonicWall SonicOS', words: ['sonicos', 'sonicwall'], description: MAKER_ONLY },

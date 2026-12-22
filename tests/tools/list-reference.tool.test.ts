@@ -181,7 +181,13 @@ describe('the catalog topics', () => {
       url: 'https://endoflife.date/samsung-mobile',
     });
     expect(byName.has('claude')).toBe(true);
-    for (const absent of ['ChromeOS', 'Synology DSM', 'Xiaomi phones', 'Huawei phones']) {
+    for (const absent of [
+      'ChromeOS',
+      'Synology DSM',
+      'home routers',
+      'Xiaomi phones',
+      'Huawei phones',
+    ]) {
       expect(byName.has(`not tracked: ${absent}`), absent).toBe(true);
     }
   });

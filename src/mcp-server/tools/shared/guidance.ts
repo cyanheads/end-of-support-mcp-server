@@ -19,11 +19,20 @@ type Outcome<Name extends Resolution['outcome']> = Extract<Resolution, { outcome
 /** Longest quote of the caller's version text. The result repeats the input in full. */
 const QUOTE_LENGTH = 80;
 
-/** Names a cycle on its own: `Node.js 20 (LTS)`. Many labels of models already name the product. */
+/**
+ * Names a cycle on its own: `Node.js 20 (LTS)`. Many labels of models already name the product, and
+ * others begin with the words its label ends with: `Apple macOS` and `macOS 14 (Sonoma)`.
+ */
 export function nameCycle(product: Product, cycle: Cycle): string {
   const own = new Set(words(cycle.label));
-  const isNamed = product.hasModels && words(product.label).some((word) => own.has(word));
-  return isNamed ? cycle.label : `${product.label} ${cycle.label}`;
+  if (product.hasModels && words(product.label).some((word) => own.has(word))) return cycle.label;
+  const labelWords = product.label.split(' ');
+  const cycleWords = cycle.label.split(' ');
+  const start = labelWords.findIndex((_, i) => {
+    const ending = labelWords.slice(i);
+    return ending.every((word, j) => word === cycleWords[j]);
+  });
+  return [...(start < 0 ? labelWords : labelWords.slice(0, start)), ...cycleWords].join(' ');
 }
 
 /**
@@ -66,7 +75,7 @@ export function explainUnresolved(
   if (resolution.outcome === 'cycle_not_found') {
     const { elsewhere, product, version } = resolution;
     return elsewhere
-      ? `The text names ${elsewhere.label}. Send "${elsewhere.name}".`
+      ? `${namesOther(elsewhere, product)} If it is one, start the entry with "${elsewhere.name}".`
       : `${product.label} has no ${cycleNoun(product)} matching "${quote(version)}". Send "${product.name}" for all of them, or call lifecycle_check_versions for the nearest.`;
   }
   const closest = resolution.closest.map(nameProduct).join(', ');
@@ -118,7 +127,7 @@ function explainCycleNotFound({
   version,
 }: Outcome<'cycle_not_found'>): string {
   if (elsewhere) {
-    return `The text names ${elsewhere.label}, not ${product.label}. Send product "${elsewhere.name}".`;
+    return `${namesOther(elsewhere, product)} If it is one, send product "${elsewhere.name}". Otherwise, ${lowerFirst(askForVersion(product))}`;
   }
   const noun = cycleNoun(product);
   return `${product.label} has no ${noun} matching "${quote(version)}". ${nearest.length > 0 ? `candidates holds the nearest ${noun}s. ` : ''}lifecycle_get_product with product "${product.name}", include_ended true, and limit 500 lists all of them.`;
@@ -148,13 +157,18 @@ function explainProductNotFound(
     ? ' Search for the software by name with lifecycle_search_products.'
     : host
       ? ` The text also names ${host.cycle ? nameCycle(host.product, host.cycle) : host.product.label}, which is in the catalog. Check that as its own item${host.cycle ? '' : ' with its version'}.`
-      : ' Computers are checked by operating system, not model. Search with lifecycle_search_products.';
+      : ' For a computer, send its operating system, not its model. For anything else, search with lifecycle_search_products.';
   return `No product in the catalog matched, so its support is unknown.${suggestion}${advice}`;
 }
 
 /** A product with the name to send for it: `Node.js ("nodejs")`. */
 function nameProduct({ label, name }: Product): string {
   return `${label} ("${name}")`;
+}
+
+/** The text can settle it (`linux` with `Debian 12`) or only hint at it (`Windows` with `2019 laptop`). */
+function namesOther(other: Product, product: Product): string {
+  return `The text reads like a ${cycleNoun(other)} of ${other.label}, not ${product.label}.`;
 }
 
 /** What the cycles of a product are called. */
