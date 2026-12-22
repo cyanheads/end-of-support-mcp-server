@@ -1,0 +1,34 @@
+{
+  "name": "end-of-support-mcp-server",
+  "version": "0.1.0",
+  "description": "Check end-of-support dates, status, and upgrade targets for devices, operating systems, and software from endoflife.date via MCP. STDIO or Streamable HTTP.",
+  "author": {
+    "name": "cyanheads",
+    "email": "casey@caseyjhand.com",
+    "url": "https://github.com/cyanheads"
+  },
+  "homepage": "https://github.com/cyanheads/end-of-support-mcp-server#readme",
+  "repository": "https://github.com/cyanheads/end-of-support-mcp-server",
+  "license": "Apache-2.0",
+  "keywords": [
+    "mcp",
+    "mcp-server",
+    "model-context-protocol",
+    "end-of-life",
+    "end-of-support",
+    "lifecycle"
+  ],
+  "mcpServers": "./.codex-plugin/mcp.json",
+  "interface": {
+    "displayName": "end-of-support-mcp-server",
+    "shortDescription": "Check end-of-support dates, status, and upgrade targets for devices, operating systems, and software from endoflife.date via MCP. STDIO or Streamable HTTP.",
+    "longDescription": "Check end-of-support dates, status, and upgrade targets for devices, operating systems, and software from endoflife.date via MCP. STDIO or Streamable HTTP.",
+    "developerName": "cyanheads",
+    "category": "developer-tools",
+    "capabilities": [
+      "Read"
+    ],
+    "websiteURL": "https://github.com/cyanheads/end-of-support-mcp-server",
+    "defaultPrompt": []
+  }
+}
