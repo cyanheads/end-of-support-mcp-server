@@ -19,6 +19,12 @@
 /logs/
 /.cache/
 /.tsbuildinfo*
+**/.DS_Store
+/.mcp.json
+/.storage/
+/data/
+/.wrangler/
+/repomix-output*
 /.github/
 /.vscode/
 /.claude-plugin/

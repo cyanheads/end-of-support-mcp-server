@@ -2,6 +2,7 @@
 # OPERATING SYSTEM FILES
 # =============================================================================
 .DS_Store
+**/.DS_Store
 .DS_Store?
 ._*
 .Spotlight-V100
@@ -154,6 +155,7 @@ logs/
 # =============================================================================
 coverage/
 .nyc_output/
+.vitest/
 
 # =============================================================================
 # CACHE & TEMPORARY FILES
@@ -195,6 +197,10 @@ repomix-output*
 duckdata/
 .claude
 .agents
+.mcp.json
+.storage/
+/data/
+.wrangler
 
 # =============================================================================
 # LOCAL DESIGN NOTES & PROBE DATA

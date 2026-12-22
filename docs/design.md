@@ -755,6 +755,7 @@ src/
       tidy-text.ts, os-release.ts         spellings rewritten before any rule
       find-host.ts                        the system named in the text
       find-service.ts                     the managed service that runs the software
+      locate-services.ts                  finds service names in a text and takes them out
       service-tables.ts
       find-product.ts                     rules 1–3, 5, 7
       find-image.ts, vendor-image.ts      rule 4
@@ -803,7 +804,7 @@ THIRD_PARTY_NOTICES.md
 tests/                                    mirrors src/, plus fixtures/
 ```
 
-Delete the scaffold's echo tool, app tool, resources, prompt, and their tests. Import from the declaring file; no barrels.
+Imports come from the declaring file; there are no barrels.
 
 ## Config
 
@@ -811,7 +812,7 @@ Delete the scaffold's echo tool, app tool, resources, prompt, and their tests. I
 |:--------|:---------|:--------|:------------|
 | `LIFECYCLE_CLAMP_LIMITS` | no | `true` | `z.stringbool()`. `false` rejects a `limit` above the cap instead of lowering it |
 
-Declare it in `server.json` and `manifest.json`. Transport, logging, telemetry, and usage reporting are framework variables. The upstream URL, refresh interval, and timeouts are constants.
+It is declared in `server.json` and `manifest.json`. Transport, logging, telemetry, and usage reporting are framework variables. The upstream URL, refresh interval, and timeouts are constants.
 
 ## Server entry
 
@@ -839,7 +840,7 @@ No `websiteUrl`. The package is `@cyanheads/end-of-support-mcp-server`, the regi
 
 `skills/end-of-support-guide/SKILL.md`, name `end-of-support-guide`, under 150 lines. It carries what descriptions cannot: when a result does not mean what it seems to.
 
-Description: `Gates for answering "is this still supported" with the lifecycle_* tools. Covers ambiguous Windows and phone answers, extended support a home user cannot get, Linux packages with backported fixes, container base images, missing dates, and SBOM misses. Use before calling a device or version safe, unsupported, or due for replacement.`
+Description: `Gates for answering "is this still supported" with the lifecycle_* tools. Covers ambiguous Windows and phone answers, extended support a home user cannot get, Linux packages with backported fixes, container base images, missing and lower-bound dates, AI model retirements, and SBOM misses. Use before calling a device or version safe, unsupported, or due for replacement.`
 
 | Section | Content |
 |:--|:--|
@@ -850,7 +851,7 @@ Description: `Gates for answering "is this still supported" with the lifecycle_*
 
 ## License notice
 
-- `THIRD_PARTY_NOTICES.md` at the root carries the upstream MIT text with "Copyright 2020 endoflife.date contributors" and the repository link. Add it to `files` in `package.json`, copy it in the Dockerfile's production stage, and keep it out of `.mcpbignore`, so it reaches npm, the image, and the bundle.
+- `THIRD_PARTY_NOTICES.md` at the root carries the upstream MIT text with "Copyright 2020 endoflife.date contributors" and the repository link. It is listed in `files` in `package.json`, copied in the Dockerfile's production stage, and absent from `.mcpbignore`, so it reaches npm, the image, and the bundle.
 - `lifecycle_list_reference` topic `data` returns the copyright line and license text, so clients of a hosted server get it too.
 - `tests/fixtures/LICENSE-endoflife.date.txt` sits beside the fixture.
 - Every response has `attribution`; every product has `product_url`.

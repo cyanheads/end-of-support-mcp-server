@@ -19,6 +19,14 @@
     "end-of-support",
     "lifecycle"
   ],
+  "userConfig": {
+    "lifecycle_clamp_limits": {
+      "type": "string",
+      "title": "Lower large limits",
+      "description": "Optional. true (default) lowers a limit above a tool's cap to the cap, with a notice. false rejects it instead.",
+      "default": ""
+    }
+  },
   "mcpServers": {
     "end-of-support-mcp-server": {
       "command": "npx",
@@ -27,7 +35,8 @@
         "@cyanheads/end-of-support-mcp-server"
       ],
       "env": {
-        "MCP_TRANSPORT_TYPE": "stdio"
+        "MCP_TRANSPORT_TYPE": "stdio",
+        "LIFECYCLE_CLAMP_LIMITS": "${user_config.lifecycle_clamp_limits}"
       }
     }
   }
