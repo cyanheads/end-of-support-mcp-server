@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "end-of-support-mcp-server",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Check end-of-life dates, support status, and upgrade targets on endoflife.date for devices, operating systems, software, and AI models via MCP. STDIO or Streamable HTTP.",
   "author": {
     "name": "Casey Hand",

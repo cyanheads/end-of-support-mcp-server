@@ -2,6 +2,10 @@
 
 All notable changes to this project. Each entry links to its full per-version file in [changelog/](changelog/).
 
+## [0.1.2](changelog/0.1.x/0.1.2.md) — 2026-12-22
+
+A patched Exchange Server 2019 is no longer reported as supported. SharePoint and Windows NVIDIA builds match their release, version ranges and lists stand for every release they name, and an item that lists several products names the parts left over in notice.
+
 ## [0.1.1](changelog/0.1.x/0.1.1.md) — 2026-12-22
 
 First release: five read-only tools that answer whether a device, operating system, software release, cloud service, or hosted AI model is still supported, until when, and what to move to, from the endoflife.date catalog over stdio or Streamable HTTP

@@ -1,6 +1,6 @@
 # end-of-support-mcp-server - Directory Structure
 
-Generated on: 2026-12-22 19:29:45
+Generated on: 2026-12-22 23:52:36
 
 ```text
 end-of-support-mcp-server/
@@ -181,10 +181,13 @@ end-of-support-mcp-server/
 │   │   │   ├── find-host.ts
 │   │   │   ├── find-image.ts
 │   │   │   ├── find-model.ts
+│   │   │   ├── find-others.ts
 │   │   │   ├── find-product.ts
 │   │   │   ├── find-runtime.ts
 │   │   │   ├── find-service.ts
 │   │   │   ├── identifiers.ts
+│   │   │   ├── known-words.ts
+│   │   │   ├── list-parts.ts
 │   │   │   ├── locate-services.ts
 │   │   │   ├── name-keys.ts
 │   │   │   ├── normalize.ts
@@ -198,8 +201,10 @@ end-of-support-mcp-server/
 │   │   │   ├── search-catalog.ts
 │   │   │   ├── service-tables.ts
 │   │   │   ├── spelled-text.ts
+│   │   │   ├── suggest-name.ts
 │   │   │   ├── tidy-text.ts
 │   │   │   ├── vendor-image.ts
+│   │   │   ├── version-range.ts
 │   │   │   ├── version-token.ts
 │   │   │   ├── windows-cycles.ts
 │   │   │   └── year-names.ts
@@ -246,6 +251,7 @@ end-of-support-mcp-server/
 │   │   │   └── support-status.test.ts
 │   │   ├── resolver/
 │   │   │   ├── filter-cycles.test.ts
+│   │   │   ├── find-others.test.ts
 │   │   │   ├── hostile-input.test.ts
 │   │   │   ├── installed-version.test.ts
 │   │   │   ├── normalize.test.ts
@@ -257,6 +263,8 @@ end-of-support-mcp-server/
 │   │   │   ├── resolver-cases.test.ts
 │   │   │   ├── resolver-tables.test.ts
 │   │   │   ├── search-catalog.test.ts
+│   │   │   ├── suggest-name.test.ts
+│   │   │   ├── version-range.test.ts
 │   │   │   └── windows-cycles.test.ts
 │   │   └── snapshot/
 │   │       ├── snapshot-index.test.ts
