@@ -129,7 +129,7 @@ ENV NODE_ENV=production
 # OCI image metadata (https://github.com/opencontainers/image-spec/blob/main/annotations.md)
 ARG APP_VERSION
 LABEL org.opencontainers.image.title="end-of-support-mcp-server"
-LABEL org.opencontainers.image.description="Check end-of-support dates, status, and upgrade targets for devices, operating systems, and software from endoflife.date via MCP. STDIO or Streamable HTTP."
+LABEL org.opencontainers.image.description="Check end-of-life dates, support status, and upgrade targets on endoflife.date for devices, operating systems, software, and AI models via MCP. STDIO or Streamable HTTP."
 LABEL org.opencontainers.image.licenses="Apache-2.0"
 LABEL org.opencontainers.image.version="${APP_VERSION}"
 LABEL org.opencontainers.image.source="https://github.com/cyanheads/end-of-support-mcp-server"

@@ -1,6 +1,6 @@
 <div align="center">
   <h1>@cyanheads/end-of-support-mcp-server</h1>
-  <p><b>Check end-of-support dates, status, and upgrade targets for devices, operating systems, and software from endoflife.date via MCP. STDIO or Streamable HTTP.</b>
+  <p><b>Check end-of-life dates, support status, and upgrade targets on endoflife.date for devices, operating systems, software, and AI models via MCP. STDIO or Streamable HTTP.</b>
   <div>5 Tools</div>
   </p>
 </div>
@@ -19,22 +19,28 @@
 
 </div>
 
+<div align="center">
+
+**Public Hosted Server:** [https://end-of-support.caseyjhand.com/mcp](https://end-of-support.caseyjhand.com/mcp)
+
+</div>
+
 ---
 
 ## Overview
 
-Support lifecycle data from [endoflife.date](https://endoflife.date). Ask whether a phone, operating system, software release, cloud service, or hosted AI model is still supported, until when, and what to move to, using the words you already have. Runs as a stdio process or a local Streamable HTTP server, with no API key. Ships the `end-of-support-guide` agent skill (`skill://end-of-support-guide/SKILL.md`), which covers when a result does not mean what it seems to.
+Support end dates for devices, operating systems, software, cloud services, and hosted AI models, from [endoflife.date](https://endoflife.date), a community-maintained catalog of about 490 products. Ask whether something is still supported, until when, and what to move to, in the words you already have. Use it to check one phone or PC, or to audit an inventory, a container stack, or an SBOM. Runs as a stdio process, a local Streamable HTTP server, or the public hosted endpoint above, with no API key. Ships the `end-of-support-guide` agent skill (`skill://end-of-support-guide/SKILL.md`), which covers when a result does not mean what it seems to.
 
 Answers from `lifecycle_check_versions` on 2026-12-22:
 
 | Sent as `product` | Answer |
 |:---|:---|
 | `Galaxy S21` | Galaxy S21 5G, `ended`: security updates stopped on 2026-02-21 |
-| `Windows 10 Home` | `ambiguous_cycle`: all 14 releases it can mean have lost standard support, so no version is needed to say so |
-| `node:20-alpine` | Node.js 20, `extended_only`: security support ended on 2026-04-30, and only commercial support remains. Alpine Linux is reported as the base image |
-| `pkg:deb/debian/postgresql-15@15.5-0+deb12u1?distro=debian-12` (an SBOM line) | PostgreSQL 15, `supported` until 2027-11-11 upstream, packaged by Debian 12, whose own dates decide (standard support until 2028-06-30) |
+| `Windows 10 Home` | `ambiguous_cycle`, but all 14 releases it can mean have lost standard support, so the exact version is not needed to say so. Move to Windows 11 26H2 |
+| `node:20-alpine` | Node.js 20, `extended_only`: security support ended on 2026-04-30, and only commercial support remains. Move to Node.js 26. Alpine Linux is reported as the base image |
+| `pkg:deb/debian/postgresql-15@15.5-0+deb12u1?distro=debian-12` (an SBOM line) | PostgreSQL 15, `supported` until 2027-11-11 upstream, but packaged by Debian 12, whose own dates decide (standard support until 2028-06-30) |
 
-The data is maintained by the endoflife.date community, not by the vendors. The server checks for a new copy once a day. Some releases have no end date, which is reported as missing and never as unlimited support. The catalog records support dates only, not vulnerabilities or prices, and tracks computers by operating system rather than model (Microsoft Surface is the exception). The vendor's own policy page, linked from each product that has one, is the authority.
+The dates are the endoflife.date community's reading of vendor pages, and the server checks for a new copy once a day. The vendor's own policy page, linked for most products, is the authority. A release without a published end date is reported that way, never as supported forever. The catalog holds support dates only, not vulnerabilities or prices, and tracks computers by operating system rather than model (Microsoft Surface is the exception).
 
 ### Tools
 
@@ -52,15 +58,16 @@ The data is maintained by the endoflife.date community, not by the vendors. The 
 
 - `items` takes 1–500 of `{ product, version? }`, answered in order. `product` (up to 300 characters) is a name, alias, device model, whole phrase, container image, CPE, or purl; `version` (up to 1,000) is a version, codename, build, edition, model, or pasted version-command output
 - Each result has an `outcome` (`matched`, `ambiguous_cycle`, `version_needed`, `cycle_not_found`, `ambiguous_product`, `product_not_found`); a match adds `status` (`supported`, `maintenance`, `extended_only`, `ended`), per-phase dates, `latest`, `behind_latest`, and `move_to`. A miss is a result, not an error
-- An ambiguous answer lists up to 20 `candidates` and sets `standard_support` when they all agree; `related` names the distribution, base image, or host system the input shows
+- An ambiguous answer lists up to 20 `candidates` and sets `standard_support` when they all agree; `related` names the distribution, base image, or host system the input shows, and the newest system an iPhone, iPad, or Apple Watch runs
+- A range (`>=18`, `^3.9`) or a list of versions returns every release it allows, never one of its ends as the installed version. Each item is one product: in `PostgreSQL 14, Redis 6, Adobe Reader` only the first is checked, and `notice` names the parts left over, whether or not the catalog has them
 
 ---
 
 ### `lifecycle_get_product` <sub>tool</sub>
 
-- `product` in any form `lifecycle_check_versions` accepts; `cycle_filter` narrows long lists such as phone models; ended cycles are left out unless `include_ended` is `true`, and `include_identifiers` adds CPE, purl, and Repology identifiers
+- `product` in any form `lifecycle_check_versions` accepts, where a version (`python 3.8`) lists only the cycles it means; `cycle_filter` narrows long lists such as phone models; ended cycles are left out unless `include_ended` is `true`, and `include_identifiers` adds CPE, purl, and Repology identifiers
 - 25 cycles per page by default, up to 500, continued with `next_offset`
-- Returns the product's own phase names, release policy and iCalendar links, `cycle_counts` by status, and each cycle's dates, latest patch, and source-specific `custom` fields
+- `outcome` is `found`, `ambiguous_product`, or `product_not_found`. A found product has its own phase names, release policy and iCalendar links, `cycle_counts` by status, and each cycle's dates, latest patch, and source-specific `custom` fields
 
 ---
 
@@ -74,8 +81,8 @@ The data is maintained by the endoflife.date community, not by the vendors. The 
 
 ### `lifecycle_list_expiring` <sub>tool</sub>
 
-- `from` and `to` (`YYYY-MM-DD`) default to today and 90 days after `from`; `phases` (`active`, `standard`, `extended`) defaults to `standard`. Narrow with `category`, `tag`, or up to 500 `products`, where a version limits an entry to the releases it means
-- 25 events per page by default, up to 2,500
+- `from` and `to` (`YYYY-MM-DD`) default to today and 90 days after `from`; `phases` (`active`, `standard`, `extended`) defaults to `standard`. Narrow with `category`, `tag`, or up to 500 `products`, where a version limits an entry to the releases it means. A malformed or reversed window fails as `invalid_window`
+- 25 events per page by default, up to 2,500. Each has the phase, its `date` and `date_status`, `extended_until`, and the `move_to` release to plan for, when there is one
 - Releases with no published end date cannot appear: they are counted in `undated_count`, and named in `undated` when `products` is sent. `scope` shows how each entry was read, and `unresolved_products` what was not found
 
 ---
@@ -91,8 +98,8 @@ Built on [`@cyanheads/mcp-ts-core`](https://github.com/cyanheads/mcp-ts-core): s
 
 endoflife.date-specific:
 
-- One in-memory copy of the catalog answers every call, revalidated daily. If a refresh fails, the last copy keeps serving and responses say how old it is
-- Reads phone models, Windows builds and editions, container images, CPEs, purls, `os-release` lines, and pasted version-command output
+- One in-memory copy of the catalog answers every call, revalidated daily. If a refresh fails, the last copy keeps serving and responses say how old it is. Before a first copy loads, calls that need it fail with the retryable `snapshot_unavailable`
+- Reads phone models, Windows builds and editions, SQL Server, Exchange, and SharePoint builds, container images, CPEs, purls, `os-release` lines, and pasted version-command output
 - Tells upstream software from a Linux distribution's backported package, and a managed service such as Amazon EKS or RDS from the community release it runs
 - Text it cannot fully explain is a miss that can name the closest product, rather than a guess
 
@@ -105,7 +112,13 @@ Agent-friendly output:
 
 ## Getting started
 
-Add it to Claude Code:
+Connect to the hosted instance, no install:
+
+```sh
+claude mcp add --transport http end-of-support-mcp-server https://end-of-support.caseyjhand.com/mcp
+```
+
+Or run it locally:
 
 ```sh
 claude mcp add end-of-support-mcp-server -- npx -y @cyanheads/end-of-support-mcp-server

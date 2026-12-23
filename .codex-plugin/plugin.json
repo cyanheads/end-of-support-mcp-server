@@ -1,7 +1,7 @@
 {
   "name": "end-of-support-mcp-server",
   "version": "0.1.1",
-  "description": "Check end-of-support dates, status, and upgrade targets for devices, operating systems, and software from endoflife.date via MCP. STDIO or Streamable HTTP.",
+  "description": "Check end-of-life dates, support status, and upgrade targets on endoflife.date for devices, operating systems, software, and AI models via MCP. STDIO or Streamable HTTP.",
   "author": {
     "name": "cyanheads",
     "email": "casey@caseyjhand.com",
@@ -21,7 +21,7 @@
   "mcpServers": "./.codex-plugin/mcp.json",
   "interface": {
     "displayName": "end-of-support-mcp-server",
-    "shortDescription": "Check end-of-support dates, status, and upgrade targets for devices, operating systems, and software from endoflife.date via MCP. STDIO or Streamable HTTP.",
+    "shortDescription": "Check end-of-life dates, support status, and upgrade targets on endoflife.date for devices, operating systems, software, and AI models via MCP. STDIO or Streamable HTTP.",
     "longDescription": "Answers whether a phone, operating system, software release, cloud service, or hosted AI model is still supported, until when, and what to move to, using the endoflife.date catalog. Check up to 500 items in one call, written the way you have them: a device model, \"Windows 10 Home\", a container image, a CPE, or a purl. Other tools browse one product's releases, search the catalog, and list support that ends in a date window. Read-only, with no API key. The data is community-maintained, and some end dates are not published.",
     "developerName": "cyanheads",
     "category": "developer-tools",

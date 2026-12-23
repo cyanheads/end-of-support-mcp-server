@@ -1,12 +1,18 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.cyanheads/end-of-support-mcp-server",
-  "description": "Check end-of-support dates, status, and upgrade targets for devices, OSes, and software.",
+  "description": "Check end-of-life dates, support status, and upgrades for devices, OSes, software, and AI models.",
   "repository": {
     "url": "https://github.com/cyanheads/end-of-support-mcp-server",
     "source": "github"
   },
   "version": "0.1.1",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://end-of-support.caseyjhand.com/mcp"
+    }
+  ],
   "packages": [
     {
       "registryType": "npm",

@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "end-of-support-mcp-server",
   "version": "0.1.1",
-  "description": "Check end-of-support dates, status, and upgrade targets for devices, operating systems, and software from endoflife.date via MCP. STDIO or Streamable HTTP.",
+  "description": "Check end-of-life dates, support status, and upgrade targets on endoflife.date for devices, operating systems, software, and AI models via MCP. STDIO or Streamable HTTP.",
   "author": {
     "name": "cyanheads"
   },
