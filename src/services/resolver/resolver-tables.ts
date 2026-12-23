@@ -6,16 +6,22 @@
 
 /** Names people use that the source lacks, by product. A name the source has always wins. */
 export const PRODUCT_ALIASES: ReadonlyMap<string, readonly string[]> = new Map([
-  ['amazon-linux', ['amzn']],
+  ['amazon-linux', ['amzn', 'aws linux']],
   ['amazon-aurora-mysql', ['aurora mysql']],
   ['amazon-aurora-postgresql', ['aurora postgresql', 'aurora postgres']],
-  ['amazon-elasticache-redis', ['elasticache redis']],
+  ['amazon-elasticache-redis', ['elasticache redis', 'elasticache redis oss']],
+  ['amazon-glue', ['aws glue']],
   ['amazon-rds-mariadb', ['rds mariadb']],
   ['amazon-rds-mysql', ['rds mysql']],
   ['amazon-rds-postgresql', ['rds postgresql', 'rds postgres']],
+  ['artifactory', ['jfrog artifactory']],
   ['aws-lambda', ['lambda']],
+  ['big-ip', ['f5 big ip']],
+  ['bind-9', ['bind', 'isc bind', 'isc bind 9']],
+  ['dependency-track', ['owasp dependency track']],
   ['docker-engine', ['docker', 'docker ce']],
   ['dotnet', ['.net core', 'dot net', 'asp.net core']],
+  ['eclipse-temurin', ['adoptium temurin']],
   ['erlang', ['erlang/otp']],
   ['fortios', ['fortigate fortios']],
   ['ibm-db2', ['db2']],
@@ -34,14 +40,39 @@ export const PRODUCT_ALIASES: ReadonlyMap<string, readonly string[]> = new Map([
   ],
   ['macos', ['os x', 'mac os', 'mac os x']],
   ['mssqlserver', ['sql server', 'ms sql', 'ms sql server']],
-  ['nexus', ['nexus repository manager']],
+  ['mulesoft-runtime', ['mule', 'mule esb']],
+  [
+    'nexus',
+    [
+      'nexus repository manager',
+      'sonatype nexus',
+      'sonatype nexus repository',
+      'sonatype nexus repository manager',
+    ],
+  ],
+  [
+    'nvidia',
+    [
+      'nvidia display driver',
+      'nvidia gpu display driver',
+      'nvidia gpu driver',
+      'nvidia graphics driver',
+    ],
+  ],
   ['openai-api-models', ['openai']],
   ['opensuse', ['opensuse leap']],
   ['oracle-database', ['oracle db']],
+  ['pangp', ['globalprotect']],
   ['panos', ['pan os']],
+  ['proxmox-ve', ['proxmox virtual environment']],
+  ['red-hat-openshift', ['openshift container platform', 'red hat openshift container platform']],
   ['rhel', ['ubi', 'universal base image', 'red hat universal base image']],
+  // MikroTik's switch system has a name of its own, SwOS.
+  ['routeros', ['mikrotik']],
   ['rust', ['rustc']],
   ['sles', ['suse linux enterprise']],
+  ['suse-linux-micro', ['sle micro', 'suse linux enterprise micro']],
+  ['ubuntu', ['canonical ubuntu']],
   ['windows', ['win']],
   ['windows-server', ['windows nt server']],
 ]);
@@ -117,6 +148,14 @@ export const JAVA_VENDOR_MARKERS: readonly (readonly [pattern: RegExp, product: 
 export const ORACLE_JDK_RUNTIME =
   /\bjava\(tm\) se runtime environment \(build (?:1\.[5-8]|9|[1-9]\d)[\d._]*[-+]/i;
 
+/**
+ * A release of Oracle Database under the vendor's name alone: `oracle 19c`, `oracle 11g r2`. Nothing
+ * else of Oracle's in the source puts a letter behind the number, but Application Server 10g and
+ * WebLogic 12c do, so every other word has to be the database's. Expects contracted text.
+ */
+export const ORACLE_DATABASE =
+  /^oracle \d{1,2}(?:ai|c|g|i)(?: (?:database|db|edition|ee|enterprise|express|r\d|se2?|standard|xe|\d+(?:\.\d+)+))*$/;
+
 /** Spellings of a vendor tag. A tag without an entry is spelled with spaces for hyphens. */
 export const VENDOR_SPELLINGS: ReadonlyMap<string, readonly string[]> = new Map([
   ['amazon', ['amazon', 'aws']],
@@ -157,7 +196,6 @@ export const PURL_PACKAGES: ReadonlyMap<string, readonly string[]> = new Map([
   [
     'angular',
     [
-      'pkg:npm/@angular/core',
       'pkg:npm/@angular/common',
       'pkg:npm/@angular/compiler',
       'pkg:npm/@angular/compiler-cli',
@@ -168,9 +206,39 @@ export const PURL_PACKAGES: ReadonlyMap<string, readonly string[]> = new Map([
       'pkg:npm/@angular/platform-browser-dynamic',
     ],
   ],
+  ['ansible-core', ['pkg:pypi/ansible-core']],
+  ['apache-camel', ['pkg:maven/org.apache.camel/camel-core']],
+  ['apache-cassandra', ['pkg:maven/org.apache.cassandra/cassandra-all']],
+  ['apache-hadoop', ['pkg:maven/org.apache.hadoop/hadoop-common']],
+  // The number behind the underscore is the release of Scala the package is built for.
+  [
+    'apache-kafka',
+    [
+      'pkg:maven/org.apache.kafka/kafka-clients',
+      'pkg:maven/org.apache.kafka/kafka_2.12',
+      'pkg:maven/org.apache.kafka/kafka_2.13',
+    ],
+  ],
+  ['apache-lucene', ['pkg:maven/org.apache.lucene/lucene-core']],
+  [
+    'apache-spark',
+    ['pkg:maven/org.apache.spark/spark-core_2.12', 'pkg:maven/org.apache.spark/spark-core_2.13'],
+  ],
+  [
+    'dotnet',
+    [
+      'pkg:nuget/Microsoft.AspNetCore.App.Ref',
+      'pkg:nuget/Microsoft.EntityFrameworkCore',
+      'pkg:nuget/Microsoft.NETCore.App.Ref',
+    ],
+  ],
   ['electron', ['pkg:npm/electron']],
   ['go', ['pkg:golang/stdlib']],
+  ['jekyll', ['pkg:gem/jekyll']],
+  ['laravel', ['pkg:composer/illuminate/support']],
   ['log4j', ['pkg:maven/org.apache.logging.log4j/log4j-api']],
+  ['plone', ['pkg:pypi/plone', 'pkg:pypi/Products.CMFPlone']],
+  ['quarkus-framework', ['pkg:maven/io.quarkus/quarkus-core']],
   [
     'rails',
     [
@@ -185,6 +253,8 @@ export const PURL_PACKAGES: ReadonlyMap<string, readonly string[]> = new Map([
     ],
   ],
   ['react', ['pkg:npm/react-dom']],
+  ['shopware', ['pkg:composer/shopware/core']],
+  ['solr', ['pkg:maven/org.apache.solr/solr-core']],
   ['spring-framework', ['pkg:maven/org.springframework/spring-webflux']],
   [
     'symfony',
@@ -218,6 +288,7 @@ export const CPE_PRODUCTS: ReadonlyMap<string, string> = new Map([
   ['apple:mac_os_x', 'macos'],
   ['apple:watchos', 'watchos'],
   ['cisco:ios_xe', 'cisco-ios-xe'],
+  ['isc:bind', 'bind-9'],
   ['microsoft:.net_core', 'dotnet'],
   ['microsoft:.net_framework', 'dotnetfx'],
   ['microsoft:internet_explorer', 'internet-explorer'],
@@ -492,7 +563,30 @@ export const SEPARATE_PRODUCT_WORDS: ReadonlyMap<string, ReadonlySet<string>> = 
 export const SEPARATE_MAC_EDITIONS: ReadonlySet<string> = new Set(['office', 'visual-studio']);
 
 /** Products whose cycles are looked up by build number, with the build of each cycle in `latest`. */
-export const BUILD_NUMBERED: ReadonlySet<string> = new Set(['msexchange', 'mssqlserver']);
+export const BUILD_NUMBERED: ReadonlySet<string> = new Set([
+  'msexchange',
+  'mssqlserver',
+  'sharepoint',
+]);
+
+/**
+ * Where the builds of a release begin, from Microsoft's own lists. The source records only the newest
+ * build of each release, so one it has not caught up with would read as the release behind it.
+ */
+export const FIRST_BUILDS: ReadonlyMap<string, ReadonlyMap<string, readonly number[]>> = new Map([
+  ['msexchange', new Map([['subscription', [15, 2, 2562]]])],
+  ['mssqlserver', new Map([['13.0-sp3-acp', [13, 0, 7000]]])],
+  [
+    'sharepoint',
+    new Map([
+      ['2019', [16, 0, 10337]],
+      ['subscription', [16, 0, 14326]],
+    ]),
+  ],
+]);
+
+/** Products whose versions for Windows count on from the number of their branch: `582.99` is R580. */
+export const BRANCH_NUMBERED: ReadonlySet<string> = new Set(['nvidia']);
 
 /** Products read by the Windows rules. */
 export const WINDOWS_FAMILY: ReadonlySet<string> = new Set([

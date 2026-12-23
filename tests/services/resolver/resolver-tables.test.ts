@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { cpeKey, parseCpe } from '@/services/resolver/identifiers.js';
+import { cpeKey, isPurl, parseCpe, parsePurl } from '@/services/resolver/identifiers.js';
 import {
   BUILD_NUMBERED,
   CPE_PRODUCTS,
@@ -112,6 +112,17 @@ describe('server tables', () => {
       expect(outline(id)).toMatchObject({ outcome: 'version_needed', product });
     },
   );
+
+  it('no package is one upstream records', () => {
+    const recorded = new Set(
+      catalogBody().result.flatMap(({ identifiers }) =>
+        identifiers.filter(({ id }) => isPurl(id)).map(({ id }) => parsePurl(id).base),
+      ),
+    );
+    expect(recorded.has('pkg:npm/react')).toBe(true);
+    const listed = [...PURL_PACKAGES.values()].flat();
+    expect(listed.filter((id) => recorded.has(parsePurl(id).base))).toEqual([]);
+  });
 
   it.each([...IMAGE_REPOSITORIES])('the image %s is %s', (path, product) => {
     expect(outline(`${path}:latest`)).toMatchObject({ outcome: 'version_needed', product });

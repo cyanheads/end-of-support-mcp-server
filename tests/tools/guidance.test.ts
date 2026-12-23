@@ -26,9 +26,13 @@ afterAll(() => service.stop());
 const NOT_FOUND = 'No product in the catalog matched, so its support is unknown.';
 const COMPUTERS =
   'For a computer, send its operating system, not its model. For anything else, search with lifecycle_search_products.';
-const BY_NAME = 'Search for the software by name with lifecycle_search_products.';
+const BY_NAME =
+  "Search for the software by name with lifecycle_search_products. A package with version numbers of its own does not follow that product's dates.";
 const SEND_VERSION =
   'Send the installed version as version. The products list says where to read it.';
+const UNLISTED =
+  "The text names a managed service, and the catalog has no dates for this software there. The provider sets them, and they can differ from the project's own, so check the provider's page.";
+const UNKNOWN_HERE = 'Its support is unknown here.';
 const PICK_ONE =
   'Several products use this name. Pick from product_candidates and send its product value.';
 const JAVA_OUTPUT =
@@ -66,12 +70,32 @@ describe('lifecycle_check_versions', () => {
     [
       'one candidate is only partly named',
       'galaxy fold 4',
-      'The words fit only Samsung Mobile Galaxy Z Fold4, but do not fully name it. If that is what this is, send version "galaxy-z-fold4".',
+      'The words fit only Samsung Mobile Galaxy Z Fold4, but do not match its name exactly. If that is what this is, send version "galaxy-z-fold4".',
+    ],
+    [
+      'one release stands apart',
+      'Visual Studio 2019',
+      'Of these releases, only 2019 - 16.11 has standard support. The other 11 have lost it. Send the installed version as version.',
+    ],
+    [
+      'half of them have support',
+      'redis 6',
+      `The answer depends on the release: 1 of 2 still has standard support. ${SEND_VERSION}`,
+    ],
+    [
+      'the installed version is the same for every candidate',
+      'Mule Runtime 4.9.16',
+      'The answer depends on the release: 1 of 2 still has standard support. The version number is the same for each, so send the name with it as version: "4.9 LTS" or "4.9 Edge".',
+    ],
+    [
+      'the version is a range',
+      'python >=3.8,<3.11',
+      `A range or a list is not an installed version. All 3 releases these words can mean have lost standard support. For exact dates: ${SEND_VERSION.replace('Send', 'send')}`,
     ],
     [
       'there are more than twenty candidates',
       'Windows 10',
-      `The answer depends on the release: 3 of 28 still have standard support. ${SEND_VERSION} 20 of 28 are listed. lifecycle_get_product with product "windows", include_ended true, and limit 500 lists every release.`,
+      `Of these releases, only 10 21H2 IoT (LTS), 10 21H2 (E) (LTS), 10 1809 (E) (LTS) have standard support. All 3 are long-term releases (LTS or LTSC). The other 25 have lost it. ${SEND_VERSION} 20 of 28 are listed. lifecycle_get_product with product "windows", include_ended true, and limit 500 lists every release.`,
     ],
   ])('ambiguous_cycle: %s', async (_, product, guidance) => {
     expect(await guidanceFor(product)).toMatchObject({ outcome: 'ambiguous_cycle', guidance });
@@ -175,6 +199,10 @@ describe('lifecycle_check_versions', () => {
       'Zoom on Windows',
       `${NOT_FOUND} The text also names Microsoft Windows, which is in the catalog. Check that as its own item with its version.`,
     ],
+    // The dates of the project are not those of the service, so its name is nothing to send.
+    ['a service has no dates here', 'PostgreSQL 14 on Cloud SQL', `${UNLISTED} ${UNKNOWN_HERE}`],
+    ['a service lacks the software', 'SQL Server 2019 on RDS', `${UNLISTED} ${UNKNOWN_HERE}`],
+    ['the service is not the one tracked', 'EKS Anywhere 1.27', `${UNLISTED} ${UNKNOWN_HERE}`],
     ['it is a CPE', 'cpe:2.3:a:zoom:zoom:5.0', `${NOT_FOUND} ${BY_NAME}`],
     [
       'it is a purl that holds a tracked name',
@@ -251,6 +279,7 @@ describe('unresolved_products of lifecycle_list_expiring', () => {
       'Zoom',
       'No product in the catalog matched. Search with lifecycle_search_products.',
     ],
+    ['a service has no dates here', 'PostgreSQL 14 on Cloud SQL', UNLISTED],
   ])('%s', async (_, input, guidance) => {
     const { data } = await callTool(listExpiringTool, { products: [input] });
     expect(data.unresolved_products).toEqual([{ input, guidance }]);

@@ -44,7 +44,7 @@ const CASES: readonly (readonly [AnyToolDefinition, readonly Record<string, unkn
       { items: ['Windows 10 Home'] },
       { items: ['claude'] },
       // Products that share a name, with one cycle or several.
-      { items: ['Oracle 19c', { product: 'java', version: '17' }] },
+      { items: ['Oracle 19', { product: 'java', version: '17' }] },
       // A system underneath, with a remark on the evidence.
       { items: [{ product: 'linux', version: '4.18.0-513.el8' }, 'nginx on FreeBSD 15.1'] },
     ],
@@ -56,7 +56,7 @@ const CASES: readonly (readonly [AnyToolDefinition, readonly Record<string, unkn
       // Sales dates, custom fields, and a note.
       { product: 'iphone', include_ended: true, limit: 2, offset: 20 },
       { product: 'Java 17' },
-      { product: 'Oracle 19c' },
+      { product: 'Oracle 19' },
       { product: 'claude', limit: 2 },
     ],
   ],

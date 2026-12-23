@@ -1,0 +1,34 @@
+/**
+ * @fileoverview Tells whether a text says nothing beyond the products it is read for: a version, a
+ * detail of the install, or a word the products and their releases are named with.
+ * @module services/resolver/known-words
+ */
+
+import type { Product } from '@/services/snapshot/snapshot-types.js';
+import { LINK_WORDS } from './locate-services.js';
+import { fold, looksLikeVersion, words } from './normalize.js';
+import { EDITION_WORDS, FLOATING_WORDS, JAVA_WORDS, QUALIFIERS } from './resolver-tables.js';
+
+/** Whether every word is a version, a detail of the install, or a word the products are named with. */
+export function isKnownText(
+  text: string,
+  products: readonly Product[],
+  alsoKnown: ReadonlySet<string> = new Set(),
+): boolean {
+  const isKnown = (word: string) =>
+    looksLikeVersion(word) ||
+    alsoKnown.has(word) ||
+    LINK_WORDS.has(word) ||
+    QUALIFIERS.has(word) ||
+    FLOATING_WORDS.has(word) ||
+    JAVA_WORDS.has(word) ||
+    products.some(
+      ({ name, terms }) =>
+        terms.nameWords.has(word) ||
+        terms.vocabulary.has(word) ||
+        EDITION_WORDS.get(name)?.has(word) === true,
+    );
+  return fold(text)
+    .split(/[\s(),;:="'[\]@/]+/)
+    .every((token) => isKnown(token) || words(token).every(isKnown));
+}

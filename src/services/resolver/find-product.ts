@@ -28,17 +28,26 @@ import {
   modelTokens,
   words,
 } from './normalize.js';
-import { type HitDetails, TEXT, toIdentifierHit, toMiss, toProductHit } from './product-hit.js';
+import {
+  type HitDetails,
+  TEXT,
+  toIdentifierHit,
+  toMiss,
+  toProductHit,
+  withSystem,
+} from './product-hit.js';
 import { readCycle, readCycles } from './read-cycle.js';
 import {
   CPE_PRODUCTS,
   CYCLE_ALIASES,
+  CYCLE_PREFIXES,
   EDITION_WORDS,
   FLOATING_WORDS,
   JAVA_GROUP_NAMES,
   JAVA_VENDOR_MARKERS,
   JAVA_WORDS,
   MODEL_NOISE,
+  ORACLE_DATABASE,
   ORACLE_JDK_RUNTIME,
   QUALIFIERS,
   SEPARATE_MAC_EDITIONS,
@@ -46,12 +55,16 @@ import {
   SYSTEM_PURL_TYPES,
 } from './resolver-tables.js';
 import type { InputForm, ProductHit } from './resolver-types.js';
+import { splitRange } from './version-range.js';
 import { findByYear, isYearName, needsYear, orServer, suggestByYear } from './year-names.js';
 
 const MAX_NAME_WORDS = 5;
 
 /** A vendor with more products than this says nothing about which one is meant. */
 const MAX_VENDOR_PRODUCTS = 12;
+
+/** A part of a name, up to a space or to a sign that can stand in front of a version. */
+const NAME_PIECE = /[^\s,;:/()<>=~^!|&–—-]+/g;
 
 const IMAGE_TAG = /^\w[\w.-]*$/;
 
@@ -61,15 +74,50 @@ const MISS: ProductHit = { kind: 'none', closest: [] };
 export function findProduct(index: SnapshotIndex, text: string, version: string): ProductHit {
   if (isCpe(text)) return findCpe(index, text, version);
   if (isPurl(text)) return findPurl(index, text, version);
+  const listed = findPackageVersion(index, text, version);
+  if (listed) return listed;
+  // The rules for phrases take the text apart at the signs that make a range of it.
+  const ranged = version === '' ? splitRange(text, findNameEnd(index, text)) : undefined;
+  if (ranged) return findProduct(index, ranged.name, ranged.range);
   const exact = index.names.get(compact(text));
   if (exact) {
     const products = exact.map((product) => orServer(index, product, version));
     return toNamedHit(index, products, text, { phrase: '', source: TEXT, version });
   }
+  const database = index.byName.get('oracle-database');
+  if (database && ORACLE_DATABASE.test(contract(joinText(text, version)))) {
+    const phrase = text.slice('oracle'.length).trim();
+    return toProductHit([database], { phrase, source: TEXT, version });
+  }
   return findImage(index, text, version) ?? findPhrase(index, text, version);
 }
 
+/** Where the longest name at the front of a text ends: behind the 9 in `BIND 9, 9.18.24`. */
+function findNameEnd(index: SnapshotIndex, text: string): number {
+  const pieces = [...text.matchAll(NAME_PIECE)];
+  const keyAt = (at: number) => pieces[at] && compact(pieces[at][0]);
+  const keys = nameKeysAt(index, keyAt, 0, pieces.length);
+  const last = pieces[keys.findLastIndex((key) => index.names.has(key))];
+  return last ? last.index + last[0].length : 0;
+}
+
 /* ---------- identifiers ---------- */
+
+/**
+ * `node@20.11.0` and `@angular/core@15.2.0`, as npm and Homebrew print an installed package. The name is
+ * the product's own or that of its npm package. Undefined for any other name before the sign.
+ */
+function findPackageVersion(
+  index: SnapshotIndex,
+  text: string,
+  version: string,
+): ProductHit | undefined {
+  const parts = /^(?<name>(?:@[^@/\s]+\/)?[^@/:\s]+)@(?<number>v?\d[^@\s]*)$/.exec(text)?.groups;
+  if (!parts?.name || !parts.number) return;
+  const products =
+    index.names.get(compact(parts.name)) ?? index.purl.get(`pkg:npm/${parts.name.toLowerCase()}`);
+  return products && toProductHit(products, { phrase: parts.number, source: TEXT, version });
+}
 
 function findCpe(index: SnapshotIndex, text: string, version: string): ProductHit {
   const cpe = parseCpe(text);
@@ -96,8 +144,13 @@ function findCpe(index: SnapshotIndex, text: string, version: string): ProductHi
       /^mac/.test(cpe.targetSoftware) && listed.some(({ name }) => SEPARATE_MAC_EDITIONS.has(name));
     const rest = joinText(update, isForMac ? 'for mac' : '');
     const own = cpe.version ? { phrase: joinText(cpe.version, rest), version } : undefined;
-    const details = own ?? { phrase: '', version: joinText(version, rest) };
-    return toIdentifierHit(index, listed, { ...details, source });
+    const details = { ...(own ?? { phrase: '', version: joinText(version, rest) }), source };
+    const [product] = listed;
+    return toIdentifierHit(
+      index,
+      listed,
+      product ? withSystem(product, details, cpe.targetSoftware) : details,
+    );
   }
   return { kind: 'none', closest: index.names.get(compact(cpe.product.replace(/_/g, ' '))) ?? [] };
 }
@@ -172,6 +225,7 @@ function findPhrase(index: SnapshotIndex, text: string, version: string): Produc
   }
   const pieces = splitPieces(index, text);
   const closest: Product[] = [];
+  const turnedDown = new Set<Product>();
   let unmatchedModel: ProductHit | undefined;
   let devices: ModelSearch | undefined;
   const findDevices = () => {
@@ -204,6 +258,9 @@ function findPhrase(index: SnapshotIndex, text: string, version: string): Produc
       if (findModel(product, phrase).kind !== 'none') return hit;
       if (isExplained(product, phrase) || namesUnknownModel(product, phrase))
         unmatchedModel ??= hit;
+    } else if (turnedDown.has(product)) {
+      // `BIND 9 Exporter 0.7` is no BIND 9, so it is no release 9 of `BIND` either.
+      continue;
     } else if (isExplained(product, phrase) && !isSeparateProduct(product, phrase)) {
       if (!findsCycle(readCycle(index, product, phrase, version))) {
         const models = findDevices();
@@ -215,6 +272,8 @@ function findPhrase(index: SnapshotIndex, text: string, version: string): Produc
       return toProductHit(products, details);
     }
     closest.push(...products);
+    // Without a version of its own the rest only describes the product: `SQLite 3 database`.
+    if (/\d/.test(rest)) turnedDown.add(product);
   }
 
   const models = findDevices();
@@ -325,6 +384,7 @@ function isExplained(
   alsoKnown: ReadonlySet<string> = new Set(),
 ): boolean {
   const { names, vocabulary } = product.terms;
+  const prefix = CYCLE_PREFIXES.get(product.name);
   // The name of a cycle can hold another product's: `dotnet8` of AWS Lambda.
   if (namesCycle(product, phrase)) return true;
   for (const token of contract(phrase).split(/[\s/]+/)) {
@@ -332,6 +392,8 @@ function isExplained(
     if (word === '') continue;
     const joined = names.find((name) => word.startsWith(name));
     if (looksLikeVersion(word) || CYCLE_ALIASES.get(product.name)?.has(word)) return true;
+    // `pc.7.3.1.18` is a version of Prism Central as `pc.7.3` is the name of its cycle.
+    if (prefix && word.startsWith(prefix) && /^\d/.test(word.slice(prefix.length))) return true;
     if (joined && /^[-/]?v?\d/.test(word.slice(joined.length))) return true;
     const isKnown =
       QUALIFIERS.has(word) ||

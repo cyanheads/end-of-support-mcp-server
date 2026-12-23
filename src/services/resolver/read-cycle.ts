@@ -101,13 +101,23 @@ function readFields(index: SnapshotIndex, product: Product, fields: Fields): Cyc
   ) {
     return oneOf(either);
   }
+  if (named.length > 0 && isSystemVersion(product, version, fromVersion)) return fromPhrase;
   if (together.kind === 'matched') return together;
   // Words without a number may only describe the product, so the version can stand alone.
   if (named.length === 0 && fromVersion.kind === 'matched' && !/\d/.test(phrase)) {
     return fromVersion;
   }
-  // The phrase names a cycle, and the version is something else, such as a phone's system version.
+  // The phrase names a cycle, and the version is something else.
   return findsCycle(together) ? together : named.length > 0 ? oneOf(named) : together;
+}
+
+/**
+ * Whether the version of a device is that of its system, as an inventory of phones lists it: `iOS 18`,
+ * or `18.1`, which no model is called. A whole number may be another model, `17` beside `iPhone 12`.
+ */
+function isSystemVersion({ category }: Product, version: string, hit: CycleHit): boolean {
+  if (category !== 'device' || hit.kind !== 'none') return false;
+  return hit.elsewhere?.category === 'os' || /^v?\d+(?:\.\d+)+$/i.test(version.trim());
 }
 
 /** Whether a cycle fits the text of a hit: it is what the text names, or something more exact. */

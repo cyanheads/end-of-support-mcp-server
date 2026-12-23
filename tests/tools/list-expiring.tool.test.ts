@@ -565,6 +565,39 @@ describe('the notice', () => {
     );
   });
 
+  it('covers both lines of a release that a version number cannot tell apart', async () => {
+    const { events, scope } = await list({
+      products: ['Mule Runtime 4.9.16'],
+      from: '2026-02-01',
+      to: '2028-03-01',
+    });
+    expect(events.map(lineOf)).toEqual([
+      '2026-02-28 mulesoft-runtime 4.9 standard',
+      '2028-02-29 mulesoft-runtime 4.9-lts standard',
+    ]);
+    expect(scope?.[0]?.cycles).toEqual(['4.9-lts', '4.9']);
+  });
+
+  it('covers every release a range allows', async () => {
+    const { scope } = await list({ products: ['node >=22'] });
+    expect(scope?.[0]?.cycles).toEqual(['26', '25', '24', '23', '22']);
+  });
+
+  it('names what an entry lists behind its first product', async () => {
+    const { notice, scope } = await list({ products: ['nginx 1.18, postgres 12'] });
+    expect(scope?.[0]?.products).toEqual(['nginx']);
+    expect(notice?.split('\n')[0]).toBe(
+      'Each entry of products is read as one product. These parts of entries were left out: "postgres 12". Send every product among them as an entry of its own.',
+    );
+  });
+
+  it('names what stands behind a product the catalog lacks', async () => {
+    const products = ['Zoom 5, Redis 6', 'nginx 1.18'];
+    const { notice, unresolved_products: unresolved } = await list({ products });
+    expect(unresolved?.map(({ input }) => input)).toEqual(['Zoom 5, Redis 6']);
+    expect(notice).toContain('These parts of entries were left out: "Redis 6".');
+  });
+
   it.each([
     ['that release', 'ubuntu 20.04', false],
     ['the whole system', 'ubuntu', false],

@@ -14,7 +14,10 @@ export interface CpeName {
   readonly version: string;
 }
 
-/** A package URL, with everything but the version in lowercase. */
+/**
+ * A package URL, with everything but the version in lowercase. PyPI reads `ansible_core`,
+ * `ansible.core`, and `ansible-core` as one name (PEP 503), so its names carry hyphens here.
+ */
 export interface PackageUrl {
   /** `pkg:type/namespace/name`, decoded, without version, qualifiers, or subpath. */
   readonly base: string;
@@ -44,6 +47,11 @@ export function isPurl(text: string): boolean {
 /** Whether the text is an identifier a scanner writes, and not a name: a CPE or a package URL. */
 export function isIdentifier(text: string): boolean {
   return isCpe(text) || isPurl(text);
+}
+
+/** The identifiers of a pasted list. Neither kind holds a space, or the start of another one. */
+export function splitIdentifiers(text: string): string[] {
+  return text.split(/[\s,;]+(?=cpe:|pkg:)/i);
 }
 
 /** Reads a CPE 2.2 URI or 2.3 formatted string. The part (`a`, `o`, `h`) is ignored. */
@@ -85,7 +93,8 @@ export function parsePurl(text: string): PackageUrl {
     .toLowerCase()
     .split('/')
     .filter((segment) => segment !== '');
-  const path = segments.join('/');
+  const joined = segments.join('/');
+  const path = type === 'pypi' ? joined.replace(/[-_.]+/g, '-') : joined;
 
   const distro = qualifiers.get('distro')?.toLowerCase();
   const repository = qualifiers
@@ -97,7 +106,7 @@ export function parsePurl(text: string): PackageUrl {
   return {
     type,
     path,
-    name: segments.at(-1) ?? '',
+    name: path.slice(path.lastIndexOf('/') + 1),
     base: `pkg:${type}/${path}`,
     version: hasVersion ? decode(packagePath.slice(versionMark + 1)) : '',
     ...(distro && { distro }),

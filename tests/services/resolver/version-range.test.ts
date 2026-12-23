@@ -1,0 +1,253 @@
+/**
+ * @fileoverview Tests for version texts that name a range or a list, as `package.json`,
+ * `pyproject.toml`, and inventory cells hold them. None of them is an installed version, so none is
+ * ever answered with one of its ends. Numbers in pasted output are not a range.
+ * @module tests/services/resolver/version-range.test
+ */
+
+import { describe, expect, it } from 'vitest';
+import { outline, resolveText } from '../../helpers/resolution.js';
+
+/** The releases of Python 3 in the frozen catalog from one to another, newest first. */
+const python = (from: number, to: number) =>
+  Array.from({ length: to - from + 1 }, (_, i) => `3.${to - i}`);
+
+describe('a version text that allows several releases', () => {
+  it.each<[string, string, string[]]>([
+    ['python', '>=3.8,<3.12', python(8, 11)],
+    ['python', '>= 3.8, < 3.12', python(8, 11)],
+    ['python', '>=3.8 <3.12', python(8, 11)],
+    ['python', '>=3.8.5,<3.11.4', python(8, 11)],
+    ['python', '>=3.8,<3.11.0', python(8, 10)],
+    ['python', '^3.9', python(9, 15)],
+    ['python', '~=3.12', python(12, 15)],
+    ['python', '3.12+', python(12, 15)],
+    ['python', '≥3.12', python(12, 15)],
+    ['python', '3.12 or later', python(12, 15)],
+    ['python', '3.12 and up', python(12, 15)],
+    ['python', 'at least 3.12', python(12, 15)],
+    ['python', '3.8 - 3.11', python(8, 11)],
+    ['python', '3.8 to 3.11', python(8, 11)],
+    ['python', 'between 3.8 and 3.11', python(8, 11)],
+    ['python', '3.8–3.11', python(8, 11)],
+    ['nodejs', '18 - 20.11', ['20', '19', '18']],
+    ['windows-server', '2012 R2 - 2019', ['2019', '2016', '2012-r2', '2012']],
+    ['python', '3.8, 3.9', python(8, 9)],
+    ['python', 'Python 3.8, Python 3.9', python(8, 9)],
+    ['python', '3.8 | 3.9', python(8, 9)],
+    ['php', '^7.4 || ^8.4', ['8.6', '8.5', '8.4', '7.4']],
+    ['nodejs', '18.x || 20.x || >=24', ['26', '25', '24', '20', '18']],
+    ['postgresql', '12-15', ['15', '14', '13', '12']],
+    ['ubuntu', '20.04, 22.04', ['22.04', '20.04']],
+    ['ubuntu', '20.04 or 22.04', ['22.04', '20.04']],
+    ['ubuntu', '20.04 LTS / 22.04 LTS', ['22.04', '20.04']],
+    ['nodejs', '18, 20 and 22', ['22', '20', '18']],
+    ['windows-server', '2016/2019', ['2019', '2016']],
+    ['windows-server', '2012 R2, 2016', ['2016', '2012-r2']],
+    ['mssqlserver', '2019 or 2022', ['16.0', '15.0']],
+    ['mssqlserver', '>=2019', ['17.0', '16.0', '15.0']],
+    ['iphone', '12/13', ['13', '12']],
+    ['dotnet', 'net6.0;net8.0', ['8', '6']],
+    ['dotnet', 'netcoreapp3.1;net6.0', ['6', '3.1']],
+  ])('%s %s is every one of them', (product, version, cycles) => {
+    const found = outline(product, version);
+    expect(found).toMatchObject({ outcome: 'ambiguous_cycle', product });
+    expect(found.cycles?.toSorted()).toEqual(cycles.toSorted());
+    expect(resolveText(product, version)).toMatchObject({ isRange: true });
+  });
+
+  it('leaves out the release a bound excludes', () => {
+    expect(outline('django', '> 3.2').cycles).not.toContain('3.2');
+    expect(outline('django', '> 3.2').cycles).toContain('4.0');
+    expect(outline('django', '> 3.2.1').cycles).toContain('3.2');
+    expect(outline('nodejs', '<18').cycles).not.toContain('18');
+    expect(outline('nodejs', '<=18').cycles).toContain('18');
+  });
+
+  it('holds every release on both sides of Windows 10 and 11', () => {
+    const { cycles } = outline('windows', '10/11');
+    expect(cycles).toEqual(expect.arrayContaining(['10-22h2', '11-24h2-w']));
+    expect(cycles).not.toContain('8.1');
+  });
+
+  it.each([
+    ['node >=18', 'nodejs', '18', '26'],
+    ['django>=3.2,<5', 'django', '3.2', '4.2'],
+    ['Python 3.8 or later', 'python', '3.8', '3.15'],
+    ['python3.8+', 'python', '3.8', '3.15'],
+    ['Windows Server 2016/2019', 'windows-server', '2016', '2019'],
+    ['Ubuntu 20.04, 22.04', 'ubuntu', '20.04', '22.04'],
+    ['Python 3.8 - 3.11', 'python', '3.8', '3.11'],
+    ['PostgreSQL 12 – 15', 'postgresql', '12', '15'],
+    ['Windows Server 2012 R2 - 2019', 'windows-server', '2012-r2', '2019'],
+    ['kubernetes >=1.33 on EKS', 'amazon-eks', '1.33', '1.35'],
+    ['"node": ">=18"', 'nodejs', '18', '26'],
+    ['"node": ">=18",\n"npm": ">=6"', 'nodejs', '18', '26'],
+  ])('is read behind the name too: %s', (text, product, first, last) => {
+    const found = outline(text);
+    expect(found).toMatchObject({ outcome: 'ambiguous_cycle', product });
+    expect(found.cycles).toEqual(expect.arrayContaining([first, last]));
+  });
+
+  it.each([
+    ['BIND 9 >=9.18', 'bind-9', ['9.21', '9.20', '9.18']],
+    ['BIND 9: 9.16, 9.18', 'bind-9', ['9.18', '9.16']],
+    ['log4j 1.2, 2.17', 'log4j', ['2', '1']],
+    ['typo3>=13', 'typo3', ['14', '13']],
+    ['Neo4j 5.25, 5.26', 'neo4j', ['5.26', '5.25']],
+    ['PHP 8 or 8.1', 'php', ['8.6', '8.5', '8.4', '8.3', '8.2', '8.1', '8.0']],
+    ['PHP 8, 8.1, 8.2', 'php', ['8.6', '8.5', '8.4', '8.3', '8.2', '8.1', '8.0']],
+  ])('is read behind a name with a number too: %s', (text, product, cycles) => {
+    expect(outline(text)).toEqual({ outcome: 'ambiguous_cycle', product, cycles });
+  });
+
+  it('is read for every product of a shared name', () => {
+    const { candidates, outcome } = outline('java', '>=21');
+    expect(outcome).toBe('ambiguous_product');
+    expect(candidates?.['eclipse-temurin']).toEqual(expect.arrayContaining(['21', '25']));
+  });
+
+  it('has no release when it allows none', () => {
+    expect(outline('nodejs', '>=99')).toMatchObject({
+      outcome: 'cycle_not_found',
+      nearest: ['26'],
+    });
+  });
+});
+
+describe('a range within one release', () => {
+  it.each([
+    ['react', '^17.0.2', '17'],
+    ['nodejs', '~18.12', '18'],
+    ['nodejs', '>=18.12 <19', '18'],
+    ['rails', '~> 6.1.4', '6.1'],
+    ['python', '3.8.1, 3.8.10', '3.8'],
+  ])('%s %s matches it, without an installed version', (product, version, cycle) => {
+    const found = outline(product, version);
+    expect(found).toMatchObject({ outcome: 'matched', product, cycle });
+    expect(found).not.toHaveProperty('installed');
+  });
+
+  it.each(['==3.2.18', '= 3.2.18', '===3.2.18'])('%s is one exact version', (version) => {
+    expect(outline('django', version)).toMatchObject({
+      outcome: 'matched',
+      cycle: '3.2',
+      installed: '3.2.18',
+    });
+  });
+});
+
+describe('numbers that are no range', () => {
+  it.each([
+    ['visual-studio', '2022 17.8.3', '17.8'],
+    ['erlang', '26 [erts-14.2.1]', '26'],
+    ['linux', '5.15.0-91-generic', '5.15'],
+    ['linux', '5.15.0-91', '5.15'],
+    ['postgresql', '15.5-0', '15'],
+    ['postgresql', '16-1', '16'],
+    ['postgresql', '14.12 on x86_64-pc-linux-gnu, compiled by gcc (Debian 12.2.0-14)', '14'],
+    ['php', 'PHP 8.1.2 (cli)  Zend Engine v4.1.2, with Zend OPcache v8.1.2, Copyright (c)', '8.1'],
+    ['ibm-aix', '7200-05', '7.2.5'],
+    ['docker', '24.0.7, build afdd53b', '24.0'],
+    ['docker', '24.0.7, 1.43', '24.0'],
+    ['haproxy', '2.8.3-86e043a 2023/09/07', '2.8'],
+    ['temurin', '17.0.9+9', '17'],
+    ['mssqlserver', '2019, 15.0.4326.1', '15.0'],
+    ['Fairphone', '3+', '3+'],
+    ['windows', '10-22h2', '10-22h2'],
+  ])('%s %s', (product, version, cycle) => {
+    expect(outline(product, version)).toMatchObject({ outcome: 'matched', cycle });
+  });
+
+  it('a release of Windows behind a hyphen', () => {
+    const { cycles = [] } = outline('windows', '10-1809');
+    expect(cycles.length).toBeGreaterThan(0);
+    expect(cycles.every((name) => name.startsWith('10-1809'))).toBe(true);
+  });
+
+  it.each([
+    ['Windows 10 – 22H2', '10-22h2', '10'],
+    ['Visual Studio 2022 - 17.14', '17.14', '17.14'],
+    ['SQL Server 2019 - 15.0', '15.0', '15.0'],
+    ['SQL Server 2019 - 15.0.4430', '15.0', '15.0.4430'],
+    ['Exchange 2019 - 15.2.1544', '2019', '15.2.1544'],
+    ['Neo4j - 5.26', '5.26', '5.26'],
+    ['RHEL 8 - 8.10', '8', '8.10'],
+    ['macOS 14 - 14.5', '14', '14.5'],
+    ['Kubernetes v1.33.5-eks-3025e55', '1.33', '1.33.5'],
+  ])('a dash inside the name of one release: %s', (text, cycle, installed) => {
+    expect(outline(text)).toMatchObject({ outcome: 'matched', cycle, installed });
+  });
+
+  it.each([
+    ['BIND 9, 9.18.24', 'bind-9', '9.18'],
+    ['BIND 9 - 9.18.24', 'bind-9', '9.18'],
+    ['log4j/2.17.1', 'log4j', '2'],
+    ['Apache Log4j, 2.17.1', 'log4j', '2'],
+    ['TYPO3 - 12.4', 'typo3', '12'],
+    ['typo3; 12.4.20', 'typo3', '12'],
+    ['neo4j, 5.26', 'neo4j', '5.26'],
+    ['pgadmin4 – 9', 'pgadmin', '9'],
+    ['flux2/2.10.2', 'flux', '2.10'],
+    ['sqlite3, 3.45.1', 'sqlite', '3'],
+    ['Veeam Backup for Microsoft 365, 8', 'veeam-backup-for-microsoft-365', '8'],
+    ['veeam-backup-365, 5.0.3.1063', 'veeam-backup-for-microsoft-365', '5'],
+  ])('a number that belongs to the name: %s', (text, product, cycle) => {
+    expect(outline(text)).toMatchObject({ outcome: 'matched', product, cycle });
+  });
+
+  it.each([
+    ['PHP 8, 8.1.30', '8.1', '8.1.30'],
+    ['PHP 8/8.1', '8.1', '8.1'],
+    ['Python 3; 3.12.4', '3.12', '3.12.4'],
+    ['PHP v8, v8.1.30', '8.1', '8.1.30'],
+    ['PHP 8.1.30, 8', '8.1', '8.1.30'],
+    ['Horizon 7, 7.13.3', '7', '7.13.3'],
+    ['Redis 6.2 / 6', '6.2', '6.2'],
+    ['PostgreSQL 14.5, 14', '14', '14.5'],
+    ['Windows 10, 19045', '10-22h2', '10'],
+    ['Visual Studio 2019, 16.11.3', '16.11', '16.11.3'],
+    ['SQL Server 2019, 15.0.4316.3', '15.0', '15.0.4316.3'],
+    ['Exchange 2016, 15.1.2507.6', '2016', '15.1.2507.6'],
+    ['Windows Server 2019, 1809', '2019', '2019'],
+    ['Windows Server 2019, version 1809', '2019', '2019'],
+    ['Windows Server Core 2016 / 1607', '2016', '2016'],
+  ])('a release and another form of it: %s', (text, cycle, installed) => {
+    expect(outline(text)).toMatchObject({ outcome: 'matched', cycle, installed });
+  });
+
+  it.each([
+    ['Debian 11, 5.10.0', '11'],
+    ['Ubuntu 20.04, 5.4.0', '20.04'],
+    ['Node 18, 9.8', '18'],
+  ])('a longer number behind the version, which may be of something else: %s', (text, cycle) => {
+    expect(outline(text)).toMatchObject({ outcome: 'matched', cycle });
+  });
+
+  it.each([
+    ['RHEL', '8.6, 4.18', '8', '8.6'],
+    ['RHEL', '9.2, 5.14', '9', '9.2'],
+    ['Debian', '11.7, 5.10', '11', '11.7'],
+    ['Debian', '11, 5.10.0', '11', '11'],
+  ])(
+    'a number past the newest build of its release: %s %s',
+    (product, version, cycle, installed) => {
+      const answer = { outcome: 'matched', cycle, installed };
+      expect(outline(`${product} ${version}`)).toMatchObject(answer);
+      expect(outline(product, version)).toMatchObject(answer);
+    },
+  );
+
+  it.each([
+    ['Windows Server 2016, 1809', ['1809-sac', '2016']],
+    ['Windows Server 2019 or 1809', ['1809-sac', '2019']],
+    ['Couchbase Server 4.6, 5.0', ['5.0', '4.6']],
+    // Neither has a build recorded.
+    ['FileMaker 19.6, 2026', ['2026', '19.6']],
+    ['Tomcat 9.0.58, 11.0.18', ['11.0', '9.0']],
+    ['Tomcat 9.0.999, 11.0.1', ['11.0', '9.0']],
+    ['RHEL 8.6, 4.8', ['8', '4']],
+  ])('two releases are a list: %s', (text, cycles) => {
+    expect(outline(text)).toMatchObject({ outcome: 'ambiguous_cycle', cycles });
+  });
+});

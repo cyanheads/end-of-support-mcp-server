@@ -24,6 +24,7 @@ import {
   listSupported,
   readSupport,
 } from '@/services/lifecycle/support-status.js';
+import { findOthers, findOthersInVersion } from '@/services/resolver/find-others.js';
 import { joinText } from '@/services/resolver/normalize.js';
 import { resolve } from '@/services/resolver/resolve.js';
 import type { MatchedBy, Resolution } from '@/services/resolver/resolver-types.js';
@@ -208,6 +209,8 @@ export interface VersionAnswer {
   /** The result without its position and input, so equal items can share it. */
   readonly check: Omit<VersionCheck, 'index' | 'input'>;
   readonly notes: readonly Note[];
+  /** Parts of the item that the result says nothing about: `Redis 6`. */
+  readonly others: readonly string[];
   /** The product found and those related to it. */
   readonly products: readonly Product[];
 }
@@ -237,6 +240,12 @@ export function checkVersion(
   return {
     products: [...(product ? [product] : []), ...related.map((record) => record.product)],
     notes,
+    others: [
+      ...new Set([
+        ...findOthers(index, text, found),
+        ...(version === undefined ? [] : findOthersInVersion(index, version, found)),
+      ]),
+    ],
     check: {
       outcome: found.outcome,
       ...(product && { product: product.name, product_label: product.label }),

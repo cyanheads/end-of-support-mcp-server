@@ -48,6 +48,7 @@ import {
   type SupportStatus,
 } from '@/services/lifecycle/support-status.js';
 import { filterCycles, searchWords } from '@/services/resolver/filter-cycles.js';
+import { findOthers } from '@/services/resolver/find-others.js';
 import { resolve } from '@/services/resolver/resolve.js';
 import type { Resolution } from '@/services/resolver/resolver-types.js';
 import type { Cycle, Product } from '@/services/snapshot/snapshot-types.js';
@@ -131,7 +132,9 @@ export const getProductTool = tool(TOOL, {
       .trim()
       .min(1)
       .max(300)
-      .describe('Product name, alias, CPE, purl, or image, e.g. "nodejs", "Samsung Mobile".'),
+      .describe(
+        'Product name, alias, CPE, purl, or image, e.g. "nodejs", "Samsung Mobile". A version in it ("python 3.8") lists only the cycles it means, unless cycle_filter is sent.',
+      ),
     cycle_filter: optionalText(z.string().trim().max(100)).describe(
       'Words that must all appear in a cycle\'s name, label, or codename, e.g. "s21", "jammy". A number covers the releases under it ("3" finds 3.14), a patch number finds its release, and Windows editions such as "ltsc" and "home" work too.',
     ),
@@ -191,9 +194,10 @@ export const getProductTool = tool(TOOL, {
   async handler(input, ctx) {
     const { checkedOn, describe, index } = await readCatalog(ctx.signal);
     const resolution = resolve(index, input.product);
+    const leftOver = explainLeftOver(findOthers(index, input.product, resolution));
     if (!('product' in resolution)) {
       const candidates = toProductCandidates(resolution, checkedOn);
-      ctx.enrich(describe([]));
+      ctx.enrich(describe(leftOver));
       return {
         outcome: resolution.outcome,
         ...(candidates.length > 0 && { product_candidates: candidates }),
@@ -211,14 +215,14 @@ export const getProductTool = tool(TOOL, {
       cycle,
       support: readSupport(product, cycle, checkedOn),
     }));
-    const wanted =
-      input.cycle_filter === undefined
-        ? undefined
-        : new Set(filterCycles(index, product, input.cycle_filter));
+    const named = input.cycle_filter === undefined ? listNamedCycles(resolution) : undefined;
+    const chosen =
+      input.cycle_filter === undefined ? named : filterCycles(index, product, input.cycle_filter);
+    const wanted = chosen && new Set(chosen);
     const matching = wanted ? rows.filter(({ cycle }) => wanted.has(cycle)) : rows;
-    const listed = input.include_ended
-      ? matching
-      : matching.filter(({ support }) => support.status !== 'ended');
+    const open = matching.filter(({ support }) => support.status !== 'ended');
+    // Whoever asks for Python 3.8 by name wants to see it, ended or not.
+    const listed = input.include_ended || (named && open.length === 0) ? matching : open;
     const page = cutPage(ctx, listed, {
       tool: TOOL,
       rows: 'cycles',
@@ -227,12 +231,15 @@ export const getProductTool = tool(TOOL, {
       offset: input.offset,
     });
 
-    const unusedVersion = explainUnusedVersion(resolution, input.include_ended, checkedOn);
+    const versionUse = named
+      ? `"${resolution.version}" in product was used as the filter. Send product "${product.name}"${input.include_ended ? '' : ' and include_ended true'} for all ${product.cycles.length} cycles.`
+      : explainUnusedVersion(resolution, input.include_ended, checkedOn);
     const omitted = explainOmitted(product, input.cycle_filter, matching.length, listed.length);
     ctx.enrich(
       describe([
-        ...(unusedVersion ? [unusedVersion] : []),
+        ...(versionUse ? [versionUse] : []),
         ...(omitted ? [omitted] : []),
+        ...leftOver,
         ...page.notices,
       ]),
     );
@@ -314,6 +321,15 @@ function readSales(
   };
 }
 
+/** The cycles that version text beside the product's name means. Undefined when it means none. */
+function listNamedCycles(
+  resolution: Extract<Resolution, { product: Product }>,
+): readonly Cycle[] | undefined {
+  if (resolution.version === '') return;
+  if (resolution.outcome === 'matched') return [resolution.cycle, ...resolution.alternatives];
+  return resolution.outcome === 'ambiguous_cycle' ? resolution.cycles : undefined;
+}
+
 /** Says that version text beside the product's name was left aside, and how to use it. */
 function explainUnusedVersion(
   resolution: Extract<Resolution, { product: Product }>,
@@ -327,6 +343,15 @@ function explainUnusedVersion(
   const { cycle } = resolution;
   const isHidden = !includesEnded && readSupport(product, cycle, checkedOn).status === 'ended';
   return `${unused} Send cycle_filter "${cycle.name}"${isHidden ? ' and include_ended true' : ''} for that ${product.hasModels ? 'model' : 'release'}, or check it with lifecycle_check_versions.`;
+}
+
+/** Names what the text lists behind the product it was read as. */
+function explainLeftOver(others: readonly string[]): string[] {
+  return others.length === 0
+    ? []
+    : [
+        `product is read as one product. These parts of it were left out: ${others.map((other) => `"${other}"`).join(', ')}. Call again for every product among them.`,
+      ];
 }
 
 /** Says which cycles the result leaves out, and which input brings them back. */

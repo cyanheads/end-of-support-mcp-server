@@ -22,6 +22,7 @@ import {
   modelTokens,
   nameWords,
   numericParts,
+  withEachLetterLeftOut,
   words,
 } from '@/services/resolver/normalize.js';
 import {
@@ -83,6 +84,8 @@ export function buildSnapshotIndex(input: {
       ...SERVICE_NAMES.keys(),
       ...[...YEAR_NAMES.keys()].map(compact),
     ]),
+    misspellings: indexMisspellings(byKey.keys()),
+    codenameOwners: indexCodenames(products),
     vendors: indexVendors(products, vendorTags),
     ...indexIdentifiers(products, byName),
   };
@@ -381,6 +384,29 @@ function listStarts(keys: readonly string[]): Set<string> {
   );
 }
 
+function indexMisspellings(names: Iterable<string>): Map<string, string[]> {
+  const bySpelling = new Map<string, string[]>();
+  for (const name of names) {
+    for (const spelling of withEachLetterLeftOut(name)) addTo(bySpelling, spelling, name);
+  }
+  return bySpelling;
+}
+
+/** A shorter word is too common to stand for the codename it begins. */
+const MIN_CODENAME_WORD = 3;
+
+function indexCodenames(products: readonly Product[]): MutableIndex {
+  const owners: MutableIndex = new Map();
+  for (const product of products) {
+    for (const { words: name } of product.terms.codenames) {
+      const short = name.findIndex((word) => word.length < MIN_CODENAME_WORD);
+      const said = short < 0 ? name : name.slice(0, short);
+      for (const at of said.keys()) addTo(owners, said.slice(0, at + 1).join(' '), product);
+    }
+  }
+  return owners;
+}
+
 function longestOf(keys: Iterable<string>): number {
   return Math.max(0, ...[...keys].map((key) => key.length));
 }
@@ -408,7 +434,7 @@ function indexIdentifiers(
   for (const [name, listed] of PURL_PACKAGES) {
     const product = byName.get(name);
     if (!product) continue;
-    for (const id of listed) if (!purl.has(id)) purl.set(id, [product]);
+    for (const { base } of listed.map(parsePurl)) if (!purl.has(base)) purl.set(base, [product]);
   }
   return { cpe, image, packages, purl };
 }

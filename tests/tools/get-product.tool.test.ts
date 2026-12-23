@@ -239,36 +239,68 @@ describe('the notice', () => {
   });
 
   it.each([
+    ['one release', 'python 3.12', ['3.12'], '"3.12"', 'python', 23],
+    ['a release that has ended', 'python 2.7', ['2.7'], '"2.7"', 'python', 23],
+    ['a release in an image tag', 'node:20-alpine', ['20'], '"20"', 'nodejs', 26],
+  ])('says that a version in product was the filter: %s', async (...row) => {
+    const [, product, cycles, version, name, all] = row;
+    const result = await get({ product });
+    expect(names(result.cycles)).toEqual(cycles);
+    expect(result.total).toBe(cycles.length);
+    expect(result.notice).toBe(
+      `${version} in product was used as the filter. Send product "${name}" and include_ended true for all ${all} cycles.`,
+    );
+  });
+
+  it.each(['PostgreSQL 14, Redis 6', 'PostgreSQL 14 and Redis 6'])(
+    'quotes the version of the first product alone: %s',
+    async (product) => {
+      const { cycles, notice } = await get({ product });
+      expect(names(cycles)).toEqual(['14']);
+      expect(notice).toBe(
+        '"14" in product was used as the filter. Send product "postgresql" and include_ended true for all 33 cycles.\nproduct is read as one product. These parts of it were left out: "Redis 6". Call again for every product among them.',
+      );
+    },
+  );
+
+  it('names a call for every cycle that does return them all', async () => {
+    const { notice } = await get({ product: 'python 3.12', include_ended: true });
+    expect(notice).toBe(
+      '"3.12" in product was used as the filter. Send product "python" for all 23 cycles.',
+    );
+    expect((await get({ product: 'python', include_ended: true })).total).toBe(23);
+  });
+
+  it('leaves out the ended ones of several that a version in product means', async () => {
+    const { cycles, notice } = await get({ product: 'windows 10' });
+    expect(names(cycles)).toEqual([
+      ...['10-22h2', '10-21h2-iot-lts', '10-21h2-e-lts', '10-1809-e-lts', '10-1607-e-lts'],
+    ]);
+    expect(notice?.split('\n')[1]).toBe(
+      '23 ended cycles are not shown. Set include_ended to true to include them.',
+    );
+  });
+
+  it.each([
     [
-      'means one release',
-      'python 3.12',
-      '"3.12" was not used to pick a cycle. Send cycle_filter "3.12" for that release, or check it with lifecycle_check_versions.',
+      'fits none',
+      { product: 'python 9.9' },
+      '"9.9" was not used to pick a cycle. Check it with lifecycle_check_versions.',
     ],
     [
-      'means a release that has ended',
-      'python 2.7',
+      'gives way to cycle_filter',
+      { product: 'python 2.7', cycle_filter: '3' },
       '"2.7" was not used to pick a cycle. Send cycle_filter "2.7" and include_ended true for that release, or check it with lifecycle_check_versions.',
     ],
     [
-      'means a model that has ended',
-      'iPhone 6',
+      'names a model and gives way to cycle_filter',
+      { product: 'iPhone 6', cycle_filter: 'pro' },
       '"6" was not used to pick a cycle. Send cycle_filter "6" and include_ended true for that model, or check it with lifecycle_check_versions.',
     ],
-    [
-      'fits several releases',
-      'python 3',
-      '"3" was not used to pick a cycle. Check it with lifecycle_check_versions.',
-    ],
-    [
-      'fits none',
-      'python 9.9',
-      '"9.9" was not used to pick a cycle. Check it with lifecycle_check_versions.',
-    ],
-  ])('says that a version in product went unused when it %s', async (_, product, unused) => {
-    const { notice = '', outcome } = await get({ product });
+  ])('says that a version in product went unused when it %s', async (_, input, unused) => {
+    const { notice = '', outcome } = await get(input);
     expect(outcome).toBe('found');
-    // The cycles left out are reported as well, on a line of their own.
-    expect(notice.split('\n')).toEqual([unused, expect.stringMatching(/ended cycles are not/)]);
+    expect(notice.split('\n')[0]).toBe(unused);
   });
 
   it.each(catalogIndex().products.map((product) => [product.name, product] as const))(
@@ -280,6 +312,19 @@ describe('the notice', () => {
       expect(lost.map(({ name }) => name)).toEqual([]);
     },
   );
+});
+
+describe('a text that lists several products', () => {
+  it.each([
+    ['nginx, Redis 6 and Adobe Reader', 'found', '"Redis 6", "Adobe Reader"'],
+    ['Zoom 5, Redis 6', 'product_not_found', '"Redis 6"'],
+  ])('is read as the first, and names the rest: %s', async (product, outcome, parts) => {
+    const { data, text } = await callTool(getProductTool, { product });
+    expect(data.outcome).toBe(outcome);
+    const notice = `product is read as one product. These parts of it were left out: ${parts}. Call again for every product among them.`;
+    expect(data.notice).toContain(notice);
+    expect(text).toContain('Redis 6');
+  });
 });
 
 describe('a product that is not found', () => {

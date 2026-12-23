@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import { MANAGED_SERVICES, SERVICE_NAMES } from '@/services/resolver/service-tables.js';
 import { catalogIndex } from '../../helpers/catalog.js';
-import { outline } from '../../helpers/resolution.js';
+import { outline, resolveText } from '../../helpers/resolution.js';
 
 describe('a managed service named after the version', () => {
   it.each([
@@ -232,16 +232,26 @@ describe('a version in the form a service prints it', () => {
 });
 
 describe('a service without a release of its own for the software', () => {
+  // The dates of the project, or of what else the service runs, are not those of this pair.
   it.each([
-    ['SQL Server 2019 on RDS', ['amazon-rds-mariadb', 'amazon-rds-mysql', 'amazon-rds-postgresql']],
-    ['MariaDB 10.6 on Aurora', ['amazon-aurora-mysql', 'amazon-aurora-postgresql']],
-    ['Memcached 1.6 on ElastiCache', ['amazon-elasticache-redis']],
-    ['PHP 8.2 on Lambda', ['aws-lambda']],
-    ['kubernetes 1.29 on EKS and GKE', ['amazon-eks', 'google-kubernetes-engine']],
-  ])('%s is a miss that names what the service has', (text, closest) => {
-    const found = outline(text);
-    expect(found.outcome).toBe('product_not_found');
-    expect(found.closest?.toSorted()).toEqual(closest);
+    ...['SQL Server 2019 on RDS', 'Oracle 19c on RDS', 'MariaDB 10.6 on Aurora'],
+    ...['Memcached 1.6 on ElastiCache', 'PHP 8.2 on Lambda'],
+    ...['PostgreSQL 14 on Cloud SQL', 'Redis 6 on Memorystore', 'SQL Server 2019 on Azure SQL'],
+    ...['Python 3.9 on Azure Functions', 'Node.js 18 on App Engine'],
+    ...['kubernetes 1.29 on EKS Anywhere', 'kubernetes 1.29 EKS Distro', 'EKS Anywhere 1.27'],
+  ])('%s is a miss that says so and names no product', (text) => {
+    expect(resolveText(text)).toEqual({
+      outcome: 'product_not_found',
+      closest: [],
+      isUnlistedService: true,
+    });
+  });
+
+  it('two services at once are a miss that names the product of each', () => {
+    expect(outline('kubernetes 1.29 on EKS and GKE')).toEqual({
+      outcome: 'product_not_found',
+      closest: ['amazon-eks', 'google-kubernetes-engine'],
+    });
   });
 
   it('a version of one service sent for another is a miss that names both', () => {
@@ -249,16 +259,6 @@ describe('a service without a release of its own for the software', () => {
       outcome: 'product_not_found',
       closest: ['amazon-eks', 'google-kubernetes-engine'],
     });
-  });
-
-  it.each([
-    ['PostgreSQL 14 on Cloud SQL', 'postgresql'],
-    ['Redis 6 on Memorystore', 'redis'],
-    ['SQL Server 2019 on Azure SQL', 'mssqlserver'],
-    ['Python 3.9 on Azure Functions', 'python'],
-    ['Node.js 18 on App Engine', 'nodejs'],
-  ])('%s is a miss, since the catalog lacks the service', (text, closest) => {
-    expect(outline(text)).toEqual({ outcome: 'product_not_found', closest: [closest] });
   });
 
   it.each([
@@ -356,16 +356,8 @@ describe('a version of the service beside another of the software', () => {
 });
 
 describe('what names no managed service for the software', () => {
-  it.each(['kubernetes 1.29 on EKS Anywhere', 'kubernetes 1.29 EKS Distro'])(
-    '%s is run by the customer, so it is not a release of EKS',
-    (text) => {
-      expect(outline(text)).toEqual({ outcome: 'product_not_found', closest: ['kubernetes'] });
-    },
-  );
-
   it.each([
     ['rds 14', ['amazon-rds-mariadb', 'amazon-rds-mysql', 'amazon-rds-postgresql']],
-    ['Oracle 19c on RDS', ['amazon-rds-mariadb', 'amazon-rds-mysql', 'amazon-rds-postgresql']],
     ['aurora 3.04.0', ['amazon-aurora-mysql', 'amazon-aurora-postgresql']],
   ])(
     '%s names no software the catalog knows, so the miss names what the service has',

@@ -134,6 +134,23 @@ describe('a system named in the text', () => {
     });
   });
 
+  it.each([
+    ['iPhone 12 running iOS 18', undefined, 'iphone', '12', 'ios 18'],
+    ['iPhone 12 iOS 18', undefined, 'iphone', '12', 'ios 18'],
+    ['iPhone 12', 'running iOS 18', 'iphone', '12', 'ios 18'],
+    ['iPhone 12', 'iOS 18', 'iphone', '12', 'ios 18'],
+    ['iPhone 15 Pro iOS 18.1', undefined, 'iphone', '15-pro', 'ios 18'],
+    ['Galaxy S21 Android 14', undefined, 'samsung-mobile', 'galaxy-s21-5g', 'android 14'],
+    ['Galaxy S21', 'Android 14', 'samsung-mobile', 'galaxy-s21-5g', 'android 14'],
+    ['Pixel 6 Pro Android 14', undefined, 'pixel', '6pro', 'android 14'],
+    ['Surface Pro 7 Windows 11', undefined, 'surface', 'pro-7', 'windows'],
+  ])(
+    'is what a device runs, with a connector or without: %s | %s',
+    (text, version, product, cycle, host) => {
+      expect(outline(text, version)).toMatchObject({ outcome: 'matched', product, cycle, host });
+    },
+  );
+
   it('goes with a miss as well', () => {
     expect(outline('Frobnicator 3 on Debian 11')).toMatchObject({
       outcome: 'product_not_found',
@@ -152,7 +169,6 @@ describe('no system is reported', () => {
     ],
     ['after "for"', 'nginx 1.24 for Ubuntu 20.04', '1.24'],
     ['for something that is not a system', 'Redis 7.2 on Kubernetes 1.28', '7.2'],
-    ['after a device', 'iPhone 12 iOS 17', '12'],
     ['after another system', 'Debian 11 Linux 5.10', '11'],
   ])('%s', (_, text, cycle) => {
     const found = outline(text);
@@ -160,14 +176,19 @@ describe('no system is reported', () => {
     expect(found).not.toHaveProperty('host');
   });
 
-  it.each([
-    ['Galaxy S21 Android 14', 'samsung-mobile', 'galaxy-s21-5g'],
-    ['Pixel 6 Pro Android 14', 'pixel', '6pro'],
-    ['iPhone 15 Pro iOS 18.1', 'iphone', '15-pro'],
-  ])('for the device in %s, whose name does not end in a version', (text, product, cycle) => {
-    const found = outline(text);
-    expect(found).toMatchObject({ outcome: 'matched', product, cycle });
+  it('for the bare version of a system beside a device, which names none', () => {
+    const found = outline('iPhone 12', '18.1');
+    expect(found).toMatchObject({ outcome: 'matched', cycle: '12' });
     expect(found).not.toHaveProperty('host');
+  });
+
+  it('for a device without its model, whose miss names the system', () => {
+    expect(outline('iphone', 'iOS 17')).toEqual({
+      outcome: 'cycle_not_found',
+      product: 'iphone',
+      nearest: [],
+      elsewhere: 'ios',
+    });
   });
 
   it('for software without a version in front of the system', () => {

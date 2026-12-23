@@ -4,17 +4,20 @@
  * @module services/resolver/resolve
  */
 
-import type { Product, SnapshotIndex } from '@/services/snapshot/snapshot-types.js';
+import type { Cycle, Product, SnapshotIndex } from '@/services/snapshot/snapshot-types.js';
 import { findsCycle } from './cycle-hit.js';
 import { findCycle } from './find-cycle.js';
 import { type HostSplit, splitHost } from './find-host.js';
 import { findProduct } from './find-product.js';
 import { type FindProduct, findManaged } from './find-service.js';
-import { isIdentifier } from './identifiers.js';
+import { isIdentifier, splitIdentifiers } from './identifiers.js';
+import { type ListPart, splitList } from './list-parts.js';
 import { joinText, words } from './normalize.js';
+import { withSystem } from './product-hit.js';
 import { readCycle, readCycles } from './read-cycle.js';
-import { SEPARATE_MAC_EDITIONS } from './resolver-tables.js';
+import { LINUX_TAG, SEPARATE_MAC_EDITIONS, WINDOWS_FAMILY } from './resolver-tables.js';
 import type { HostSystem, ProductHit, Resolution } from './resolver-types.js';
+import { suggestName } from './suggest-name.js';
 import { tidy } from './tidy-text.js';
 import { readInstalled } from './version-token.js';
 
@@ -24,8 +27,95 @@ import { readInstalled } from './version-token.js';
  * version, codename, build, edition, or pasted command output.
  */
 export function resolve(index: SnapshotIndex, product: string, version = ''): Resolution {
-  const productText = tidy(product);
-  const isScanned = isIdentifier(productText);
+  const found = resolveWhole(index, product, version);
+  if (isIdentifier(product.trim())) return found;
+  const [first, ...rest] = splitList(product);
+  if (!first || rest.length === 0) return found;
+  const alone = resolveWhole(index, first.text, version);
+  return chooseFirst(index, { alone, found, first, rest }, version) ?? withoutRest(found, alone);
+}
+
+/** A text with several parts, read as a whole and by its first part alone. */
+interface ListReading {
+  readonly alone: Resolution;
+  readonly first: ListPart;
+  readonly found: Resolution;
+  readonly rest: readonly ListPart[];
+}
+
+/**
+ * The first entry of a list, when the text as a whole was read wrong. A second name reads as a word
+ * between the first and its version in `nginx, Redis 6`. The number behind a name written twice wins
+ * over the one in front: 8.0 in `MySQL 5.7, MySQL 8.0`. Undefined when the whole stands.
+ */
+function chooseFirst(
+  index: SnapshotIndex,
+  { alone, first, found, rest }: ListReading,
+  version: string,
+): Resolution | undefined {
+  if (alone.outcome === 'product_not_found') return;
+  if (found.outcome === 'product_not_found' || found.outcome === 'cycle_not_found') {
+    const next = resolveWhole(index, rest[0]?.text ?? '', version);
+    if (next.outcome === 'product_not_found') return;
+    // With a version in front, both have to be entries for certain: `Office 2016, Mac` is one product.
+    const isOpen = found.outcome === 'product_not_found' && !/\d/.test(first.text);
+    if (!isOpen && !(namesRelease(alone) && namesRelease(next))) return;
+    const isSame = 'product' in alone && 'product' in next && alone.product === next.product;
+    return isSame && !namesRelease(alone) ? next : alone;
+  }
+  if (version !== '' || productOf(alone) !== productOf(found)) return;
+  if (!namesRelease(alone) || !namesRelease(found)) return;
+  // The whole takes one end of the range: 14 in `"node": ">=14", "npm": ">=6"`.
+  if (alone.outcome === 'ambiguous_cycle' && alone.isRange && found.outcome === 'matched') {
+    return alone;
+  }
+  if (namesSame(alone, found)) return;
+  const isLater = rest.some(({ text }) => namesSame(resolveWhole(index, text, ''), found));
+  return isLater ? alone : undefined;
+}
+
+/**
+ * The answer for the whole with the version text of the first entry, when that says the same by itself:
+ * `14` in `PostgreSQL 14, Redis 6`.
+ */
+function withoutRest(found: Resolution, alone: Resolution): Resolution {
+  if (!('product' in found && 'product' in alone) || found.product !== alone.product) return found;
+  const [releases, own] = [releasesOf(found), releasesOf(alone)];
+  const isSame =
+    found.outcome === alone.outcome &&
+    installedText(found) === installedText(alone) &&
+    releases.length === own.length &&
+    releases.every((cycle) => own.includes(cycle));
+  return isSame ? { ...found, version: alone.version } : found;
+}
+
+function installedText(found: Resolution): string | undefined {
+  return found.outcome === 'matched' ? found.installed?.text : undefined;
+}
+
+function productOf(found: Resolution): Product | undefined {
+  return 'product' in found ? found.product : undefined;
+}
+
+function namesRelease(found: Resolution): boolean {
+  return releasesOf(found).length > 0;
+}
+
+/** Whether two answers share a release. */
+function namesSame(a: Resolution, b: Resolution): boolean {
+  const cycles = new Set(releasesOf(a));
+  return releasesOf(b).some((cycle) => cycles.has(cycle));
+}
+
+function releasesOf(found: Resolution): readonly Cycle[] {
+  if (found.outcome === 'matched') return [found.cycle];
+  return found.outcome === 'ambiguous_cycle' ? found.cycles : [];
+}
+
+function resolveWhole(index: SnapshotIndex, product: string, version: string): Resolution {
+  const whole = tidy(product);
+  const isScanned = isIdentifier(whole);
+  const [productText = whole] = isScanned ? splitIdentifiers(whole) : [whole];
   const named: HostSplit = isScanned ? { text: productText } : splitHost(index, productText);
   const versionText = tidy(version);
   const sent = splitHost(index, versionText);
@@ -43,11 +133,20 @@ export function resolve(index: SnapshotIndex, product: string, version = ''): Re
   const hit = managed ?? find(text, sent.text);
   const own = readOwnSystem(index, hit, sent);
   const found = own ?? hit;
-  const host = own ? chooseHost(found, named) : chooseHost(found, named, sent);
+  const host = own
+    ? chooseHost(found, named)
+    : (chooseHost(found, named, sent) ?? readDeviceSystem(index, found, versionText));
   const details = host ? { host } : {};
 
   if (found.kind === 'none') {
-    return { outcome: 'product_not_found', closest: found.closest, ...details };
+    const { closest, isUnlistedService } = found;
+    const isSilent = closest.length === 0 && !isUnlistedService && !isScanned;
+    return {
+      outcome: 'product_not_found',
+      closest: isSilent ? suggestName(index, text) : closest,
+      ...details,
+      ...(isUnlistedService && { isUnlistedService }),
+    };
   }
   if (found.kind === 'products') return toCandidates(index, found, details);
   return toCycle(index, found, details);
@@ -83,13 +182,26 @@ function readOwnSystem(
 }
 
 /**
- * A system that only follows the version belongs to software. After a device or another operating
- * system it is the kernel or the system version, not where something is installed.
+ * A system that only follows the version is the one beneath it. After another operating system it is
+ * the kernel, not where something is installed.
  */
 function chooseHost(found: ProductHit, ...splits: readonly HostSplit[]): HostSystem | undefined {
-  const category = found.kind === 'product' ? found.product.category : undefined;
-  const isSoftware = category !== 'os' && category !== 'device';
-  return splits.find((split) => split.host && (split.isConnected || isSoftware))?.host;
+  const isSystem = found.kind === 'product' && found.product.category === 'os';
+  return splits.find((split) => split.host && (split.isConnected || !isSystem))?.host;
+}
+
+/**
+ * The system an inventory gives as the version of a device: `iPhone 12` with `iOS 18`. Beside `iPhone`
+ * alone it is no model, and the miss names the system already.
+ */
+function readDeviceSystem(
+  index: SnapshotIndex,
+  found: ProductHit,
+  version: string,
+): HostSystem | undefined {
+  const isModel =
+    found.kind === 'product' && found.product.category === 'device' && found.phrase !== '';
+  return isModel ? splitHost(index, `on ${version}`).host : undefined;
 }
 
 function toCandidates(
@@ -112,18 +224,25 @@ function toCandidates(
 
 function toCycle(
   index: SnapshotIndex,
-  { phrase, product, source, version }: Extract<ProductHit, { kind: 'product' }>,
+  { product, source, ...fields }: Extract<ProductHit, { kind: 'product' }>,
   details: { readonly host?: HostSystem },
 ): Resolution {
-  const edition = withEdition(product, phrase, details.host);
-  const text = joinText(edition, version);
+  const edition = withEdition(product, fields.phrase, details.host);
+  const { phrase, version } = withSystem(
+    product,
+    { phrase: edition, version: fields.version },
+    nameSystem(details.host),
+  );
+  const text = joinText(phrase, version);
   const base = { product, source, version: text, ...details };
-  const hit = readCycle(index, product, edition, version);
+  const hit = readCycle(index, product, phrase, version);
 
   switch (hit.kind) {
     case 'matched': {
-      const { alternatives, by, cycle } = hit;
-      const installed = readInstalled(product, cycle, [version, text], hit.installed);
+      const { alternatives, by, cycle, isRange } = hit;
+      const installed = isRange
+        ? undefined
+        : readInstalled(product, cycle, [version, text], hit.installed);
       return {
         outcome: 'matched',
         ...base,
@@ -134,7 +253,12 @@ function toCycle(
       };
     }
     case 'ambiguous':
-      return { outcome: 'ambiguous_cycle', ...base, cycles: hit.cycles };
+      return {
+        outcome: 'ambiguous_cycle',
+        ...base,
+        cycles: hit.cycles,
+        ...(hit.isRange && { isRange: true }),
+      };
     case 'version_needed':
       return { outcome: 'version_needed', ...base };
     case 'none': {
@@ -144,6 +268,13 @@ function toCycle(
     default:
       return hit satisfies never;
   }
+}
+
+/** The word that cycles made for one system have in their name. Empty for any other system. */
+function nameSystem(host: HostSystem | undefined): string {
+  if (!host) return '';
+  if (WINDOWS_FAMILY.has(host.product.name)) return 'windows';
+  return host.product.tags.includes(LINUX_TAG) ? 'linux' : '';
 }
 
 /** Office on a Mac is Office for Mac, which has cycles of its own. */

@@ -6,6 +6,7 @@
 
 import type { Product, SnapshotIndex } from '@/services/snapshot/snapshot-types.js';
 import { findsCycle } from './cycle-hit.js';
+import { joinText } from './normalize.js';
 import { readCycles } from './read-cycle.js';
 import type { InputForm, ProductHit } from './resolver-types.js';
 
@@ -22,6 +23,20 @@ export interface HitDetails {
   readonly source: InputForm;
   /** Version text sent separately. */
   readonly version: string;
+}
+
+/**
+ * Adds the system to a version when the product has a line of releases for it: the NVIDIA driver `560.94`
+ * is one release on Windows and another on Linux. Without a number it says nothing.
+ */
+export function withSystem<Fields extends Pick<HitDetails, 'phrase' | 'version'>>(
+  product: Product,
+  fields: Fields,
+  system: string,
+): Fields {
+  if (!product.cycles.some(({ keys }) => keys.suffix.includes(system))) return fields;
+  const field = (['version', 'phrase'] as const).find((name) => /\d/.test(fields[name]));
+  return field ? { ...fields, [field]: joinText(fields[field], system) } : fields;
 }
 
 /** No product, with the first few that the text may have meant. */

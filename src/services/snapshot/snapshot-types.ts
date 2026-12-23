@@ -136,6 +136,8 @@ export interface SnapshotIndex {
   readonly byName: ReadonlyMap<string, Product>;
   /** Keyed by compact tag, and by every spelling of a tag that names a vendor. */
   readonly byTag: ProductIndex;
+  /** Keyed by each beginning of a codename, in words of three letters or more: `big`, `big sur`. */
+  readonly codenameOwners: ProductIndex;
   /** Keyed `vendor:product`. */
   readonly cpe: ProductIndex;
   /** Upstream build time, ISO 8601. */
@@ -144,6 +146,8 @@ export interface SnapshotIndex {
   readonly image: ProductIndex;
   /** Length of the longest key in `names` behind the longest one in `byTag`. */
   readonly longestName: number;
+  /** The keys of `names` by what is left of them without one letter, and by themselves. */
+  readonly misspellings: ReadonlyMap<string, readonly string[]>;
   /**
    * Every beginning of a product, service, or year name, compact. Words that join to none of them
    * begin no name, however the text goes on.

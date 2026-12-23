@@ -44,10 +44,13 @@ export const catalogText = once(() => gunzipSync(readFileSync(FIXTURE)).toString
 /** The decoded response. Shared, so copy it before changing anything. */
 export const catalogBody = once((): CatalogBody => JSON.parse(catalogText()));
 
+// Built on import, so that the first test of a file does not pay for it out of its own time limit.
+const index = buildSnapshotIndex(parseCatalog(catalogBody()));
+
 /** The catalog as the server indexes it. */
-export const catalogIndex = once(
-  (): SnapshotIndex => buildSnapshotIndex(parseCatalog(catalogBody())),
-);
+export function catalogIndex(): SnapshotIndex {
+  return index;
+}
 
 /** A product of the indexed catalog. Throws on a name the fixture does not have. */
 export function productNamed(name: string): Product {

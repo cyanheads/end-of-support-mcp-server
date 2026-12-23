@@ -109,7 +109,7 @@ const MATCHED_BY_TEXT: Record<MatchedBy, string> = {
   edition: 'An edition or service pack, such as Home, Enterprise LTSC, or SP3.',
   build: 'A Windows build number, such as 19045.',
   build_range:
-    'A SQL Server or Exchange build, placed in the first release whose newest build is not older.',
+    'A build of SQL Server, Exchange, or SharePoint, placed in the first release whose newest build is not older, or an NVIDIA driver for Windows, placed in its branch.',
   model: 'The words of a device or AI model.',
 };
 
@@ -145,6 +145,10 @@ const MATCHING_RULES = {
     'version is read together with the version text in product. When the two name different releases, the result is ambiguous.',
   images:
     'In repository:tag, the number before the first hyphen is the version, and a system named in the tag becomes base_image. A repository in an unknown namespace is not matched by its last word.',
+  'ranges and lists':
+    'A range such as >=18 or ^3.9, or a list such as 20.04, 22.04, stands for every release it allows. It is no installed version, so it matches only when one release is left, and behind_latest stays unknown.',
+  'several products':
+    'Each item is read as one product. In PostgreSQL 14, Redis 6, Adobe Reader only the first is checked, and notice names the parts left over, whether or not the catalog has them.',
   'CPE and purl':
     'Looked up as identifiers, with the version they carry. A purl from a language registry never matches by name: pkg:npm/openssl is not OpenSSL.',
   Java: 'java, jdk, and openjdk stand for every vendor, each with its own dates. The whole output of java -version names the vendor.',
@@ -155,7 +159,7 @@ const MATCHING_RULES = {
   'AI models':
     "Model IDs of the provider's own API, with or without the snapshot date. IDs in a cloud platform's form are not matched, because the platform sets its own dates.",
   'systems in the text':
-    'on, from, under, or in before an operating system makes it installed_on, as in OpenSSL 1.1.1k on RHEL 8.10.',
+    'on, from, under, or in before an operating system makes it installed_on, as in OpenSSL 1.1.1k on RHEL 8.10. So does its name with a release right after a version or a device, as in iPhone 12 iOS 18.',
 };
 
 const MAKER_ONLY = "Not in the catalog. Check the maker's own support pages.";

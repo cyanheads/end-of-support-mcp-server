@@ -221,12 +221,19 @@ Product facts and note text sit in the two shared lists because a fleet of 500 l
 |:--|:--|
 | `ambiguous_cycle`, all agree on standard support | `All {n} releases these words can mean {still have \| have lost} standard support. For exact dates: send the installed version as version. The products list says where to read it.` Two are `Both releases …` |
 | `ambiguous_cycle`, split | `The answer depends on the release: {a} of {n} still have standard support. Send the installed version as version. The products list says where to read it.` |
-| `ambiguous_cycle`, one candidate | `The words fit only {Product label}, but do not fully name it. If that is what this is, send version "{name}".` |
+| `ambiguous_cycle`, split, up to 3 stand apart from more | `Of these releases, only {labels} have standard support. The other {m} have lost it.` or `… have lost standard support. The other {m} still have it.`, then the request for the version. When the supported ones are all long-term releases and the rest are not: `All {n} are long-term releases (LTS or LTSC).`, so `Windows 10` reads as "no, unless it is LTSC" |
+| `ambiguous_cycle`, the releases share their number and their newest build, as `Mule 4.9` does | `The version number is the same for each, so send the name with it as version: "4.9 LTS" or "4.9 Edge".` in place of the request for the version, which would lead back here |
+| `ambiguous_cycle`, the version is a range or a list | `A range or a list is not an installed version.` before the matching text |
+| `ambiguous_cycle`, one candidate | `The words fit only {Product label}, but do not match its name exactly. If that is what this is, send version "{name}".` |
 | `ambiguous_cycle`, more than 20 | the matching text above, then `{shown} of {n} are listed. lifecycle_get_product with product "{name}", include_ended true, and limit 500 lists every release.` |
 | `version_needed` | `Send the installed version as version. The products list says where to read it. candidates lists the releases with standard support.` If there are none, the last sentence is `No release of {label} has standard support.` With more than 10: `{shown} of {n} are shown. lifecycle_get_product with product "{name}" and limit 500 lists the rest.` |
 | `cycle_not_found` | `{Label} has no release matching "{text}". candidates holds the nearest releases. lifecycle_get_product with product "{name}", include_ended true, and limit 500 lists all of them.` The text is quoted up to 80 characters. If it names another product, or only hints at one as `Windows` with `2019 laptop` does: `The text reads like a release of {Other}, not {Label}. If it is one, send product "{other}". Otherwise, send the installed version as version. The products list says where to read it.` |
 | `ambiguous_product` | `Several products use this name. Pick from product_candidates and send its product value.` For Java add: `Or call lifecycle_check_versions with the whole output of java -version as version: its second line names the vendor.` |
-| `product_not_found` | `No product in the catalog matched, so its support is unknown.` Then `Closest: {label}. If that is what this is, send product "{name}" with the version.` when there is one (without `with the version` from `lifecycle_get_product`, which takes none). Then `For a computer, send its operating system, not its model. For anything else, search with lifecycle_search_products.`, or when the text names a system `The text also names {system}, which is in the catalog. Check that as its own item.` (`… with its version.` when the text gives no single release), or for a CPE or purl `Search for the software by name with lifecycle_search_products.` |
+| `product_not_found` | `No product in the catalog matched, so its support is unknown.` Then `Closest: {label}. If that is what this is, send product "{name}" with the version.` when there is one (without `with the version` from `lifecycle_get_product`, which takes none). Then `For a computer, send its operating system, not its model. For anything else, search with lifecycle_search_products.`, or when the text names a system `The text also names {system}, which is in the catalog. Check that as its own item.` (`… with its version.` when the text gives no single release), or for a CPE or purl `Search for the software by name with lifecycle_search_products. A package with version numbers of its own does not follow that product's dates.` (`@angular/fire` 7 is not Angular 7) |
+
+A miss on a managed service whose dates the catalog lacks says so and names nothing to send: `The text names a managed service, and the catalog has no dates for this software there. The provider sets them, and they can differ from the project's own, so check the provider's page. Its support is unknown here.` `product_candidates` is absent, since its description says to send one of them, and the dates of the project or of what else the service runs are not those of this pair.
+
+When `product` lists several products, as `PostgreSQL 14, Redis 6, Adobe Reader` does, the first is checked and `notice` names the parts left over: `Each item is read as one product. These parts of items were not checked: item 0: "Redis 6", item 0: "Adobe Reader". Send every product among them as an item of its own.` The catalog need not know a part, since one passed over in silence reads as checked. That is why the text speaks of parts and not of products: in `iPhone 12, Blue` it names `Blue`. A list in `version` is reported the same way: `Office 2016` for `Windows 10` with `22H2, Office 2016`. `lifecycle_list_expiring` says the same of the entries of `products`, and `lifecycle_get_product` of `product`. [Several products in one text](#several-products-in-one-text) has the rules.
 
 An entry of `unresolved_products` in `lifecycle_list_expiring` has a wording of its own, since that output has no candidates to point to.
 
@@ -296,7 +303,7 @@ Dates in examples illustrate the shape; tests assert against the fixture.
 
 | Param | Type | Description text |
 |:--|:--|:--|
-| `product` | string, trimmed, 1–300 | `Product name, alias, CPE, purl, or image, e.g. "nodejs", "Samsung Mobile".` |
+| `product` | string, trimmed, 1–300 | `Product name, alias, CPE, purl, or image, e.g. "nodejs", "Samsung Mobile". A version in it ("python 3.8") lists only the cycles it means, unless cycle_filter is sent.` |
 | `cycle_filter` | string, optional, up to 100 | `Words that must all appear in a cycle's name, label, or codename, e.g. "s21", "jammy". A number covers the releases under it ("3" finds 3.14), a patch number finds its release, and Windows editions such as "ltsc" and "home" work too.` The product's own name in it is ignored |
 | `include_ended` | boolean, default `false` | `Include cycles whose status is ended.` |
 | `include_identifiers` | boolean, default `false` | `Include the product's CPE, purl, and Repology identifiers.` |
@@ -316,7 +323,8 @@ Dates in examples illustrate the shape; tests assert against the fixture.
 | Every cycle has ended | `Every cycle of {label} has ended. Set include_ended to true to see all {n}.` |
 | Filter matches nothing | `No cycle of {label} contains every word of "{filter}". Drop a word, or omit cycle_filter to list all {n}.` For one word: `No cycle of {label} contains "{filter}". To see them, omit cycle_filter to list all {n}.` |
 | `offset` past the end | `offset {o} is past the last of {total} cycles. Start again at offset 0.` |
-| `product` also carried a version that means one cycle | `"{v}" was not used to pick a cycle. Send cycle_filter "{cycle}" for that release, or check it with lifecycle_check_versions.` (`and include_ended true` when the cycle has ended) |
+| `product` also carried a version that means some cycles, and `cycle_filter` is absent | `"{v}" in product was used as the filter. Send product "{name}" and include_ended true for all {n} cycles.` (without `and include_ended true` when it was sent). Only those cycles and the alternatives of a match are listed, the ended ones too when no other is left |
+| The same beside a `cycle_filter`, for a version that means one cycle | `"{v}" was not used to pick a cycle. Send cycle_filter "{cycle}" for that release, or check it with lifecycle_check_versions.` (`and include_ended true` when the cycle has ended) |
 | `product` carried any other version text | `"{v}" was not used to pick a cycle. Check it with lifecycle_check_versions.` |
 
 ### `lifecycle_search_products`
@@ -326,8 +334,8 @@ Dates in examples illustrate the shape; tests assert against the fixture.
 | Param | Type | Description text |
 |:--|:--|:--|
 | `text` | string, optional, up to 200 | `Words to find in a product's name, alias, or label. Words not found there must all be in one of its cycles, e.g. "galaxy s21", "windows 24h2".` |
-| `category` | string, optional | `Category name, e.g. "os", "device", "database". lifecycle_list_reference topic categories lists them.` |
-| `tag` | string, optional | `Tag name, vendors included, e.g. "microsoft". lifecycle_list_reference topic tags lists them.` |
+| `category` | string, optional | `Category name, e.g. "os", "device", "database", "service" for cloud services. lifecycle_list_reference topic categories lists them.` |
+| `tag` | string, optional | `Tag name, vendors included, e.g. "microsoft", "amazon" for AWS. lifecycle_list_reference topic tags lists them.` |
 | `identifier` | string, optional, up to 500 | `A CPE or purl. A version inside it is ignored.` |
 | `limit`, `offset` | as above, cap 500 | as above |
 
@@ -352,9 +360,9 @@ Dates in examples illustrate the shape; tests assert against the fixture.
 
 | Param | Type | Description text |
 |:--|:--|:--|
-| `from` | string `YYYY-MM-DD`, optional | `First day of the window. Defaults to today (UTC).` |
-| `to` | string `YYYY-MM-DD`, optional | `Last day of the window, included. Defaults to 90 days after from.` |
-| `phases` | array of `active` \| `standard` \| `extended`, optional | `Support phases to list. Defaults to standard.` |
+| `from` | string `YYYY-MM-DD`, optional | `First day of the window, YYYY-MM-DD. Defaults to today (UTC).` |
+| `to` | string `YYYY-MM-DD`, optional | `Last day of the window, included, YYYY-MM-DD. Defaults to 90 days after from.` |
+| `phases` | array of `active` \| `standard` \| `extended`, optional | `Phases whose end to list. Defaults to standard, whose end is the day free or included security fixes stop. The end of extended is the last day of extended support, not its start.` |
 | `products` | array of strings, optional, up to 500 (hard `maxItems`) | `Limit to these, each in any form lifecycle_check_versions accepts as product. A version narrows it to the releases it means ("EKS 1.35"); without one, every release counts.` |
 | `category`, `tag` | string, optional | as in search |
 | `limit`, `offset` | cap 2,500 | as above |
@@ -460,6 +468,8 @@ The pure modules take the index and a `checkedOn: string` (`YYYY-MM-DD`). They n
 | `image` | repository path, from `docker` and `oci` purls | products |
 | `vendors` | a tag that begins the label of a product carrying it | every product with the tag |
 | `byTag` | compact tag, in every spelling when it names a vendor | products |
+| `misspellings` | each key of `names`, and what is left of it without one letter | keys of `names` |
+| `codenameOwners` | each beginning of a codename, in words of three letters or more | products |
 
 `nameStarts` holds every beginning of a product, service, or year name, and `longestName` the length past which no text can be one. A rule that looks for a name stops at the first word that begins none.
 
@@ -467,7 +477,7 @@ Every index maps to a *list*. Five upstream identifiers belong to two products e
 
 Per cycle: numeric components of the name, suffix, compact name and label keys, word sets, and the numbers and years among the words. Per product: its codenames, and for devices and AI models the cycles by each run of words in their names.
 
-**Work per text.** Whatever depends only on the catalog is worked out in the index, once. A rule looks at a cycle only when a word of the text leads to it, and a text read for several products is taken apart once (`VersionText`). The tests count lookups, passes over cycles, and normalizations for texts of the greatest length, since elapsed time would depend on the machine.
+**Work per text.** Whatever depends only on the catalog is worked out in the index, once. A rule looks at a cycle only when a word of the text leads to it, and a text read for several products is taken apart once (`VersionText`). Equal entries of a list are read once. No pattern may begin with a version unless something in front of it is fixed: it would start again at every digit of a long number. The words of a range (`or later`) are found first, and the version is read back from them. The tests count lookups, passes over cycles, and normalizations for texts of the greatest length, since elapsed time would depend on the machine.
 
 **Metrics:** `lifecycle.snapshot.load` (`result`: `loaded`, `not_modified`, `failed`), `lifecycle.check.outcome` (`outcome`), `lifecycle.limit.clamped` (`tool`). Never put caller text in an attribute.
 
@@ -508,7 +518,7 @@ Both fields are tidied once, before anything reads them: `os-release` lines beco
 
 Before either field is parsed, `on`, `from`, `under`, or `in` (with an optional `running`, `installed`, or `the`), or `running` alone, followed by a product of category `os` is cut off and kept as the *host*, with everything after it. The cut applies only when the system's name is followed by a version or codename that resolves to one of its cycles, or by nothing. Two words are read as that version, and up to five for Windows while they leave it open (`Windows 10 Home version 22H2`). `for` is not a connector: `Office 2016 for Mac` is a different product line, not an install location.
 
-`OpenSSL 1.1.1k on RHEL 8.10` → `OpenSSL 1.1.1k`, host RHEL 8. `nginx on Ubuntu 20.04` → `nginx` with `version_needed`, never a version read from the system's number. `PostgreSQL 14.12 on x86_64-pc-linux-gnu, compiled by gcc (Debian 12.2.0-14)` has no host. Without a connector, a system with a version right after the software's version token, or after a device's name, is cut too: `Apache 2.4.6 CentOS 7`, `Pixel 6 Pro Android 14`. A parenthesized one is not, since `(Debian 13.14-1.pgdg110+1)` is a package build. After a device or an operating system the words are cut but name no host.
+`OpenSSL 1.1.1k on RHEL 8.10` → `OpenSSL 1.1.1k`, host RHEL 8. `nginx on Ubuntu 20.04` → `nginx` with `version_needed`, never a version read from the system's number. `PostgreSQL 14.12 on x86_64-pc-linux-gnu, compiled by gcc (Debian 12.2.0-14)` has no host. Without a connector, a system with a version right after the software's version token, or after a device's name, is cut too: `Apache 2.4.6 CentOS 7`, `Pixel 6 Pro Android 14`. A parenthesized one is not, since `(Debian 13.14-1.pgdg110+1)` is a package build. After an operating system the words are cut but name no host, since they give its kernel. A device whose model is named takes the system from the version field as well: `iPhone 12` with `iOS 18` has the host iOS 18, as inventories list the two apart.
 
 After a Mac, a codename of macOS is enough: `MacBook running Big Sur` has the host macOS 11. When the system in `version` is the product that was asked for, it is the version: `macOS` with `MacBook running Sonoma` is macOS 14. `Windows 2019` and `on Server 2019` are Windows Server.
 
@@ -523,7 +533,7 @@ When either field names a managed service that runs the software, the answer is 
 - A version in a form only a service prints counts as well: `v1.29.3-eks-adc7111`, `1.33.4-gke.1350000`, `8.0.mysql_aurora.3.04.0`.
 - Each service has a kind, and only software of that kind is the service's: `nginx on EKS` keeps the dates of nginx.
 - A cloud's bare brand names no service: `PostgreSQL 14 on AWS` may be anyone's install.
-- When the catalog has no product for the pair, or two services are named, the result is a miss that names the service's products, or else the software: Cloud SQL, Azure Functions, and MemoryDB among them.
+- When the catalog has no product for the pair (`SQL Server 2019 on RDS`, or anything on Cloud SQL, Azure Functions, or MemoryDB), the result is a miss that says so and names no product. When two services are named, the miss names the product of each.
 
 ### Finding the product
 
@@ -531,13 +541,17 @@ First rule that hits wins.
 
 | # | Rule | Example | Fails to |
 |--:|:--|:--|:--|
-| 1 | **CPE.** Unescape, take vendor and product, look up `cpe`, then the server's CPE table. Version is field 5 plus the update field. For Office and Visual Studio, target software `macos` means the Mac edition. `microsoft:windows_…` and `windows_server_…` with a release in the name go to `windows` or `windows-server` with that release | `…:oracle:jdk:1.8.0:update_381` → `oracle-jdk`, `1.8.0 update 381`; `windows_10_22h2` → `10 22h2` | Miss. The product field as a name is only a suggestion |
-| 2 | **purl.** Drop qualifiers and subpath, split at the last `@` after the last `/`, decode, look up `purl`, then the server's package table. `docker` and `oci` go to rule 4, and an `oci` purl whose version is absent or a digest takes its `tag` qualifier as the image tag. `deb`, `rpm`, `apk`, `alpm` fall back to the package name with a trailing version removed | `pkg:deb/debian/postgresql-15@15.5-0` → `postgresql` | Miss. Never by name for `npm`, `maven`, or other language registries: `pkg:npm/openssl` is not OpenSSL |
+| 1 | **CPE.** Unescape, take vendor and product, look up `cpe`, then the server's CPE table. Version is field 5 plus the update field. For Office and Visual Studio, target software `macos` means the Mac edition, and for the NVIDIA driver `windows` or `linux` picks the line. `microsoft:windows_…` and `windows_server_…` with a release in the name go to `windows` or `windows-server` with that release | `…:oracle:jdk:1.8.0:update_381` → `oracle-jdk`, `1.8.0 update 381`; `windows_10_22h2` → `10 22h2` | Miss. The product field as a name is only a suggestion |
+| 2 | **purl.** Drop qualifiers and subpath, split at the last `@` after the last `/`, decode, look up `purl`, then the server's package table. In a PyPI name `-`, `_`, and `.` are one sign, as PEP 503 has it. `docker` and `oci` go to rule 4, and an `oci` purl whose version is absent or a digest takes its `tag` qualifier as the image tag. `deb`, `rpm`, `apk`, `alpm` fall back to the package name with a trailing version removed | `pkg:deb/debian/postgresql-15@15.5-0` → `postgresql` | Miss. Never by name for `npm`, `maven`, or other language registries: `pkg:npm/openssl` is not OpenSSL |
 | 3 | **Exact name**, alias, label, or server alias, by compact form | `Microsoft SQL Server`, `sql server`, `K8s` | Next rule |
 | 4 | **Image**, below | `postgres:14.12-bookworm` | Miss if it has a namespace, else next rule |
 | 5 | **Name at the front of the phrase**, longest first, leading vendor optional. A name joined to its number is split when the letters are a known name and the whole is not (`centos7`, `python3.9`, `win11`, but not `log4j`). Every word up to the first version-like token must be known, below. The rest of the phrase plus `version` is the version | `Windows Server 2019` before `Windows`; `MySQL Workbench 8.0` rejected | Next shorter name, then rule 6 |
 | 6 | **Model search** across devices and AI models, below. Both fields are searched, then `product` alone when it names a model: `Galaxy S21` with `Android 14`. Also tried when rule 5 found a product but no cycle | `Nexus 5X` is a phone, not Nexus Repository | Rule 5's product if it had one, else next |
 | 7 | **Vendor alone:** the phrase is a vendor plus an optional version. Every product of that vendor that has the version. A single one is only a suggestion, since the vendor may have others the catalog lacks | `Proxmox 7` → Proxmox VE and Mail Gateway; `Adobe 2021` is a miss | All products of a vendor with 12 or fewer when none has the version, else a miss |
+
+Before rule 3, `name@version` as npm and Homebrew print it is the product of that name, or of the npm package (`next@13.4.1`, `@angular/core@15.2.0`). An image digest, a model ID, and a scoped package that is not listed keep their own rules.
+
+**Suggestions.** A miss with no closest product suggests the one whose name is a single typing error away (`Widnows`, `Postgress`; five letters or more, never `OpenSSH` for OpenSSL), or the one with that codename (`jammy`). It stays a miss. The name is all the words before the version, or the first word when a space follows it. The front of a path or of a hyphenated name is neither: `grafana/tempo:2.3.1` is no Grafana. A name spelled right is no typing error either, since the rules above have turned it down for the words around it.
 
 **Known words (rule 5)**
 
@@ -545,7 +559,7 @@ First rule that hits wins.
 |:--|:--|
 | Qualifiers, any product | `v ver version release rel lts esr edition server community software gnu linux update build distrib x64 x86 64-bit 32-bit is`; `os` for operating systems |
 | Floating tags | `latest stable lts current edge mainline rolling main master nightly newest alpine slim` |
-| The product's own | words in its cycle names, labels, and codenames. A phrase that is exactly one of its cycle names is explained whole: `AWS Lambda dotnet8` |
+| The product's own | words in its cycle names, labels, and codenames, and a version behind the prefix of its cycle names (`pc.7.3.1.18`). A phrase that is exactly one of its cycle names is explained whole: `AWS Lambda dotnet8` |
 | Editions: Windows | `home pro professional enterprise education workstation workstations for ultimate premium basic starter n s se iot ltsc ltsb media center single language multi-session` |
 | Editions: Windows Server | `standard enterprise datacenter essentials foundation core ltsc sac azure hyper-v web` |
 | Editions: Office | `professional pro plus home student and business standard` |
@@ -556,6 +570,8 @@ First rule that hits wins.
 `enterprise`, `standard`, and `cli` are not general qualifiers, because they often name another product with its own versions: Terraform, Traefik, HAProxy, Redis, and Docker Enterprise, `.NET Standard`, Symfony CLI, Vue CLI. The words above would still let through `macos server`, `mac os x server`, and Windows with `phone`, `mobile`, or `rt`, so a deny list rejects those first. `enterprise` counts after the version too, unless it is one of the product's own words: `HAProxy 2.8 Enterprise` is a miss like `HAProxy Enterprise 2.8`.
 
 **Names that depend on a year.** `SQL`, `Server`, and `Windows` beside a year mean a release of SQL Server or Windows Server only when the whole text is about it: the year is the first version in it, and every other word is the product's own, `R2` or a patch level, an architecture, the release or build of that year (`2019 (1809)`), or an edition that year had. So the copyright line of a banner, `24H2 2025`, `laptop from 2019`, and `2022-01-01` are no server. A text that has the full name (`Windows Server 2019 …`) needs only the year. `Windows 2019 LTSC` is Windows 10. `Windows 2000` was both, so it is a miss that names Windows Server.
+
+**Oracle.** `Oracle 19c`, `11g`, and `23ai` are Oracle Database, since no other product of Oracle in the catalog puts a letter behind the number. Application Server 10g and WebLogic 12c do, so every other word has to be the database's: `R2`, an edition, a full version. `Oracle 19` stays open between the vendor's products.
 
 **Java.** A group name (`java`, `jdk`, `jre`, `openjdk`) always means the group, even where stripping the vendor from a label gives the same word: `JDK 17` is not Oracle JDK. Text in either field that names one vendor picks it: `Temurin-`, `Corretto-`, `Zulu`, `Microsoft-`, `Red_Hat-`, `SapMachine`, `Semeru`, `Dragonwell`, `Liberica`, `Mandrel`, `GraalVM CE`, `Oracle GraalVM`, then `Java(TM) SE Runtime Environment (build 1.8.0_381-b09)` for Oracle JDK. That build has to be a Java version, because IBM's SDK prints the same words with a build of its own; without a build the line stays ambiguous.
 
@@ -586,18 +602,24 @@ So `registry.example.com/mirror/nginx:1.24` matches and `payments/vault:1.2.3` d
 | 3 | **Codename**, whole or first word, at the start of the text or right after its number. When both are present the number decides if they agree, and the result is ambiguous if they don't. Digits in a codename are not a version | `jammy`, `High Sierra`, `SQL16`; `Debian 11 bookworm` → 11 and 12 | Next |
 | 4 | **Version token**, below, reduced to numeric components | `17.09.04a` → `17.9.4` | `version_needed` for floating tags; word match on the cycle's full name; miss |
 | 5 | **Longest numeric prefix, by component** | `10.1.48` → `10.1`, not `10.10`; `14.12` → `14` | Next |
-| 6 | **Variants** sharing that number: a suffix in the input decides; else the build; else the plain cycle, unless service packs are separate cycles | `2016 SP3`; `9.0.9-xfr` | Ambiguous |
+| 6 | **Variants** sharing that number: a suffix in the input decides; else the build; else the plain cycle, unless service packs are separate cycles or two lines get the same builds | `2016 SP3`; `9.0.9-xfr`; `Mule 4.9.16` → Edge and LTS | Ambiguous |
 | 7 | **Label number** where the label counts differently from the name | `SQL Server 2019` → `15.0`; `19c` | Next |
-| 8 | **Build range**, only for SQL Server and Exchange: the lowest latest build at or above the input in the same branch | `13.0.6300.2` → SP3; `15.2.1544.4` → Exchange 2019 | Next |
-| 9 | **Coarser than the cycles:** every cycle under it. One cycle matches only if its extra components are zero | `redis 7` → three; `tomcat 9` → `9.0` | Miss with the nearest cycle on each side, years only near years. For an Exchange or SQL Server build: the cycles of its branch, newest first, or none |
+| 8 | **Build range**, below, only for SQL Server, Exchange, SharePoint, and NVIDIA drivers for Windows | `13.0.6300.2` → SP3; `15.2.1544.4` → Exchange 2019; `582.99` → R580 | Next |
+| 9 | **Coarser than the cycles:** every cycle under it. One cycle matches only if its extra components are zero | `redis 7` → three; `tomcat 9` → `9.0` | Miss with the nearest cycle on each side, years only near years. For a build of a Microsoft server: the cycles of its branch, newest first, or none |
 
-A bare cycle with service-pack siblings is ambiguous even on an exact hit: `SQL Server 2016` literally names the 2016 original, which few people mean. With the bare device names above, 12 of 9,618 cycle names do not resolve to themselves: seven service-pack families and `galaxy-tab-active`, `galaxy-z-flip`, `gear-s`, and Surface `go` and `pro`.
+A bare cycle with service-pack siblings is ambiguous even on an exact hit: `SQL Server 2016` literally names the 2016 original, which few people mean. With the bare device names above, 14 of 9,618 cycle names do not resolve to themselves: seven service-pack families, `4.6` and `4.9` of the Mule runtime, and `galaxy-tab-active`, `galaxy-z-flip`, `gear-s`, and Surface `go` and `pro`. Mule's Edge and LTS lines share the number and every build, and lose support years apart, so only the name of the line settles it: `4.9 LTS`.
 
-**Version token**, first hit wins: a number joined to the product's own name (`go1.21.5`, `nginx/1.24.0`, `10.6.16-MariaDB`, `Erlang/OTP 26`; not when the name follows a hyphen, as in `1.28.3-eks-4f47`); after `Distrib`; the first dotted number; after a version word; the first number. A leading `1:` epoch is dropped. A patch level alone (`cu17`, `sp3`, `u8`) is no version.
+**Build ranges.** A build belongs to the release with the lowest newest build at or above it in the same branch, which is the first two components. The catalog can lag behind the vendor, and then a build newer than the one recorded would fall to the release behind it: Exchange 2019 CU15 (`15.2.1748.x`) to the Subscription Edition, which is supported when 2019 is not. So a table holds the first build of each release that has another of its branch in front of it, and a build below that belongs to the one in front. A build above every recorded one matches only when its first three components agree with the newest.
+
+A driver for Windows counts on from the number of its branch: `582.99` is R580. It belongs to the highest branch at or below its first component, but only up to the newest driver recorded there. `441.66` is R440, which the catalog lacks, and must not read as R418. A driver for Linux always begins with its branch.
+
+**Ranges and lists** come before every rule above. A text that is nothing but versions, signs (`>= > <= < = != ^ ~ ~= ~> || |`), the words for them (`or later`, `to`, `at least`, `before`), and separators (`,` `;` `/` `&` `and` `or`) is no installed version, so it stands for every release it allows: `>=3.8,<3.12` is 3.8 to 3.11, and `20.04 or 22.04` both. It matches only when one release is left, as `^17.0.2` leaves React 17, and then without `installed`, so `behind_latest` is `unknown`. One version alone or behind `=` or `==` is exact. A release covers all versions under its number: `>3.2.1` allows 3.2, and `>3.2` does not. The three forms of `~` let the last component rise. Because the whole text has to be read this way, pasted output and package builds never are. A dash is a range only from a lower release to a higher one, both of the product, when neither is a finer form of the other: `3.8 - 3.11`, but `2022 - 17.14` is one Visual Studio, `15.5-0` a build, `7200-05` a level of AIX, and `10-1809` one Windows. A hyphen without spaces also needs as many components on both sides, two at most. Every entry of a list has to be a release, so `24.0.7, 1.43` stays Docker 24.0, and one release in several forms is no list when only commas, semicolons, or slashes join them: `PHP 8, 8.1.30` is 8.1, `Windows 10, 19045` is 22H2, `Exchange 2016, 15.1.2507.6` is 2016, and `Windows Server 2019, 1809` is 2019, since both have the same newest build and only one is a year. Behind a product's name, a longer number that is no form of the first may count something else, so `Debian 11, 5.10.0` is Debian 11 and the number is left over. So does a later number past the newest build of the release it would be: RHEL 4 ends with 4.9, so `RHEL 8.6, 4.18` is RHEL 8. A number that belongs to the product's name begins no range, as in `BIND 9, 9.18.24` or `log4j/2.17.1`. Devices and AI models take lists only.
+
+**Version token**, first hit wins: a number joined to the product's own name (`go1.21.5`, `nginx/1.24.0`, `"node": "18.16.0"`, `10.6.16-MariaDB`, `Erlang/OTP 26`; not when the name follows a hyphen, as in `1.28.3-eks-4f47`); after `Distrib`; the first dotted number; after a version word; the first number. A leading `1:` epoch is dropped. A patch level alone (`cu17`, `sp3`, `u8`) is no version.
 
 When a whole number leads and a dotted one follows, the first stands unless the second is a closer reading of the same release: `2022 17.8.3` is Visual Studio 17.8, but `Node 18 npm 9.8` is 18.
 
-**Per-product readings:** Java drops a leading `1.` from 1.5 on (`1.8.0_392` → 8, `1.4.2_42` → 1.4); AIX `7200-05` → `7.2.5`; SLES `15 SP4` → `15.4`; Kafka drops the Scala version of an archive name (`kafka_2.13-3.6.0` → 3.6); NVIDIA, Container-Optimized OS, and Prism Central compare without their cycle prefix (`r`, `cos-`, `pc.`); Office with a Mac named in either field, as the host, or in the CPE keeps only the `-for-mac` cycles, and Visual Studio then has none; `uname -a` output skips the host name; `mysql` with a `-MariaDB` version is a miss pointing at MariaDB (MariaDB reports `5.5.5-10.6.16-MariaDB` to MySQL clients).
+**Per-product readings:** Java drops a leading `1.` from 1.5 on (`1.8.0_392` → 8, `1.4.2_42` → 1.4); AIX `7200-05` → `7.2.5`; SLES `15 SP4` → `15.4`; Kafka drops the Scala version of an archive name (`kafka_2.13-3.6.0` → 3.6); NVIDIA, Container-Optimized OS, and Prism Central compare without their cycle prefix (`r`, `cos-`, `pc.`); an NVIDIA driver takes the line of the system named as the host or in the CPE; Office with a Mac named in either field, as the host, or in the CPE keeps only the `-for-mac` cycles, and Visual Studio then has none; `uname -a` output skips the host name; `mysql` with a `-MariaDB` version is a miss pointing at MariaDB (MariaDB reports `5.5.5-10.6.16-MariaDB` to MySQL clients).
 
 **Windows.** Read each part separately and keep the cycles that satisfy all of them:
 
@@ -618,11 +640,32 @@ A cycle named in words matches without its service pack when only one fits: `Sta
 
 For Windows Server, a year decides and `R2` must agree; edition words and the release that year is built on (`2019 (1809)`) are ignored. Another release is a cycle of its own: `2022 23H2` is `23h2-ac`. A build that belongs to the other family is a miss that names it.
 
-**Both fields.** The rest of the `product` phrase and `version` are read together, and each alone. If one cycle fits both, it is used. If each names cycles and none fits both, the result is ambiguous over all of them: `iPhone 12` with version `17` is never an iPhone 17. A finer reading wins over a coarser one that contains it (`.NET Framework 4.7` with `4.7.2`). A field that is a bare version no cycle has contradicts the other (`PostgreSQL 14` with `99`), unless it counts on another scale, as Office 2016's `16.0.5413` does.
+**Both fields.** The rest of the `product` phrase and `version` are read together, and each alone. If one cycle fits both, it is used. If each names cycles and none fits both, the result is ambiguous over all of them: `iPhone 12` with version `17` is never an iPhone 17. The version of a device's system, named (`iOS 18`) or dotted (`18.1`), is no model and leaves the device as `product` names it, since inventories of phones list both. A finer reading wins over a coarser one that contains it (`.NET Framework 4.7` with `4.7.2`). A build of another release than the one named contradicts it too, in one field as in two: `Exchange 2016 15.2.1544.4` is 2016 or 2019. A field that is a bare version no cycle has contradicts the other (`PostgreSQL 14` with `99`), unless it counts on another scale, as Office 2016's `16.0.5413` does.
 
 **Alternatives** of a match are the cycles that share its number and those under it (`4.7.1` for `4.7`), or for a model that was not written out in full, the others that hold every word. `Windows Server, version 1809` has `2019`, which is built on it. In the Windows family they are the other cycles that satisfy every part of the text, so `10-22h2`, which names one cycle, has none.
 
 **Text naming another product:** when the words right before the version token are the name of one other product, the number is that product's, so the result is a miss with `elsewhere` set: `iphone` with `iOS 17`, `postgresql` with `Debian 11`. A name that is part of this product's own is not another product: `amazon-rds-postgresql` with `PostgreSQL 13.4` is 13.
+
+### Several products in one text
+
+`findOthers` takes the text apart at line breaks, commas, semicolons, spaced `and`, `with`, `&`, `+`, `/`, or `|`, and a bare slash between a version and a name with its own (`PHP 7.4/MySQL 5.7`). A comma in front of the next bound of a range is no separator. Nothing inside brackets counts, except the entries of a JSON object, nor anything behind a copyright line. It then names every part that the answer says nothing about:
+
+- A part is left out when it describes the product answered: only words of the product or its releases, an edition, a qualifier, or a measure (`64-bit`, `128 GB`); a part that begins as a detail does (`build`, `released`, `with`); a line about the system (`Kernel: …`); or a word from a banner on how a program was built.
+- It is left out when the answer covers it: as the host, or as a release among the candidates.
+- The name in front of a colon is the product when only a number follows it (`Redis: 6`, `"lodash": "4.17.21"`), unless it is a detail such as `Release` or `API version`. `OS: Windows Server 2019` names the system in it. A part is quoted without the name of its line when that gets an answer by itself: `Cache: Redis 6` is `Redis 6`.
+- Behind `with`, a product is named, and so is any name with a version, but not what a program was built with.
+- A version alone goes with the entry in front of it. When it is another release of the product answered, it gets that product's name: `Ubuntu 20.04, 22.04 and nginx` never reports a bare `22.04`.
+- In a pasted list of CPEs or purls the first is answered and each of the others named. `os-release` lines describe one system, so nothing is left over.
+
+In a `version` text the first part is the version of the item, so it is left out unless the item was answered and that part names a release of another product: `nginx 1.18` beside `Ubuntu 22.04`. A path, a commit hash, and a line about the kernel name no product.
+
+The first entry is read by itself when the text as a whole was read wrong:
+
+- The whole is a miss, and the first two parts are products: `nginx, Redis 6` is nginx. The second name is otherwise an unexplained word in front of the version. When the first part has a version, both have to name a release, so `Galaxy S21, Galaxy A52` is the S21, and `Office 2016, Mac` stays a miss.
+- The whole names a later entry of the same product, since the number behind a repeated name wins: `MySQL 5.7, MySQL 8.0` is 5.7.
+- The first entry is a range, and the whole took one end of it: `"node": ">=14", "npm": ">=6"`.
+
+When the whole stands and its first entry says the same by itself, notices and guidance quote the version text of that entry: `14` for `PostgreSQL 14, Redis 6`.
 
 ### Server tables
 
@@ -635,9 +678,12 @@ For Windows Server, a year decides and `R2` must agree; edition words and the re
 | Packages | purls upstream lacks whose versions are the product's own, listed below one by one: `@angular/fire` 7 is not Angular 7 |
 | Repositories | image paths whose last segment does not name the product, listed below |
 | CPEs | `vendor:product` names the NVD uses and upstream lacks, listed below. Each is checked against the NVD's CPE dictionary |
+| First builds | where the builds of Exchange Subscription Edition, SharePoint 2019 and Subscription Edition, and the Azure Connect Pack of SQL Server 2016 begin, from Microsoft's build lists |
 | Year editions | the first and last year of each edition of Windows Server and SQL Server, so `Windows Enterprise 2022` is no server: that edition ended with 2008 R2 |
 
-**Aliases:** `sql server`, `ms sql`, `ms sql server` → `mssqlserver`; `docker`, `docker ce` → `docker-engine`; `lambda` → `aws-lambda`; `kernel` → `linux`; `win` → `windows`; `os x`, `mac os`, `mac os x` → `macos`; `.net core`, `dot net`, `asp.net core` → `dotnet`; `openai` → `openai-api-models`; `windows nt server` → `windows-server`; `db2` → `ibm-db2`; `oracle db` → `oracle-database`; `aurora mysql` → `amazon-aurora-mysql`; `aurora postgresql`, `aurora postgres` → `amazon-aurora-postgresql`; `rds mysql`, `rds mariadb` → `amazon-rds-…`; `rds postgresql`, `rds postgres` → `amazon-rds-postgresql`; `elasticache redis` → `amazon-elasticache-redis`; `opensuse leap` → `opensuse`; `suse linux enterprise` → `sles`; `fortigate fortios` → `fortios`; `erlang/otp` → `erlang`; `pan os` → `panos`; `nexus repository manager` → `nexus`; `amzn` → `amazon-linux`; `rustc` → `rust`; `ubi`, `universal base image` → `rhel`; `linux image`, `linux headers`, `linux modules`, `vmlinuz` and their variants → `linux`.
+**Aliases:** `sql server`, `ms sql`, `ms sql server` → `mssqlserver`; `docker`, `docker ce` → `docker-engine`; `lambda` → `aws-lambda`; `kernel` → `linux`; `win` → `windows`; `os x`, `mac os`, `mac os x` → `macos`; `.net core`, `dot net`, `asp.net core` → `dotnet`; `openai` → `openai-api-models`; `windows nt server` → `windows-server`; `db2` → `ibm-db2`; `oracle db` → `oracle-database`; `aurora mysql` → `amazon-aurora-mysql`; `aurora postgresql`, `aurora postgres` → `amazon-aurora-postgresql`; `rds mysql`, `rds mariadb` → `amazon-rds-…`; `rds postgresql`, `rds postgres` → `amazon-rds-postgresql`; `elasticache redis`, `elasticache redis oss` → `amazon-elasticache-redis`; `aws glue` → `amazon-glue`; `opensuse leap` → `opensuse`; `suse linux enterprise` → `sles`; `fortigate fortios` → `fortios`; `erlang/otp` → `erlang`; `pan os` → `panos`; `nexus repository manager`, `sonatype nexus`, `sonatype nexus repository`, `sonatype nexus repository manager` → `nexus`; `amzn`, `aws linux` → `amazon-linux`; `jfrog artifactory` → `artifactory`; `f5 big ip` → `big-ip`; `bind`, `isc bind`, `isc bind 9` → `bind-9`; `owasp dependency track` → `dependency-track`; `adoptium temurin` → `eclipse-temurin`; `mule`, `mule esb` → `mulesoft-runtime`; `nvidia` + `display driver`, `gpu driver`, `gpu display driver`, `graphics driver` → `nvidia`; `globalprotect` → `pangp`; `proxmox virtual environment` → `proxmox-ve`; `openshift container platform`, with or without `red hat` → `red-hat-openshift`; `mikrotik` → `routeros`; `sle micro`, `suse linux enterprise micro` → `suse-linux-micro`; `canonical ubuntu` → `ubuntu`; `rustc` → `rust`; `ubi`, `universal base image` → `rhel`; `linux image`, `linux headers`, `linux modules`, `vmlinuz` and their variants → `linux`.
+
+A vendor's name in front of a product's is added one product at a time. Taken from the CPEs as a rule it would name other products: `Cloudera Hadoop 5.16` is not Apache Hadoop.
 
 **Packages:**
 
@@ -646,15 +692,22 @@ For Windows Server, a year decides and `R2` must agree; edition words and the re
 | `symfony` | `pkg:composer/symfony/` + `symfony http-kernel framework-bundle console http-foundation routing dependency-injection` |
 | `tomcat` | `pkg:maven/org.apache.tomcat.embed/tomcat-embed-` + `core websocket el`; `pkg:maven/org.apache.tomcat/tomcat-` + `catalina coyote` |
 | `spring-framework` | `pkg:maven/org.springframework/spring-webflux` |
-| `angular` | `pkg:npm/@angular/` + `core common compiler compiler-cli forms router animations platform-browser platform-browser-dynamic` |
+| `angular` | `pkg:npm/@angular/` + `common compiler compiler-cli forms router animations platform-browser platform-browser-dynamic` |
 | `rails` | `pkg:gem/` + `activerecord actionpack activesupport railties actionview activemodel activejob actionmailer` |
 | `react`, `electron`, `log4j`, `go` | `pkg:npm/react-dom`; `pkg:npm/electron`; `pkg:maven/org.apache.logging.log4j/log4j-api`; `pkg:golang/stdlib` |
+| `apache-kafka` | `pkg:maven/org.apache.kafka/` + `kafka-clients kafka_2.12 kafka_2.13` |
+| `apache-spark` | `pkg:maven/org.apache.spark/` + `spark-core_2.12 spark-core_2.13` |
+| `apache-camel`, `apache-cassandra`, `apache-hadoop`, `apache-lucene`, `solr` | `pkg:maven/` + `org.apache.camel/camel-core`; `org.apache.cassandra/cassandra-all`; `org.apache.hadoop/hadoop-common`; `org.apache.lucene/lucene-core`; `org.apache.solr/solr-core` |
+| `quarkus-framework` | `pkg:maven/io.quarkus/quarkus-core` |
+| `dotnet` | `pkg:nuget/` + `Microsoft.NETCore.App.Ref Microsoft.AspNetCore.App.Ref Microsoft.EntityFrameworkCore` |
+| `laravel`, `shopware` | `pkg:composer/illuminate/support`; `pkg:composer/shopware/core` |
+| `ansible-core`, `plone`, `jekyll` | `pkg:pypi/ansible-core`; `pkg:pypi/plone`, `pkg:pypi/Products.CMFPlone`; `pkg:gem/jekyll` |
 
-Every listed package has the product's latest version for each supported cycle in its registry, except the Symfony components, which skip a patch when nothing in them changed (see `behind_latest`).
+Every listed package has the product's latest version for each supported cycle in its registry, with two exceptions. The Symfony components skip a patch when nothing in them changed (see `behind_latest`), and `kafka_2.12` and `spark-core_2.12` stop before 4.0, which dropped Scala 2.12. A package that upstream records itself is left out of the table.
 
 **Repositories:** `mcr.microsoft.com/dotnet/` + `aspnet runtime sdk runtime-deps` → `dotnet`; `mcr.microsoft.com/dotnet/framework/` + `aspnet runtime sdk wcf` → `dotnetfx`; `mcr.microsoft.com/mssql/server` → `mssqlserver`; `mcr.microsoft.com/windows/` + `servercore`, `nanoserver`, `server` → `windows-server-core`, `windows-nano-server`, `windows-server`; `gitlab/gitlab-ce`, `gitlab/gitlab-ee` → `gitlab`; `grafana/grafana-oss`, `grafana/grafana-enterprise` → `grafana`; `nginxinc/nginx-unprivileged` → `nginx`; `calico/node` on any host → `calico`; `registry.k8s.io/kube-` + `apiserver controller-manager scheduler proxy` and `kindest/node` → `kubernetes`.
 
-**CPEs:** `apple:mac_os_x`, `apple:watchos` → `macos`, `watchos`; `cisco:ios_xe` → `cisco-ios-xe`; `microsoft:` + `.net_core`, `.net_framework`, `internet_explorer` → `dotnet`, `dotnetfx`, `internet-explorer`; `microsoft:sharepoint_server`, `microsoft:sharepoint_enterprise_server` → `sharepoint`; `nginx:nginx` → `nginx`; `paloaltonetworks:pan-os` → `panos`; `redhat:enterprise_linux_` + `desktop server workstation` → `rhel`; `suse:linux_enterprise_server` → `sles`; `vmware:spring_boot` → `spring-boot`; `vmware:spring_framework`, `pivotal_software:spring_framework` → `spring-framework`.
+**CPEs:** `apple:mac_os_x`, `apple:watchos` → `macos`, `watchos`; `cisco:ios_xe` → `cisco-ios-xe`; `isc:bind` → `bind-9`; `microsoft:` + `.net_core`, `.net_framework`, `internet_explorer` → `dotnet`, `dotnetfx`, `internet-explorer`; `microsoft:sharepoint_server`, `microsoft:sharepoint_enterprise_server` → `sharepoint`; `nginx:nginx` → `nginx`; `paloaltonetworks:pan-os` → `panos`; `redhat:enterprise_linux_` + `desktop server workstation` → `rhel`; `suse:linux_enterprise_server` → `sles`; `vmware:spring_boot` → `spring-boot`; `vmware:spring_framework`, `pivotal_software:spring_framework` → `spring-framework`.
 
 A table entry is added only when the mapping is certain, and a startup-independent test asserts that every target exists in the fixture.
 
@@ -675,7 +728,7 @@ Compare the numeric components of the input version and `latest.name`, left to r
 | Case | Why |
 |:--|:--|
 | No version number on the cycle's own scale in the input, or no `latest` | nothing to compare |
-| `latest.name` does not start with the cycle's number. SQL Server and Exchange compare builds instead, when both share the first two components | different numbering |
+| `latest.name` does not start with the cycle's number. SQL Server, Exchange, and SharePoint compare builds instead, when both share the first two components, and NVIDIA drivers for Windows compare whole versions, since theirs count on from the branch | different numbering |
 | Windows family | the source records the build, not the monthly update |
 | A distribution package or vendor kernel (`packaged_by` set), or software named with a Linux distribution (`installed_on`) | fixes are backported under the old number |
 | A Symfony component purl other than `symfony/symfony`, when it is lower | components skip patches that do not touch them |
@@ -775,10 +828,15 @@ src/
       find-cycle.ts                       cycle rules
       other-product.ts                    a version text that names another product
       find-runtime.ts                     AWS Lambda runtimes
-      build-number.ts                     Exchange and SQL Server builds
+      build-number.ts                     builds of Microsoft servers, and NVIDIA's Windows drivers
       cycle-numbers.ts                    number scales, and the cycles nearest to a number
       windows-cycles.ts
       version-token.ts
+      version-range.ts                    ranges and lists of versions
+      find-others.ts                      what a text lists behind the first product
+      list-parts.ts                       takes a text apart at the signs of a list
+      known-words.ts                      whether a text says nothing beyond its product
+      suggest-name.ts                     the product a misspelled name may mean
       normalize.ts
       name-keys.ts                        the keys of the words that can begin a name
       spelled-text.ts                     one text in the spellings the rules compare
@@ -853,14 +911,7 @@ No `websiteUrl`. The package is `@cyanheads/end-of-support-mcp-server`, the regi
 
 `skills/end-of-support-guide/SKILL.md`, name `end-of-support-guide`, under 150 lines. It carries what descriptions cannot: when a result does not mean what it seems to.
 
-Description: `Gates for answering "is this still supported" with the lifecycle_* tools. Covers ambiguous Windows and phone answers, extended support a home user cannot get, Linux packages with backported fixes, container base images, missing and lower-bound dates, AI model retirements, and SBOM misses. Use before calling a device or version safe, unsupported, or due for replacement.`
-
-| Section | Content |
-|:--|:--|
-| Scope | The catalog; no vulnerabilities; computers by operating system; what is absent |
-| Identifiers | Product name from `products[].name` or search; cycle name from any cycle reference; CPEs and purls pass unchanged from a scanner or SBOM |
-| Gates | **Do not ask for a version until `standard_support` is missing.** **Never quote the Windows extended date to a home user.** **`packaged_by` present:** report the distribution's dates, not upstream's. **`installed_on` present:** ask where the software came from before calling it unsupported. **`base_image` present:** report both; an image can hold two unsupported products. **`image_os_not_named`:** say the base layer is unchecked. **`earliest` date:** never call it a shutdown or end date, passed or not. **Null date:** say none is published. **`patched_after_end`:** the recorded end stands, but say a later patch exists. **`product_not_found` is not "unsupported".** **iPhone, iPad, Watch:** read `runs_os` before saying a device is unsafe. **A clean vulnerability scan of an `ended` release proves little**, since nobody is patching it |
-| Workflows | SBOM or inventory: batch, group by outcome, resend misses by product name. Budget calendar: `lifecycle_list_expiring` with the installed versions in `products` and phases `standard` and `extended`, then `undated`; an entry whose `scope[].status` is `extended_only` is already in extended support, and its end date comes from `lifecycle_check_versions`. Java: send the whole `java -version` output. AI models: check the replacement's own status |
+The file is the source for its own text. A gate belongs in it when a correct result leads to a wrong conclusion: extended support the person does not have, a distribution's backports, the system under an image, a managed service with its own dates, a lower-bound date that has passed. What a tool description, a field description, or `instructions` already says stays out.
 
 ## License notice
 
@@ -873,7 +924,7 @@ Description: `Gates for answering "is this still supported" with the lifecycle_*
 
 - **Fixture:** `tests/fixtures/products-full.2026-12-22.json.gz`, the unmodified upstream response, 316 KB gzipped, decompressed once per file by a helper in `tests/helpers/`. The whole catalog is kept because wrong matches come from products nobody thought to include in a sample.
 - **Clock:** every test uses `2026-12-22T12:00:00Z` through `now`; pure modules get `'2026-12-22'`. Fake timers drive refresh and backoff.
-- **Resolver cases:** `tests/fixtures/resolver-cases.json`, `{ product, version?, expect: { outcome, product?, cycle? } }[]`. Three assertions: each case's outcome; every cycle name resolves to itself except the 12 bare names listed under Finding the cycle; and no case expecting a miss ever returns `matched`. A production miss becomes a case.
+- **Resolver cases:** `tests/fixtures/resolver-cases.json`, `{ product, version?, expect: { outcome, product?, cycle? } }[]`. Three assertions: each case's outcome; every cycle name resolves to itself except the 14 bare names listed under Finding the cycle; and no case expecting a miss ever returns `matched`. A production miss becomes a case.
 - **Status:** boundary days (day before, day of, day after), null dates with each boolean, the 16 contradictory active phases, both phase-mapping exceptions, and Claude Haiku 4.5 (`supported`, `earliest`, `days_left` negative). On the fixture's build date, every dated phase agrees with its upstream boolean.
 - **Snapshot service** with `createFetchMock`: 200, 304, 500 then 200, HTML body, truncated JSON, one bad product, 6% bad products, unknown fields and categories, first-load failure then recovery, coalescing, a caller's abort.
 - **Tools:** `toolContractSuite` for all five; matched, ambiguous, and missed; `limit: 1e20` in both modes; blank optional strings; `offset` past the end; parity by parsing `content[]` as CommonMark for labels holding `*`, `&`, and a non-breaking space.
@@ -931,6 +982,12 @@ Seed cases beyond the examples above:
 | Ambiguity carries statuses and a shared answer | People often cannot supply a version, and the candidates often agree |
 | Unexplained words cause a miss that names the closest product | A miss costs one more call. A wrong end date can retire a good device or keep an unsafe one |
 | A managed service named beside the software decides the product | `PostgreSQL 14 on RDS` with the project's dates is a wrong answer about money: RDS supports it for longer, then charges for extended support |
+| A range or a list of versions is every release it allows, never one of its ends | `>=18` from a package.json says nothing about what is installed, and answering for 18 reports a supported install as ended |
+| Every part of a text that was not read is named, whether or not the catalog knows it | A list of three products answered for one, with nothing said of the other two, reads as if all were checked. A word that only describes the first now and then costs a glance |
+| The first builds of a release come from a table of the vendor's numbers | The catalog records only the newest build of each release. A patched Exchange 2019 it had not caught up with was answered with the Subscription Edition, as supported |
+| Two lines with the same builds are ambiguous | An installed Mule reports `4.9.16` on either line, and the bare number would pick the one that ends sooner |
+| A version in `product` of `lifecycle_get_product` filters the cycles | The tool knows what `python 3.8` means, and listing the other releases asked for a second call |
+| A miss on an unlisted managed service names no product to send | Its advice was to send the project's name, which returns the very dates the miss is there to avoid |
 | Image names need a known namespace | Internal images are often called `vault` or `gateway` |
 | Identifier indexes hold lists | Five identifiers belong to two products each |
 | Product facts and notes are listed once per response | Repeating them per item adds the most weight to exactly the inventories this tool is for |

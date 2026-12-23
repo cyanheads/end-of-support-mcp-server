@@ -287,7 +287,7 @@ export const listExpiringTool = tool(TOOL, {
     });
 
     const undatedCount = [...undated.values()].reduce((sum, cycles) => sum + cycles.length, 0);
-    const notices = explainUnlistedSystems(scope);
+    const notices = [...explainOthers(scope), ...explainUnlistedSystems(scope)];
     if (scope.cycles.size === 0) {
       notices.push(...explainEmptyScope(index, request, scope.entries));
     } else if (inWindow.length === 0) {
@@ -432,6 +432,16 @@ function toScopeRow(
       .flatMap(({ cycles, product }) => cycles ?? product.cycles)
       .reduce((sum, cycle) => sum + (eventCounts.get(cycle) ?? 0), 0),
   };
+}
+
+/** Names what entries list behind the product they were read as, since its dates are not listed. */
+function explainOthers({ entries, unresolved }: SupportScope): string[] {
+  const others = new Set([...entries, ...unresolved].flatMap((entry) => entry.others));
+  return others.size === 0
+    ? []
+    : [
+        `Each entry of products is read as one product. These parts of entries were left out: ${[...others].map((other) => `"${other}"`).join(', ')}. Send every product among them as an entry of its own.`,
+      ];
 }
 
 /** Names the systems the entries mention that no entry covers, since their dates are not listed. */

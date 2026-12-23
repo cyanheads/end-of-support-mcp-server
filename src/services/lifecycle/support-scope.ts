@@ -5,6 +5,7 @@
  */
 
 import { cyclesOf } from '@/services/resolver/cycle-hit.js';
+import { findOthers } from '@/services/resolver/find-others.js';
 import { resolve } from '@/services/resolver/resolve.js';
 import type { HostSystem, Resolution } from '@/services/resolver/resolver-types.js';
 import { byName, inCategory, withTag } from '@/services/resolver/search-catalog.js';
@@ -29,6 +30,8 @@ export interface Meaning {
 export interface ScopeEntry {
   readonly input: string;
   readonly meanings: readonly Meaning[];
+  /** Parts of the text that it was not read as: `Redis 6`. */
+  readonly others: readonly string[];
   /** Systems the text names beside the software: its host, its packager, or an image's base. */
   readonly systems: readonly HostSystem[];
 }
@@ -36,6 +39,8 @@ export interface ScopeEntry {
 /** A text that adds nothing. An ambiguous name is one when none of its products has the version. */
 export interface UnresolvedEntry {
   readonly input: string;
+  /** As in {@link ScopeEntry}, since the entries behind an unknown one can be known. */
+  readonly others: readonly string[];
   readonly resolution: Extract<
     Resolution,
     { outcome: 'ambiguous_product' | 'cycle_not_found' | 'product_not_found' }
@@ -60,12 +65,13 @@ export type EntryReading =
 /** Reads one of the texts a scope is limited to. The answer depends on nothing but the text. */
 export function readEntry(index: SnapshotIndex, input: string): EntryReading {
   const resolution = resolve(index, input);
+  const others = findOthers(index, input, resolution);
   const toEntry = (meanings: readonly Meaning[]): EntryReading => {
     const related = findRelated(index, resolution, input);
     const systems = related.filter(({ relation }) => relation !== 'runs_os');
     return {
       kind: 'entry',
-      entry: { input, meanings, systems },
+      entry: { input, meanings, others, systems },
       isPackaged: isPackaged(related),
     };
   };
@@ -81,11 +87,11 @@ export function readEntry(index: SnapshotIndex, input: string): EntryReading {
       const meanings = readCandidates(resolution);
       return meanings.length > 0
         ? toEntry(meanings)
-        : { kind: 'unresolved', entry: { input, resolution } };
+        : { kind: 'unresolved', entry: { input, others, resolution } };
     }
     case 'cycle_not_found':
     case 'product_not_found':
-      return { kind: 'unresolved', entry: { input, resolution } };
+      return { kind: 'unresolved', entry: { input, others, resolution } };
     default:
       return resolution satisfies never;
   }

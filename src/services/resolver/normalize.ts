@@ -111,6 +111,18 @@ export function joinedRuns(tokens: readonly string[], start: number, most: numbe
   return runs;
 }
 
+/**
+ * A word, and what is left of it without each of its letters in turn. Two words one typing error apart
+ * always share one of these, and so do some that are two apart.
+ */
+export function withEachLetterLeftOut(word: string): string[] {
+  const shorter = Array.from(
+    { length: word.length },
+    (_, at) => word.slice(0, at) + word.slice(at + 1),
+  );
+  return [word, ...shorter];
+}
+
 /** A label without its parenthesized and quoted parts: `2022 'Dallas' (LTS)` becomes `2022`. */
 export function baseLabel(label: string): string {
   return label

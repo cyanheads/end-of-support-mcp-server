@@ -32,6 +32,8 @@ describe('a match', () => {
     ['cisco-ios-xe', '17.09.04a', '17.9.4a'],
     ['visual-studio', '2022 17.8.3', '17.8.3'],
     ['node', '18 npm 9.8', '18'],
+    ['node', "{ node: '18.16.0', acorn: '8.8.2', v8: '10.2.154.26-node.26' }", '18.16.0'],
+    ['node', '{"npm":"9.5.1","node":"18.16.0","v8":"10.2.154.26-node.26"}', '18.16.0'],
     ['docker', '5:24.0.7-1~ubuntu.22.04~jammy', '24.0.7'],
     ['mysql', 'mysql  Ver 14.14 Distrib 5.7.42, for Linux (x86_64)', '5.7.42'],
     ['mariadb', '5.5.5-10.6.16-MariaDB', '10.6.16'],
@@ -272,12 +274,16 @@ describe('product and version', () => {
     ['iPad Air 2', 'iPadOS 15.8', 'ipad', 'air-2'],
     ['Galaxy S21', 'Android 14', 'samsung-mobile', 'galaxy-s21-5g'],
     ['Moto G54', 'Android 14', 'motorola-mobility', 'moto-g54-5g'],
-  ])('%s with %s still finds the device', (text, version, product, cycle) => {
-    expect(outline(text, version)).toMatchObject({
-      outcome: 'ambiguous_cycle',
-      product,
-      cycles: [cycle],
-    });
+    ['iPhone 12', 'iOS 18', 'iphone', '12'],
+    ['iPhone 12', '18.1', 'iphone', '12'],
+    ['iPhone XR', '18.7.2', 'iphone', 'xr'],
+  ])('%s with %s, the version of its system, is the device', (text, version, product, cycle) => {
+    expect(outline(text, version)).toMatchObject({ outcome: 'matched', product, cycle });
+  });
+
+  it('a whole number beside a device may be another model', () => {
+    expect(outline('iPhone 12', '17')).toMatchObject({ outcome: 'ambiguous_cycle' });
+    expect(outline('Pixel 6', '15')).toMatchObject({ outcome: 'ambiguous_cycle', cycles: ['6'] });
   });
 });
 
@@ -671,6 +677,160 @@ describe('a release that has only its service pack recorded', () => {
     const found = outline('windows-embedded', version);
     expect(found.outcome).toBe('ambiguous_cycle');
     expect(sorted(found.cycles)).toEqual(cycles);
+  });
+});
+
+describe('two lines with the same number and the same newest build', () => {
+  it.each([
+    ['4.9.16', ['4.9-lts', '4.9']],
+    ['4.9.5', ['4.9-lts', '4.9']],
+    ['4.9', ['4.9-lts', '4.9']],
+    ['v4.9', ['4.9-lts', '4.9']],
+    ['4.6.22', ['4.6-lts', '4.6']],
+  ])('stay open for %s, which both report', (version, cycles) => {
+    expect(outline('mulesoft-runtime', version)).toEqual({
+      outcome: 'ambiguous_cycle',
+      product: 'mulesoft-runtime',
+      cycles,
+    });
+    expect(outline(`Mule Runtime ${version}`).cycles).toEqual(cycles);
+  });
+
+  it.each([
+    ['4.9.16 LTS', '4.9-lts'],
+    ['4.9-lts', '4.9-lts'],
+    ['4.9 LTS', '4.9-lts'],
+    ['4.9.16 Edge', '4.9'],
+    ['4.9.16 (Edge)', '4.9'],
+    ['4.9 Edge', '4.9'],
+    ['4.6.22 Edge', '4.6'],
+  ])('are told apart by the name of the line: %s', (version, cycle) => {
+    expect(outline('mulesoft-runtime', version)).toMatchObject({ outcome: 'matched', cycle });
+    expect(outline(`Mule Runtime ${version}`)).toMatchObject({ outcome: 'matched', cycle });
+  });
+
+  it.each([
+    ['mulesoft-runtime', '4.8.6', '4.8'],
+    ['mulesoft-runtime', '4.13', '4.13'],
+    // Each of these has a build of its own, or none recorded.
+    ['panos', '9.0.17', '9.0'],
+    ['cortex-xdr', '8.3', '8.3'],
+    ['office', '2024', '2024'],
+  ])('are not what these are: %s %s', (product, version, cycle) => {
+    expect(outline(product, version)).toMatchObject({ outcome: 'matched', cycle });
+  });
+
+  it('are both in a list with another release', () => {
+    expect(outline('mulesoft-runtime', '4.8, 4.9').cycles).toEqual(['4.9-lts', '4.9', '4.8']);
+  });
+});
+
+describe('a build', () => {
+  // Microsoft's own lists: SharePoint 2019 begins at 16.0.10337 and Subscription Edition at 16.0.14326,
+  // Exchange 2019 CU15 is 15.2.1748 and Subscription Edition begins at 15.2.2562, and the Azure Connect
+  // Pack of SQL Server 2016 at 13.0.7000. The catalog records 15.2.1544.36 as the newest Exchange 2019.
+  it.each([
+    ['sharepoint', '16.0.4351.1000', '2016'],
+    ['sharepoint', '16.0.5600.1000', '2016'],
+    ['sharepoint', '16.0.10337.12109', '2019'],
+    ['sharepoint', '16.0.14325.99999', '2019'],
+    ['sharepoint', '16.0.14326.20450', 'subscription'],
+    ['sharepoint', '16.0.20326.20440', 'subscription'],
+    ['sharepoint', '15.0.4420.1017', '2013'],
+    ['msexchange', '15.2.1544.40', '2019'],
+    ['msexchange', '15.2.1748.55', '2019'],
+    ['msexchange', '15.2.2562.17', 'subscription'],
+    ['mssqlserver', '13.0.6505.1', '13.0-sp3'],
+    ['mssqlserver', '13.0.7000.253', '13.0-sp3-acp'],
+  ])('of %s belongs to the release whose builds began before it: %s', (product, version, cycle) => {
+    expect(outline(product, version)).toMatchObject({
+      outcome: 'matched',
+      by: 'build_range',
+      cycle,
+      installed: version,
+    });
+  });
+
+  it('newer than any recorded is known by the update it patches', () => {
+    expect(outline('msexchange', '15.2.2956.9')).toMatchObject({ cycle: 'subscription' });
+    expect(outline('sharepoint', '16.0.20326.20500')).toMatchObject({ cycle: 'subscription' });
+    expect(outline('sharepoint', '16.0.20400.20001')).toEqual({
+      outcome: 'cycle_not_found',
+      product: 'sharepoint',
+      nearest: ['subscription', '2019', '2016'],
+    });
+  });
+
+  it.each([
+    ['Exchange 2016 15.2.1544.4', ['2019', '2016']],
+    ['SharePoint 2016 16.0.10417.20027', ['2019', '2016']],
+    ['SQL Server 2019 14.0.3456.2', ['15.0', '14.0']],
+  ])('beside the name of another release leaves both open: %s', (text, cycles) => {
+    const found = outline(text);
+    expect(found.outcome).toBe('ambiguous_cycle');
+    expect(found.cycles?.toSorted()).toEqual(cycles.toSorted());
+  });
+
+  it('beside the number of another program is not one', () => {
+    expect(outline('SQL Server 2019 with SSMS 18.12.1')).toMatchObject({ cycle: '15.0' });
+  });
+});
+
+describe('an NVIDIA driver', () => {
+  it.each([
+    ['582.99', 'r580-windows'],
+    ['581.42', 'r580-windows'],
+    ['566.36', 'r565-windows'],
+    ['427.45', 'r418-windows'],
+    ['392.68', 'r390-windows'],
+  ])('for Windows counts on from its branch: %s', (version, cycle) => {
+    expect(outline('nvidia', version)).toMatchObject({
+      outcome: 'matched',
+      by: 'build_range',
+      cycle,
+      installed: version,
+    });
+  });
+
+  // 441.66 is R440 and 456.71 is R455, which the catalog lacks, and it has R520 and R465 for Linux only.
+  it.each(['441.66', '397.64', '456.71', '522.06', '466.77', '583.10', '389.99', '582.99 linux'])(
+    'of a branch the catalog lacks is not one of the branch below: %s',
+    (version) => {
+      expect(outline('nvidia', version)).toMatchObject({
+        outcome: 'cycle_not_found',
+        product: 'nvidia',
+      });
+    },
+  );
+
+  it.each([
+    ['cpe:2.3:a:nvidia:gpu_display_driver:560.94:*:*:*:*:windows:*:*', undefined, 'r560-windows'],
+    ['cpe:2.3:a:nvidia:gpu_display_driver:560.35.03:*:*:*:*:linux:*:*', undefined, 'r560-linux'],
+    ['cpe:2.3:a:nvidia:gpu_display_driver:*:*:*:*:*:windows:*:*', '560.94', 'r560-windows'],
+    ['NVIDIA driver 560.94 on Windows 11', undefined, 'r560-windows'],
+    ['NVIDIA driver', '560.94 on Windows Server 2022', 'r560-windows'],
+    ['NVIDIA driver 535.129.03 on Ubuntu 22.04', undefined, 'r535-linux'],
+  ])('under the number of its branch goes by the system: %s %s', (text, version, cycle) => {
+    expect(outline(text, version)).toMatchObject({ outcome: 'matched', product: 'nvidia', cycle });
+  });
+
+  it.each([
+    ['560.94', ['r560-linux', 'r560-windows']],
+    ['535.129.03', ['r535-linux', 'r535-windows']],
+  ])('under the number of its branch stays open without one: %s', (version, cycles) => {
+    expect(outline('nvidia', version)).toEqual({
+      outcome: 'ambiguous_cycle',
+      product: 'nvidia',
+      cycles,
+    });
+  });
+
+  it.each([
+    'cpe:2.3:a:nvidia:gpu_display_driver:*:*:*:*:*:windows:*:*',
+    'cpe:2.3:a:nvidia:gpu_display_driver:*:*:*:*:*:linux:*:*',
+    'NVIDIA driver on Windows 11',
+  ])('without a version needs one: %s', (text) => {
+    expect(outline(text)).toMatchObject({ outcome: 'version_needed', product: 'nvidia' });
   });
 });
 

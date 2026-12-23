@@ -7,7 +7,7 @@
 import type { Cycle, Product } from '@/services/snapshot/snapshot-types.js';
 import { newestPatch } from './build-number.js';
 import { contract, numericParts, startsWithNumbers } from './normalize.js';
-import { CYCLE_PREFIXES, JAVA_TAG } from './resolver-tables.js';
+import { BRANCH_NUMBERED, CYCLE_PREFIXES, JAVA_TAG } from './resolver-tables.js';
 import type { VersionToken } from './resolver-types.js';
 
 /** A token with the place it was found, so the words before it can be checked. */
@@ -16,7 +16,7 @@ export interface LocatedToken extends VersionToken {
 }
 
 interface NamePatterns {
-  /** `go1.21.5`, `nginx/1.24.0`, `Erlang/OTP 26`. */
+  /** `go1.21.5`, `nginx/1.24.0`, `Erlang/OTP 26`, `"node": "18.16.0"`. */
   readonly afterName: RegExp;
   /** `10.6.16-MariaDB`. */
   readonly beforeName: RegExp;
@@ -78,7 +78,7 @@ export function readInstalled(
   if (product.hasModels) return;
   const read = texts.flatMap((text) => readVersionTokens(product, contract(text)));
   const [installed] = [...(decided ? [decided] : []), ...read]
-    .filter(({ numbers }) => isOnScale(cycle, numbers))
+    .filter(({ numbers }) => isOnScale(product, cycle, numbers))
     .toSorted((a, b) => b.numbers.length - a.numbers.length);
   return (
     installed && { numbers: installed.numbers, suffix: installed.suffix, text: installed.text }
@@ -86,10 +86,15 @@ export function readInstalled(
 }
 
 /** Whether a number counts as the cycle's name does, or as its newest patch does. */
-function isOnScale(cycle: Cycle, numbers: readonly number[]): boolean {
+function isOnScale({ name }: Product, cycle: Cycle, numbers: readonly number[]): boolean {
   const { numbers: named } = cycle.keys;
   if (!named || startsWithNumbers(numbers, named) || startsWithNumbers(named, numbers)) return true;
-  return numbers[0] === newestPatch(cycle)[0];
+  const [major = 0] = numbers;
+  const [newest = 0] = newestPatch(cycle);
+  // Drivers of R580 count from 580 to 582.
+  return (
+    major === newest || (BRANCH_NUMBERED.has(name) && major > (named[0] ?? 0) && major < newest)
+  );
 }
 
 /**
@@ -153,7 +158,7 @@ function patternsFor(product: Product): NamePatterns {
   const names = product.terms.names.filter((name) => name.length > 1).map(looseName);
   const name = `(?:${names.join('|')})`;
   const patterns = {
-    afterName: new RegExp(`(?<![a-z0-9-])${name}[-/ ]?v?${NUMBER}${SUFFIX}`),
+    afterName: new RegExp(`(?<![a-z0-9-])${name}(?:[-/ ]|["' ]?: ?["']?)?v?${NUMBER}${SUFFIX}`),
     beforeName: new RegExp(String.raw`(?<![\w.])${DOTTED}-${name}\b`),
     labeled: new RegExp(
       String.raw`(?<![a-z0-9])(?:${name}|version|release|ver|v)[-/ =]*v?(?<number>\d+)${SUFFIX}`,

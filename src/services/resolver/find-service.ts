@@ -6,24 +6,18 @@
  */
 
 import type { Product, SnapshotIndex } from '@/services/snapshot/snapshot-types.js';
+import { isKnownText } from './known-words.js';
 import {
   findBuild,
-  LINK_WORDS,
   type LocatedService,
   locateServices,
   withoutLinks,
   withoutServices,
 } from './locate-services.js';
-import { compact, contract, fold, joinText, looksLikeVersion, words } from './normalize.js';
+import { compact, contract, joinText } from './normalize.js';
 import { TEXT, toMiss } from './product-hit.js';
 import { readCycle } from './read-cycle.js';
-import {
-  EDITION_WORDS,
-  FLOATING_WORDS,
-  JAVA_TAG,
-  JAVA_WORDS,
-  QUALIFIERS,
-} from './resolver-tables.js';
+import { JAVA_TAG } from './resolver-tables.js';
 import type { ProductHit } from './resolver-types.js';
 import {
   isRunBy,
@@ -120,8 +114,14 @@ export function findManaged(
       (isOtherService || saysMore(found, known, [product, inProduct], [version, inVersion])));
   if (isMentioned) return toMiss([...listSoftware(found, running), ...known]);
   if (service) return toServiceHit(index, service, software.name, found, all);
-  return toMiss(known.length > 0 ? known : [software.product]);
+  return otherTargets.length > 0 ? toMiss(known) : UNLISTED;
 }
+
+/**
+ * A miss on a service that has dates of its own, which the source does not record. It names no
+ * product, since the dates of the project, or of what else the service runs, would be the wrong ones.
+ */
+const UNLISTED: ProductHit = { kind: 'none', closest: [], isUnlistedService: true };
 
 /**
  * The hit of a text read as if no service were in it. A miss names the service's product for each
@@ -133,6 +133,8 @@ function nameServices(
   services: ReadonlySet<ManagedService>,
 ): ProductHit {
   if (hit.kind !== 'none') return hit;
+  // `EKS Anywhere` is no EKS, and `Azure SQL Database` no SQL Server.
+  if ([...services].every(({ products }) => products.size === 0)) return UNLISTED;
   const own = hit.closest.flatMap(({ name }) =>
     [...services].flatMap(({ products }) => index.byName.get(products.get(name) ?? '') ?? []),
   );
@@ -230,32 +232,13 @@ function saysMore(
   if (fields.length === 0) return false;
   if (fields.some(([{ whole }]) => OTHER_SIGN.test(whole))) return true;
   const beside = isNamedLast ? joinText(found.phrase, found.version) : found.phrase;
-  if (!isExplained(beside, own)) return true;
+  if (!isKnownText(beside, own)) return true;
   // The service can stand behind the system of its nodes: `on Amazon Linux 2 EKS`.
   return fields.some(([{ host, text, whole }, located]) => {
     if (!located.some(({ start }) => start >= text.length)) return false;
     const system = withoutServices(whole, located).slice(withoutServices(text, located).length);
-    return !isExplained(system, host ? [...own, host] : own);
+    return !isKnownText(system, host ? [...own, host] : own);
   });
-}
-
-/** Whether every word is a version, a detail of the install, or a word the products are named with. */
-function isExplained(text: string, products: readonly Product[]): boolean {
-  const isKnown = (word: string) =>
-    looksLikeVersion(word) ||
-    LINK_WORDS.has(word) ||
-    QUALIFIERS.has(word) ||
-    FLOATING_WORDS.has(word) ||
-    JAVA_WORDS.has(word) ||
-    products.some(
-      ({ name, terms }) =>
-        terms.nameWords.has(word) ||
-        terms.vocabulary.has(word) ||
-        EDITION_WORDS.get(name)?.has(word) === true,
-    );
-  return fold(text)
-    .split(/[\s(),;:="'[\]@/]+/)
-    .every((token) => isKnown(token) || words(token).every(isKnown));
 }
 
 /* ---------- the answer ---------- */

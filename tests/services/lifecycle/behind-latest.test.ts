@@ -229,6 +229,34 @@ describe('Java 9 and later', () => {
   });
 });
 
+describe('NVIDIA drivers', () => {
+  // R580 for Windows is at 582.99, and R535 for Linux at 535.309.01.
+  it.each([
+    ['581.42', 'yes'],
+    ['580.88 windows', 'yes'],
+    ['582.41', 'yes'],
+    ['582.99', 'no'],
+    ['535.129.03 linux', 'yes'],
+    ['535.309.01 linux', 'no'],
+    // Only the branch.
+    ['r580-windows', 'unknown'],
+    ['582', 'unknown'],
+  ])('%s: %s', (version, expected) => {
+    expect(behind('nvidia', version)).toBe(expected);
+  });
+});
+
+describe('SharePoint builds', () => {
+  it.each([
+    ['16.0.10337.12109', 'yes'],
+    ['16.0.10417.20198', 'no'],
+    ['16.0.10500.20001', 'no'],
+    ['2019', 'unknown'],
+  ])('%s: %s', (version, expected) => {
+    expect(behind('sharepoint', version)).toBe(expected);
+  });
+});
+
 describe('SQL Server and Exchange builds', () => {
   // SQL Server 2019: 15.0.2220.5 is the newest security build and 15.0.4520.7 the newest cumulative one.
   it.each([

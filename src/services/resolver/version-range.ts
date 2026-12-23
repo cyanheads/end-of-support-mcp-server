@@ -1,0 +1,361 @@
+/**
+ * @fileoverview Reads a version text that names a range or a list: `>=3.8,<3.12`, `^7.4 || ^8.0`,
+ * `20.04 or 22.04`. Neither is an installed version, so it stands for every release it allows. The
+ * whole text has to be one, because pasted output and package builds hold many numbers as well.
+ * @module services/resolver/version-range
+ */
+
+import type { Cycle, Product } from '@/services/snapshot/snapshot-types.js';
+import { isSameRelease, newestPatch } from './build-number.js';
+import { cyclesOf } from './cycle-hit.js';
+import { nearestCycles, placeCycles, sharesScale } from './cycle-numbers.js';
+import { compareNumbers, fold, numericParts, startsWithNumbers } from './normalize.js';
+import { QUALIFIERS } from './resolver-tables.js';
+import type { CycleHit } from './resolver-types.js';
+import { readVersionTokens } from './version-token.js';
+
+type Operator = '!=' | '<' | '<=' | '=' | '>' | '>=' | '^' | '~';
+
+/** One version of the text, with the sign in front of it when there is one. */
+interface Bound {
+  readonly isWildcard: boolean;
+  readonly operator: Operator | undefined;
+  readonly text: string;
+}
+
+/** Bounds that hold together. One without a sign is an entry of a list, and stands alone. */
+type Alternative = readonly Bound[];
+
+/** What a range or list allows. */
+interface Range {
+  readonly alternatives: readonly Alternative[];
+  /** Whether nothing but commas, semicolons, and slashes joins it, as they join two forms of one release. */
+  readonly isLoose: boolean;
+}
+
+/** Most forms that one release is written in: `2019, 16.11, 16.11.3`. */
+const MAX_FORMS = 3;
+
+const VERSION = String.raw`v?\d+(?:\.\d+)*(?:\.[x*])?(?:[a-z]\w*)?(?: (?:r2|sp\d))?`;
+const SIGN = '>=|=>|<=|=<|~=|~>|!=|={1,3}|[<>^~]';
+
+/** A part of a range or list: what joins it to the one in front, its sign, and its version. */
+const PART = new RegExp(
+  `(?<joint>(?:\\s*(?:[|&,;/]|(?<!\\w)(?:or|and)(?!\\w)))*)\\s*(?<sign>${SIGN})?\\s*(?<version>${VERSION})(?=$|[\\s,;|&/<>=~^!])`,
+  'gy',
+);
+
+/** The signs that words stand for, by the name of the group that holds the version. */
+const SPOKEN_SIGNS: ReadonlyMap<string, string> = new Map([
+  ['above', '>'],
+  ['below', '<'],
+  ['from', '>='],
+  ['to', '<='],
+]);
+
+/**
+ * Words that say what a sign does. The longer forms come first. A version in front of the words is
+ * read back from them, as `before`: a pattern that began with it would start again at every digit of a
+ * long number.
+ */
+const SPOKEN: readonly RegExp[] = [
+  `(?= )(?<=(?<before>(?:between |from )?(?<from>${VERSION})))(?: to | through )(?<to>${VERSION})$`,
+  `between (?<from>${VERSION}) and (?<to>${VERSION})$`,
+  `(?=[ +])(?<=(?<before>(?<from>${VERSION})))(?:\\+| (?:or|and) (?:above|higher|later|newer|up))(?![\\w.])`,
+  `(?= )(?<=(?<before>(?<to>${VERSION}))) (?:or|and) (?:below|earlier|lower|older)(?!\\w)`,
+  `(?:at least|from|minimum|since) (?<from>${VERSION})`,
+  `(?:at most|up to) (?<to>${VERSION})`,
+  `(?:above|(?:later|newer) than) (?<above>${VERSION})`,
+  `(?:before|below|older than|prior to|under) (?<below>${VERSION})`,
+].map((pattern) => new RegExp(pattern));
+
+/** Where a range can begin behind a product's name. */
+const BEGINNING =
+  /[<>=~^!≥≤]|(?<![\w.])v?\d|(?<!\w)(?:above|at (?:least|most)|before|below|between|from|later than|minimum|newer than|older than|prior to|since|under|up to) v?\d/i;
+
+/** An entry of a `package.json`: `"node": ">=18"`. */
+const MANIFEST_ENTRY = /^"(?<name>[^"]+)": ?"(?<range>[^"]+)",?$/;
+
+/** `12-15` or `3.8 - 3.11`. The words behind a number belong to its release: `2012 R2 - 2019`. */
+const DASHED =
+  /^v?(?<from>(?<low>\d+(?:\.\d+)*)(?: (?:r2|sp\d))?)(?<dash> - |-)v?(?<to>(?<high>\d+(?:\.\d+)*)(?: (?:r2|sp\d))?)$/;
+
+/** Longest number that a hyphen without spaces joins to another. A longer one goes on with its build. */
+const MAX_JOINED_COMPONENTS = 2;
+
+/**
+ * The text in front of a range or list that ends it, and the range: `django` and `>=3.2,<5`. A number
+ * before `nameEnd` belongs to the name, as in `BIND 9, 9.18`.
+ */
+export function splitRange(
+  text: string,
+  nameEnd: number,
+): { name: string; range: string } | undefined {
+  const entry = MANIFEST_ENTRY.exec(text)?.groups;
+  if (entry?.name && entry.range) {
+    return readAlternatives(plain(entry.range)) && { name: entry.name, range: entry.range };
+  }
+  const joined = nameEnd === 0 ? /^[a-z.]{2,}(?=\d)/i.exec(text)?.[0].length : undefined;
+  const behind = text.slice(nameEnd).search(BEGINNING);
+  const start = joined ?? (behind < 0 ? behind : nameEnd + behind);
+  if (start <= 0) return;
+  const [name, range] = [text.slice(0, start).trim(), text.slice(start)];
+  const own = plain(range);
+  // A hyphen without spaces can belong to the name: `claude-opus-5-6`.
+  const listed = readAlternatives(own);
+  const isRange = listed ? !goesDeeper(listed) : own.includes(' - ') && readDashed(own);
+  return name !== '' && isRange ? { name, range } : undefined;
+}
+
+/**
+ * Whether a longer number that is no form of the first follows it. It may count something else, as npm
+ * does in `Node 18, 9.8` and the kernel in `Debian 11, 5.10.0`, so the first is read alone and the rest
+ * is left over.
+ */
+function goesDeeper({ alternatives, isLoose }: Range): boolean {
+  const [first = [], ...others] = alternatives.map(([bound]) =>
+    numericParts(bound?.text.replace(/^v/, '') ?? ''),
+  );
+  return isLoose && others.some((other) => other.length > first.length && !covers(first, other));
+}
+
+/**
+ * The cycles a range or list allows. Undefined when the text is neither, or names something that is no
+ * release of the product. `read` finds the cycle of a single version, for the entries of a list.
+ */
+export function findInRange(
+  product: Product,
+  text: string,
+  read: (version: string) => CycleHit,
+): CycleHit | undefined {
+  const own = plain(text, product.terms.nameWords);
+  const range = readAlternatives(own) ?? readDashedRange(product, own);
+  if (!range || product.cycles.some(({ name }) => name === text)) return;
+
+  const allowed = new Set<Cycle>();
+  const entries = new Map<string, Entry>();
+  let nearest: readonly Cycle[] = [];
+  for (const bounds of range.alternatives) {
+    const [first] = bounds;
+    if (!first) return;
+    if (first.operator === undefined) {
+      if (entries.has(first.text)) continue;
+      const entry = { cycles: cyclesOf(read(first.text)), numbers: readNumbers(product, first) };
+      const { cycles } = entry;
+      if (cycles.length === 0 || (range.isLoose && entries.size > 0 && isPastNewest(entry))) return;
+      entries.set(first.text, entry);
+      for (const cycle of cycles) allowed.add(cycle);
+      continue;
+    }
+    // A model is no number, and neither is a runtime of AWS Lambda.
+    const numbers = readNumbers(product, first);
+    const placed = product.hasModels ? [] : placeCycles(product.cycles, numbers);
+    if (placed.length === 0) return;
+    nearest = nearestCycles(placed, numbers);
+    const limits = bounds.map((bound) => ({ ...bound, numbers: readNumbers(product, bound) }));
+    for (const { cycle, numbers: release } of placed) {
+      if (limits.every((limit) => allows(limit, release))) allowed.add(cycle);
+    }
+  }
+  if (range.isLoose && areOneRelease([...entries.values()])) return;
+  const cycles = product.cycles.filter((cycle) => allowed.has(cycle));
+  const [only, ...others] = cycles;
+  if (!only) return { kind: 'none', nearest };
+  return others.length === 0
+    ? { kind: 'matched', cycle: only, by: 'version', alternatives: [], isRange: true }
+    : { kind: 'ambiguous', cycles, isRange: true };
+}
+
+/** An entry of a list. */
+interface Entry {
+  readonly cycles: readonly Cycle[];
+  readonly numbers: readonly number[];
+}
+
+/**
+ * Whether a number is past the newest build of the release it reads as. Then it counts something else:
+ * the kernel in `RHEL 8.6, 4.18`, since RHEL 4 ends with 4.9.
+ */
+function isPastNewest({ cycles, numbers }: Entry): boolean {
+  return cycles.every((cycle) => {
+    const { numbers: own } = cycle.keys;
+    const newest = newestPatch(cycle);
+    const isUnder = own && startsWithNumbers(numbers, own) && startsWithNumbers(newest, own);
+    return isUnder && compareNumbers(numbers, newest) > 0;
+  });
+}
+
+/**
+ * Whether the entries are one release in several forms: `8, 8.1.30`, `10, 19045`, `2019, 15.0.4316.3`.
+ * Two patches of one release are not: `3.8.1, 3.8.10`.
+ */
+function areOneRelease(entries: readonly Entry[]): boolean {
+  if (entries.length < 2 || entries.length > MAX_FORMS) return false;
+  return entries.every((a, at) => entries.slice(at + 1).every((b) => areForms(a, b)));
+}
+
+function areForms(a: Entry, b: Entry): boolean {
+  if (covers(a.numbers, b.numbers)) return true;
+  if (a.cycles.some((cycle) => b.cycles.some((other) => isSameRelease(cycle, other)))) return true;
+  const [few, many] = a.cycles.length <= b.cycles.length ? [a, b] : [b, a];
+  if (!few.cycles.every((cycle) => many.cycles.includes(cycle))) return false;
+  return few.cycles.length < many.cycles.length || !sharesScale(a.numbers, b.numbers);
+}
+
+/** Folds the text, writes its words as signs, and drops the product's own name and its qualifiers. */
+function plain(text: string, ownWords: ReadonlySet<string> = new Set()): string {
+  const signed = fold(text)
+    .replaceAll('≥', '>=')
+    .replaceAll('≤', '<=')
+    .replace(/ ?[–—] ?/g, ' - ')
+    // The target frameworks of a .NET project file: `net6.0;net8.0`.
+    .replace(/(?<![\w.])net(?:coreapp)?(?=\d)/g, '')
+    .replace(/(?<![\w.])\.?[a-z]{2,}(?:\.[a-z]+)*(?![\w.])/g, (word) =>
+      ownWords.has(word) || QUALIFIERS.has(word) ? '' : word,
+    )
+    .replace(/\s+/g, ' ')
+    .trim();
+  return SPOKEN.reduce(writeSigns, signed);
+}
+
+/** Writes the first place where the words of a pattern stand with signs: `3.8 or later` as `>=3.8`. */
+function writeSigns(text: string, words: RegExp): string {
+  const found = words.exec(text);
+  if (!found) return text;
+  const { before = '', ...versions } = found.groups ?? {};
+  const signs = Object.entries(versions).map(([name, one]) => `${SPOKEN_SIGNS.get(name)}${one}`);
+  const start = found.index - before.length;
+  return text.slice(0, start) + signs.join(' ') + text.slice(found.index + found[0].length);
+}
+
+/** Takes the text apart. Undefined unless all of it is versions, signs, and what joins them. */
+function readAlternatives(text: string): Range | undefined {
+  const alternatives: Bound[][] = [];
+  let end = 0;
+  let isLoose = true;
+  for (const part of text.matchAll(PART)) {
+    const { joint = '', sign, version = '' } = part.groups ?? {};
+    end = part.index + part[0].length;
+    if (alternatives.length > 0) isLoose &&= /^\s*[,;/]\s*$/.test(joint);
+    const last = alternatives.at(-1);
+    const bound = toBound(sign, version);
+    const isBeside = last?.[0]?.operator !== undefined && bound.operator !== undefined;
+    if (last && joint === '' && !isBeside) return;
+    if (!last && joint !== '') return;
+    if (last && isBeside && !/\||or/.test(joint)) last.push(bound);
+    else alternatives.push([bound]);
+  }
+  if (end < text.length) return;
+  const [only, ...others] = alternatives;
+  // One version, with nothing or an equals sign in front, is an exact one.
+  const isExact = others.length === 0 && only?.length === 1 && (only[0]?.operator ?? '=') === '=';
+  if (!only || isExact) return;
+  return { alternatives, isLoose: isLoose && alternatives.every(([bound]) => !bound?.operator) };
+}
+
+/** The ends of a dashed range, as written and as numbers. */
+interface Dashed {
+  readonly from: string;
+  readonly high: readonly number[];
+  readonly low: readonly number[];
+  readonly to: string;
+}
+
+/**
+ * Reads a dash between two numbers as a range from the lower to the higher. A dash also stands inside
+ * the name of one release: in `2022 - 17.14` the second number counts differently, in `8 - 8.10` it is
+ * a finer form of the first, and in `15.5-0` it is a build.
+ */
+function readDashed(text: string): Dashed | undefined {
+  const {
+    dash,
+    from = '',
+    high: last = '',
+    low: first = '',
+    to = '',
+  } = DASHED.exec(text)?.groups ?? {};
+  if (dash === undefined) return;
+  const [low, high] = [numericParts(first), numericParts(last)];
+  const isRising = sharesScale(low, high) && compareNumbers(low, high) < 0 && !covers(low, high);
+  const isAlike = low.length === high.length && low.length <= MAX_JOINED_COMPONENTS;
+  return isRising && (dash !== '-' || isAlike) ? { from, high, low, to } : undefined;
+}
+
+/** A dashed range, when both ends are releases of the product. `10-1809` is one release of Windows. */
+function readDashedRange(product: Product, text: string): Range | undefined {
+  const dashed = readDashed(text);
+  if (!dashed) return;
+  const isRelease = (numbers: readonly number[]) =>
+    placeCycles(product.cycles, numbers).some(({ numbers: own }) => covers(own, numbers));
+  return isRelease(dashed.low) && isRelease(dashed.high)
+    ? {
+        alternatives: [[toBound('>=', dashed.from), toBound('<=', dashed.to)]],
+        isLoose: false,
+      }
+    : undefined;
+}
+
+function toBound(sign: string | undefined, version: string): Bound {
+  const text = version.replace(/\.[x*]$/, '');
+  return { operator: SIGNS.get(sign ?? ''), text, isWildcard: text !== version };
+}
+
+/** Every spelling of a sign. `~`, `~=`, and `~>` let the last component rise. */
+const SIGNS: ReadonlyMap<string, Operator> = new Map([
+  ['!=', '!='],
+  ['<', '<'],
+  ['<=', '<='],
+  ['=<', '<='],
+  ['=', '='],
+  ['==', '='],
+  ['===', '='],
+  ['>', '>'],
+  ['>=', '>='],
+  ['=>', '>='],
+  ['^', '^'],
+  ['~', '~'],
+  ['~=', '~'],
+  ['~>', '~'],
+]);
+
+/** The number of a bound on the scale the product's cycles are named on: Java 1.8 is 8. */
+function readNumbers(product: Product, { text }: Bound): readonly number[] {
+  return readVersionTokens(product, text)[0]?.numbers ?? [];
+}
+
+/**
+ * Whether some version of a release satisfies a bound. A release covers every version under its
+ * number, so `>3.2.1` allows 3.2, and `>3.2` does not.
+ */
+function allows(
+  { isWildcard, numbers: bound, operator }: Bound & { readonly numbers: readonly number[] },
+  release: readonly number[],
+): boolean {
+  const isUnder = startsWithNumbers(release, bound);
+  const order = compareNumbers(release, bound);
+  switch (operator) {
+    case '>=':
+      return covers(release, bound) || order > 0;
+    case '<=':
+      return covers(release, bound) || order < 0;
+    case '>':
+      return covers(release, bound) ? !isUnder : order > 0;
+    case '<':
+      return !isUnder && order < 0;
+    case '!=':
+      return !(isWildcard && isUnder);
+    case '^':
+    case '~': {
+      const fixed = operator === '^' ? bound.findIndex((part) => part > 0) + 1 : bound.length - 1;
+      const kept = bound.slice(0, Math.max(1, fixed));
+      return covers(release, kept) && (covers(release, bound) || order > 0);
+    }
+    default:
+      return covers(release, bound);
+  }
+}
+
+/** Whether one number is a finer form of the other: a release and its patch, or a major and a minor. */
+function covers(a: readonly number[], b: readonly number[]): boolean {
+  return startsWithNumbers(a, b) || startsWithNumbers(b, a);
+}

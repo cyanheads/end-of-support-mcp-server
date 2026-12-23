@@ -40,6 +40,12 @@ export function readOsRelease(text: string): string {
   return fullName && /\d/.test(fullName) ? fullName : joinText(name, version) || text;
 }
 
+/** Whether a text is the file or some lines of it. */
+export function isOsRelease(text: string): boolean {
+  const spaced = text.replace(/\s+/g, ' ').trim();
+  return readOsRelease(spaced) !== spaced;
+}
+
 /**
  * Whether the keys are those of the file: one that only it has, a name together with a version, or a
  * version and nothing else, which is a line sent for a distribution that the caller names.

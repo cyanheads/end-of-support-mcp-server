@@ -30,8 +30,15 @@ export type CycleHit =
       readonly cycle: Cycle;
       /** The number that decided, when the text holds more than one. */
       readonly installed?: VersionToken;
+      /** Set for a range or a list, which is no installed version. */
+      readonly isRange?: true;
     }
-  | { readonly kind: 'ambiguous'; readonly cycles: readonly Cycle[] }
+  | {
+      readonly kind: 'ambiguous';
+      readonly cycles: readonly Cycle[];
+      /** Set for a range or a list, which is no installed version. */
+      readonly isRange?: true;
+    }
   | { readonly kind: 'version_needed' }
   | {
       readonly kind: 'none';
@@ -75,6 +82,8 @@ export type ProductHit =
       readonly kind: 'none';
       /** Products the text may have meant, for the message only. */
       readonly closest: readonly Product[];
+      /** Set when a managed service runs the software and the source records no dates for that. */
+      readonly isUnlistedService?: true;
     };
 
 /** The operating system a text says the software runs on. */
@@ -108,6 +117,8 @@ export type Resolution =
   | (ProductResolution & {
       readonly outcome: 'ambiguous_cycle';
       readonly cycles: readonly Cycle[];
+      /** Set when the version text is a range or a list. */
+      readonly isRange?: true;
     })
   | (ProductResolution & { readonly outcome: 'version_needed' })
   | (ProductResolution & {
@@ -124,4 +135,6 @@ export type Resolution =
   | (ResolutionBase & {
       readonly outcome: 'product_not_found';
       readonly closest: readonly Product[];
+      /** Set when the text names a managed service whose dates the source does not record. */
+      readonly isUnlistedService?: true;
     });

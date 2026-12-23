@@ -6,6 +6,7 @@
 
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { CYCLE_PREFIXES } from '@/services/resolver/resolver-tables.js';
 import type { UpstreamProduct, UpstreamRelease } from '@/services/snapshot/upstream-schema.js';
 import { catalogBody, productNamed } from '../../helpers/catalog.js';
 import { type Outline, outline } from '../../helpers/resolution.js';
@@ -42,6 +43,7 @@ const releaseChunks = products.flatMap((product) => {
 /** Cycles whose bare name people use for a whole series, so naming one exactly does not settle it. */
 const SERIES_NAMES: ReadonlyMap<string, readonly string[]> = new Map([
   ['mssqlserver', ['10.00', '10.50-r2', '11.0', '12.0', '13.0', '9.0']],
+  ['mulesoft-runtime', ['4.6', '4.9']],
   ['samsung-galaxy-tab', ['galaxy-tab-active']],
   ['samsung-mobile', ['galaxy-z-flip', 'gear-s']],
   ['surface', ['go', 'pro']],
@@ -54,11 +56,11 @@ const PRODUCT_NAMES: ReadonlyMap<string, readonly string[]> = new Map([
   ['sqlite', ['3']],
 ]);
 
-/** Cycles whose newest patch belongs to a finer one, or to the plain one beside an LTS. */
+/** Cycles whose newest patch belongs to a finer one, or is that of two lines at once. */
 const COVERED_PATCHES: ReadonlyMap<string, readonly string[]> = new Map([
   ['amazon-rds-mysql', ['8.0']],
   ['horizon', ['7']],
-  ['mulesoft-runtime', ['4.6-lts', '4.9-lts']],
+  ['mulesoft-runtime', ['4.6', '4.6-lts', '4.9', '4.9-lts']],
   ['unity', ['2021']],
 ]);
 
@@ -111,6 +113,9 @@ describe('recorded cases', () => {
   });
 });
 
+/** Products' own packages that upstream does not list, so the server does. */
+const OWN_PACKAGES = ['pkg:npm/electron', 'pkg:pypi/ansible-core', 'pkg:pypi/plone'];
+
 describe('every product of the catalog', () => {
   it.each(catalog)('%s is found by its name, label, and aliases', (_, product) => {
     const { aliases, label, name } = product;
@@ -123,6 +128,26 @@ describe('every product of the catalog', () => {
       .filter(({ type }) => type === 'cpe' || type === 'purl')
       .filter(({ id }) => !productsIn(outline(id)).includes(name));
     expect(lost).toEqual([]);
+  });
+
+  it('keeps the number in its name out of a version behind a sign', () => {
+    const texts = products.flatMap(({ aliases, label, name, releases: [newest] }) =>
+      [name, label, ...aliases]
+        .filter((spelling) => newest && /\d/.test(spelling))
+        .flatMap((spelling) =>
+          [', ', '; ', ': ', ' - ', ' '].map((sign) => ({
+            cycle: newest?.name,
+            product: name,
+            text: `${spelling}${sign}${newest?.name}`,
+          })),
+        ),
+    );
+    expect(texts.length).toBeGreaterThan(100);
+    const lost = texts.filter(({ cycle, product, text }) => {
+      const found = outline(text);
+      return found.product !== product || found.cycle !== cycle;
+    });
+    expect(lost.map(({ text }) => text)).toEqual([]);
   });
 
   it.each(catalog)('%s is missed beside an unknown word', (_, { label, name, releases }) => {
@@ -139,8 +164,7 @@ describe('every product of the catalog', () => {
     );
     const found = products
       .flatMap(({ name }) => ['npm', 'maven', 'pypi', 'nuget'].map((type) => `pkg:${type}/${name}`))
-      // Upstream does not list Electron's own package, so the server does.
-      .filter((base) => !listed.has(base) && base !== 'pkg:npm/electron')
+      .filter((base) => !listed.has(base) && !OWN_PACKAGES.includes(base))
       .filter((base) => outline(`${base}@1.2.3`).outcome !== 'product_not_found');
     expect(found).toEqual([]);
   });
@@ -149,7 +173,7 @@ describe('every product of the catalog', () => {
 describe('every cycle of the catalog', () => {
   it('is covered by the tests below', () => {
     expect(releaseChunks.flatMap(({ releases }) => releases)).toHaveLength(9618);
-    expect([...SERIES_NAMES.values()].flat()).toHaveLength(12);
+    expect([...SERIES_NAMES.values()].flat()).toHaveLength(14);
     expect(products.flatMap(listPatched).length).toBeGreaterThan(6000);
     const names = new Set(products.map(({ name }) => name));
     for (const exceptions of [SERIES_NAMES, PRODUCT_NAMES, COVERED_PATCHES]) {
@@ -192,6 +216,36 @@ describe('every cycle of the catalog', () => {
       expect(lost).toEqual(COVERED_PATCHES.get(name) ?? []);
     },
   );
+
+  it.each([...CYCLE_PREFIXES])(
+    'of %s is found by its newest patch behind the name, with %s in front',
+    (name, prefix) => {
+      const product = products.find((candidate) => candidate.name === name);
+      const patched = (product?.releases ?? []).filter(
+        (release) => release.latest && release.name.startsWith(prefix),
+      );
+      expect(patched.length).toBeGreaterThan(10);
+      const lost = patched.filter((release) => {
+        const patch = `${prefix}${release.latest?.name.replace(prefix, '')}`;
+        const { cycle, cycles = [] } = outline(`${product?.label} ${patch}`);
+        return cycle !== release.name && !cycles.includes(release.name);
+      });
+      expect(lost.map((release) => release.name)).toEqual([]);
+    },
+  );
+
+  it.each(
+    catalog.filter(([name]) =>
+      ['msexchange', 'mssqlserver', 'nvidia', 'sharepoint'].includes(name),
+    ),
+  )('of %s is an answer to its newest build', (name, { releases }) => {
+    expect(releases.every(({ latest }) => latest)).toBe(true);
+    const lost = releases.filter(({ latest, name: own }) => {
+      const { cycle, cycles = [] } = outline(name, latest?.name);
+      return cycle !== own && !cycles.includes(own);
+    });
+    expect(lost.map(({ name: own }) => own)).toEqual([]);
+  });
 
   it.each(catalog.filter(([, { releases }]) => releases.some(({ codename }) => codename)))(
     'of %s is an answer to its codename',

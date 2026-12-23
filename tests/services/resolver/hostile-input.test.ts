@@ -5,12 +5,16 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
+import { findOthers } from '@/services/resolver/find-others.js';
+import { splitList } from '@/services/resolver/list-parts.js';
 import { resolve } from '@/services/resolver/resolve.js';
+import type { CycleHit } from '@/services/resolver/resolver-types.js';
 import { tidy } from '@/services/resolver/tidy-text.js';
+import { findInRange, splitRange } from '@/services/resolver/version-range.js';
 import { buildSnapshotIndex } from '@/services/snapshot/snapshot-index.js';
 import type { Product, SnapshotIndex } from '@/services/snapshot/snapshot-types.js';
 import { parseCatalog } from '@/services/snapshot/upstream-schema.js';
-import { catalogBody, catalogIndex } from '../../helpers/catalog.js';
+import { catalogBody, catalogIndex, productNamed } from '../../helpers/catalog.js';
 import { outline } from '../../helpers/resolution.js';
 
 const MAX_PRODUCT = 300;
@@ -34,6 +38,7 @@ const RUNS = [
   ...[' on ', 'on debian 99 ', '1 debian 99 ', 'running on the ', 'release 8 ', 'service pack 3 '],
   ...['galaxy s21 ', 'z flip ', 'java ', 'é ', '\\:', '5:', '@1'],
   ...['mac os 1', 'mac os x 1.', 'sql 16 ', 'sql-', '4:', 'sp 3 ', '24h2 (', 'x debian 12 '],
+  ...['|', '&', '| ', ', ', '>=', '>=1 ', '1, ', '1|', '1 - ', '1a', 'v1', '1 or later ', ' or '],
 ];
 
 /** One product for each set of rules a version text can go through. */
@@ -74,6 +79,76 @@ describe('texts of the greatest length', () => {
       expect(countLookups(1000)).toBeLessThanOrEqual(countLookups(500) * 2.5);
     },
   );
+});
+
+describe('a list of products', () => {
+  it.each([
+    ...RUNS,
+    '\n',
+    '\r\n',
+    ' and ',
+    '[',
+    '(]',
+    '(a, b) ',
+    'a: ',
+    '- ',
+    '"',
+    'zqxj, ',
+    'x\n',
+  ])('of %j is read to the end', (unit) => {
+    for (const head of ['', 'nginx 1.18, ', 'pkg:deb/a ']) {
+      const text = `${head}${fill(unit, MAX_PRODUCT)}`.slice(0, MAX_PRODUCT);
+      expect(findOthers(catalogIndex(), text, resolve(catalogIndex(), text))).toBeInstanceOf(Array);
+    }
+  });
+
+  // A pattern that starts again at every sign needs billions of steps here, so returning is the test.
+  it.each([
+    ' ',
+    '\n',
+    ' \n',
+    ' ,',
+    '(',
+    '(]',
+    '()',
+    ' and',
+    ' with ',
+    '"',
+    '- ',
+    'copyrigh',
+    '(c) ',
+  ])('far longer than any text the tools take is split in one pass: %j', (unit) => {
+    const [first] = splitList(`nginx 1.18;${fill(unit, 300_000)}`);
+    expect(first?.text).toBe('nginx 1.18');
+  });
+});
+
+describe('a range or list far longer than any text the tools take', () => {
+  // A pattern that starts again at every digit needs billions of steps here, so returning is the test.
+  const LENGTH = 300_000;
+  const ENDS = ['', ' x', ' or later', ' or later x', ' or older', ' - 3.12', ' - 3.12 x'];
+
+  it.each(['1', '1.', '1a', 'v1', '1a1_', '|', '&', ' - ', '1 - ', '1 or ', ', '])(
+    '%j is read in one pass',
+    // Nothing can stop a synchronous test, so a time limit would only fail it on a busy machine.
+    { timeout: 0 },
+    (unit) => {
+      const python = productNamed('python');
+      for (const end of ENDS) {
+        const text = fill(unit, LENGTH) + end;
+        const read = vi.fn((): CycleHit => ({ kind: 'none', nearest: [] }));
+        expect(() => findInRange(python, text, read)).not.toThrow();
+        expect(splitRange(`python ${text}`, 0)?.name ?? 'python').toBe('python');
+      }
+    },
+  );
+
+  it('looks up equal entries once', () => {
+    const python = productNamed('python');
+    const read = vi.fn((): CycleHit => ({ kind: 'ambiguous', cycles: python.cycles }));
+    findInRange(python, `${fill('3.8, ', 995)}3.9`, read);
+    expect(read.mock.calls).toEqual([['3.8'], ['3.9']]);
+  });
 });
 
 /** What one item costs, counted so that a slow machine changes nothing. */
@@ -147,6 +222,8 @@ describe('the work for one item', () => {
     ['a vendor of many products', 'microsoft 8.0 ', 'postgres on rds '],
     ['a name of many products', 'java 8 ', 'temurin 1.2 '],
     ['a number for a service', 'postgres on rds 14 14 14 ', '14 '],
+    ['a list of versions', 'python 3.8, ', '3.8, '],
+    ['a range of many bounds', 'python >=3.8 ', '>=3.8 '],
   ])('stays under a fixed bound for the longest text: %s', (_, product, version) => {
     const { folds, lookups, passes } = countWork(
       fill(product, MAX_PRODUCT),

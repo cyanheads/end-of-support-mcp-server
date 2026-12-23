@@ -124,6 +124,26 @@ describe('purls', () => {
     expect(outline(text)).toMatchObject({ outcome: 'matched', product, cycle });
   });
 
+  it.each(['ansible-core', 'Ansible_Core', 'ansible.core', 'ansible-_.core'])(
+    'of PyPI are one package in every spelling PyPI takes for the same: %s',
+    (name) => {
+      expect(outline(`pkg:pypi/${name}@2.17.6`)).toMatchObject({
+        outcome: 'matched',
+        product: 'ansible-core',
+        cycle: '2.17',
+      });
+    },
+  );
+
+  it.each([
+    'pkg:pypi/ansiblecore@2.17.6',
+    'pkg:npm/react_dom@18.2.0',
+    'pkg:maven/org.apache.kafka/kafka-2.13@4.1.0',
+    'pkg:maven/org-apache-kafka/kafka-clients@4.1.0',
+  ])('of other names are another package: %s', (text) => {
+    expect(outline(text).outcome).toBe('product_not_found');
+  });
+
   it('of a language registry only suggest a product of that name', () => {
     expect(outline('pkg:npm/openssl@1.0.0')).toEqual({
       outcome: 'product_not_found',
@@ -174,6 +194,33 @@ describe('purls of OCI images', () => {
   it('of an unknown namespace stay a miss', () => {
     const text = 'pkg:oci/vault@sha256:ab12?repository_url=ghcr.io/acme/vault&tag=1.2';
     expect(outline(text).outcome).toBe('product_not_found');
+  });
+});
+
+describe('a package as npm and Homebrew print it', () => {
+  it.each([
+    ['node@20.11.0', 'nodejs', '20'],
+    ['vue@2.7.14', 'vue', '2.7'],
+    ['postgresql@14', 'postgresql', '14'],
+    ['python@3.9', 'python', '3.9'],
+    ['next@13.4.1', 'nextjs', '13'],
+    ['@angular/core@15.2.0', 'angular', '15'],
+  ])('%s is a release', (text, product, cycle) => {
+    expect(outline(text)).toMatchObject({ outcome: 'matched', product, cycle });
+  });
+
+  it.each(['@angular/fire@7', 'claude-3-5-sonnet@20240620', 'lodash@4.17.21', 'acme/vue@2.7.14'])(
+    '%s is a miss',
+    (text) => {
+      expect(outline(text).outcome).toBe('product_not_found');
+    },
+  );
+
+  it('leaves the digest of an image alone', () => {
+    expect(outline('nginx@sha256:abc123')).toMatchObject({
+      outcome: 'version_needed',
+      product: 'nginx',
+    });
   });
 });
 
@@ -315,6 +362,90 @@ describe('names of other products', () => {
   it('name every product a text mentions', () => {
     expect(outline('Python Django 3.2').closest).toEqual(['python', 'django']);
   });
+});
+
+describe('a list whose first product has no version', () => {
+  it.each([
+    ['nginx, Redis 6', 'nginx'],
+    ['nginx and redis', 'nginx'],
+    ['Redis\nnginx 1.18', 'redis'],
+    ['Windows Server; SQL Server 2019', 'windows-server'],
+  ])('is read as that product: %j', (text, product) => {
+    expect(outline(text)).toMatchObject({ outcome: 'version_needed', product });
+  });
+
+  it('is read as a whole when the second names the same product', () => {
+    expect(outline('esxi, VMware ESXi 7.0.3')).toMatchObject({ product: 'esxi', cycle: '7.0' });
+  });
+
+  it('takes a version sent on its own for it', () => {
+    expect(outline('nginx, redis', '1.18')).toMatchObject({ product: 'nginx', cycle: '1.18' });
+  });
+
+  it.each(['nginx, zqxj 6', 'nginx zqxj, redis 6', 'zqxj, nginx 1.18'])(
+    'is no list of products when one of the first two is unknown: %s',
+    (text) => {
+      expect(outline(text).outcome).toBe('product_not_found');
+    },
+  );
+});
+
+describe('a list that was read wrong as a whole', () => {
+  it.each([
+    ['MySQL 5.7, MySQL 8.0', 'mysql', '5.7'],
+    ['nginx 1.24, nginx 1.18', 'nginx', '1.24'],
+    ['Exchange 2016 CU23, Exchange 2019 CU12', 'msexchange', '2016'],
+    ['MySQL 5.7, Redis 6, MySQL 8.0', 'mysql', '5.7'],
+    ['Galaxy S21, Galaxy S21 Ultra', 'samsung-mobile', 'galaxy-s21-5g'],
+    ['Galaxy S21, Galaxy A52', 'samsung-mobile', 'galaxy-s21-5g'],
+    ['iPhone 12, iPhone 13', 'iphone', '12'],
+    ['1. CentOS 7\n2. Apache 2.4', 'centos', '7'],
+  ])('%j is read as its first entry', (text, product, cycle) => {
+    expect(outline(text)).toMatchObject({ outcome: 'matched', product, cycle });
+  });
+
+  it.each([
+    ['Galaxy S21, Ultra', 'galaxy-s21-ultra-5g'],
+    ['Galaxy S21, FE', 'galaxy-s21-fe-5g'],
+    ['iPhone 12, mini', '12-mini'],
+    ['MySQL 5.7, upgraded to MySQL 8.0', '8.0'],
+  ])('%s is one entry, which its last words belong to', (text, cycle) => {
+    expect(outline(text)).toMatchObject({ outcome: 'matched', cycle });
+  });
+
+  it.each(['Office 2016, Mac', 'iPhone 12, mini, blue'])('%s stays a miss', (text) => {
+    expect(outline(text).outcome).toBe('cycle_not_found');
+  });
+
+  it('takes the version from its own field when there is one', () => {
+    expect(outline('MySQL 5.7, MySQL 8.0', '8.0.33')).toMatchObject({
+      outcome: 'matched',
+      cycle: '8.0',
+    });
+  });
+});
+
+describe('a name that ends in a number', () => {
+  it.each(['BIND 9 Exporter 0.7', 'BIND 9 tools 9.18', 'ISC BIND 9 Exporter 9.18'])(
+    'is not cut short to read that number as the version: %s',
+    (text) => {
+      expect(outline(text)).toEqual({ outcome: 'product_not_found', closest: ['bind-9'] });
+    },
+  );
+
+  it.each(['SQLite 3 installed', 'SQLite 3 database', 'SQLite 3 (Ubuntu)'])(
+    'is the version when no other follows: %s',
+    (text) => {
+      expect(outline(text)).toMatchObject({ outcome: 'matched', product: 'sqlite', cycle: '3' });
+    },
+  );
+
+  it.each(['BIND 9 9.18.24', 'ISC BIND 9 v9.18.24', 'BIND 9 (9.18.24)'])(
+    'has its version behind it: %s',
+    (text) => {
+      expect(outline(text)).toMatchObject({ outcome: 'matched', product: 'bind-9', cycle: '9.18' });
+    },
+  );
 });
 
 describe('"SQL" and "Server" beside a year', () => {

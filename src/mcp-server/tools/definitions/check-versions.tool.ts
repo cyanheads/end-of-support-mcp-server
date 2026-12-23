@@ -127,7 +127,20 @@ export const checkVersionsTool = tool('lifecycle_check_versions', {
       if (outcomeCounts[outcome] > 0) outcomeCounter.add(outcomeCounts[outcome], { outcome });
     }
     ctx.log.info('Versions checked', { items: items.length, distinct: distinct.length });
-    ctx.enrich({ ...describe([]), outcome_counts: outcomeCounts, status_counts: statusCounts });
+    const unchecked = answered.flatMap(({ answer }, position) =>
+      answer.others.map((other) => `item ${position}: "${other}"`),
+    );
+    const notices =
+      unchecked.length > 0
+        ? [
+            `Each item is read as one product. These parts of items were not checked: ${unchecked.join(', ')}. Send every product among them as an item of its own.`,
+          ]
+        : [];
+    ctx.enrich({
+      ...describe(notices),
+      outcome_counts: outcomeCounts,
+      status_counts: statusCounts,
+    });
 
     const products = new Set(distinct.flatMap((answer) => answer.products));
     const notes = new Map(

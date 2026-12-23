@@ -15,7 +15,31 @@
     "product": "kafka_2.13-3.6.0",
     "expect": { "outcome": "matched", "product": "apache-kafka", "cycle": "3.6" }
   },
-  { "product": "Oracle 19c", "expect": { "outcome": "ambiguous_product" } },
+  {
+    "product": "Oracle 19c",
+    "expect": { "outcome": "matched", "product": "oracle-database", "cycle": "19" }
+  },
+  {
+    "product": "Oracle 11g R2",
+    "expect": { "outcome": "matched", "product": "oracle-database", "cycle": "11.2" }
+  },
+  {
+    "product": "Oracle 11g",
+    "expect": { "outcome": "ambiguous_cycle", "product": "oracle-database" }
+  },
+  {
+    "product": "Oracle 23ai",
+    "expect": { "outcome": "matched", "product": "oracle-database", "cycle": "23" }
+  },
+  {
+    "product": "Oracle",
+    "version": "19c",
+    "expect": { "outcome": "matched", "product": "oracle-database", "cycle": "19" }
+  },
+  { "product": "Oracle 19", "expect": { "outcome": "ambiguous_product" } },
+  { "product": "Oracle WebLogic 12c", "expect": { "outcome": "product_not_found" } },
+  { "product": "Oracle client 19c", "expect": { "outcome": "product_not_found" } },
+  { "product": "Oracle 19cx", "expect": { "outcome": "ambiguous_product" } },
   {
     "product": "iPhone SE (1st generation)",
     "expect": { "outcome": "matched", "product": "iphone", "cycle": "se-1" }
@@ -3813,5 +3837,419 @@
     "expect": { "outcome": "matched", "product": "python", "cycle": "3.9" }
   },
   { "product": "win11", "expect": { "outcome": "ambiguous_cycle", "product": "windows" } },
-  { "product": "java8", "expect": { "outcome": "ambiguous_product" } }
+  { "product": "java8", "expect": { "outcome": "ambiguous_product" } },
+  { "product": "node >=18", "expect": { "outcome": "ambiguous_cycle", "product": "nodejs" } },
+  {
+    "product": "react",
+    "version": "^17.0.2",
+    "expect": { "outcome": "matched", "product": "react", "cycle": "17" }
+  },
+  {
+    "product": "postgresql",
+    "version": "15.5-0",
+    "expect": { "outcome": "matched", "product": "postgresql", "cycle": "15" }
+  },
+  {
+    "product": "node@20.11.0",
+    "expect": { "outcome": "matched", "product": "nodejs", "cycle": "20" }
+  },
+  { "product": "@angular/fire@7", "expect": { "outcome": "product_not_found" } },
+  { "product": "Widnows 10", "expect": { "outcome": "product_not_found" } },
+  { "product": "OpenSSH 8.2", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "Mule Runtime 4.9.16",
+    "expect": { "outcome": "ambiguous_cycle", "product": "mulesoft-runtime" }
+  },
+  {
+    "product": "mulesoft-runtime",
+    "version": "4.6.22",
+    "expect": { "outcome": "ambiguous_cycle", "product": "mulesoft-runtime" }
+  },
+  {
+    "product": "mulesoft-runtime",
+    "version": "4.9.5",
+    "expect": { "outcome": "ambiguous_cycle", "product": "mulesoft-runtime" }
+  },
+  {
+    "product": "mulesoft-runtime",
+    "version": "4.9.16 LTS",
+    "expect": { "outcome": "matched", "product": "mulesoft-runtime", "cycle": "4.9-lts" }
+  },
+  {
+    "product": "mulesoft-runtime",
+    "version": "4.9.16 Edge",
+    "expect": { "outcome": "matched", "product": "mulesoft-runtime", "cycle": "4.9" }
+  },
+  {
+    "product": "Mule Runtime 4.9 Edge",
+    "expect": { "outcome": "matched", "product": "mulesoft-runtime", "cycle": "4.9" }
+  },
+  {
+    "product": "mulesoft-runtime",
+    "version": "4.8.6",
+    "expect": { "outcome": "matched", "product": "mulesoft-runtime", "cycle": "4.8" }
+  },
+  {
+    "product": "Visual Studio 2022 - 17.14",
+    "expect": { "outcome": "matched", "product": "visual-studio", "cycle": "17.14" }
+  },
+  {
+    "product": "Windows 10 – 22H2",
+    "expect": { "outcome": "matched", "product": "windows", "cycle": "10-22h2" }
+  },
+  {
+    "product": "SQL Server 2019 - 15.0.4430",
+    "expect": { "outcome": "matched", "product": "mssqlserver", "cycle": "15.0" }
+  },
+  {
+    "product": "Neo4j - 5.26",
+    "expect": { "outcome": "matched", "product": "neo4j", "cycle": "5.26" }
+  },
+  {
+    "product": "Kubernetes v1.33.5-eks-3025e55",
+    "expect": { "outcome": "matched", "product": "amazon-eks", "cycle": "1.33" }
+  },
+  {
+    "product": "Node.js 18 - 20.11",
+    "expect": { "outcome": "ambiguous_cycle", "product": "nodejs" }
+  },
+  {
+    "product": "SharePoint 16.0.10417.20027",
+    "expect": { "outcome": "matched", "product": "sharepoint", "cycle": "2019" }
+  },
+  {
+    "product": "SharePoint Server 2019 16.0.10417.20027",
+    "expect": { "outcome": "matched", "product": "sharepoint", "cycle": "2019" }
+  },
+  {
+    "product": "sharepoint",
+    "version": "16.0.14326.20450",
+    "expect": { "outcome": "matched", "product": "sharepoint", "cycle": "subscription" }
+  },
+  {
+    "product": "sharepoint",
+    "version": "16.0.10500.20001",
+    "expect": { "outcome": "matched", "product": "sharepoint", "cycle": "2019" }
+  },
+  {
+    "product": "sharepoint",
+    "version": "16.0.5600.1000",
+    "expect": { "outcome": "matched", "product": "sharepoint", "cycle": "2016" }
+  },
+  {
+    "product": "SharePoint 2016 16.0.10417.20027",
+    "expect": { "outcome": "ambiguous_cycle", "product": "sharepoint" }
+  },
+  {
+    "product": "Exchange 15.2.1748.55",
+    "expect": { "outcome": "matched", "product": "msexchange", "cycle": "2019" }
+  },
+  {
+    "product": "msexchange",
+    "version": "15.2.2562.17",
+    "expect": { "outcome": "matched", "product": "msexchange", "cycle": "subscription" }
+  },
+  {
+    "product": "mssqlserver",
+    "version": "13.0.6505.1",
+    "expect": { "outcome": "matched", "product": "mssqlserver", "cycle": "13.0-sp3" }
+  },
+  {
+    "product": "Exchange 2016 15.2.1544.4",
+    "expect": { "outcome": "ambiguous_cycle", "product": "msexchange" }
+  },
+  {
+    "product": "NVIDIA driver",
+    "version": "582.99",
+    "expect": { "outcome": "matched", "product": "nvidia", "cycle": "r580-windows" }
+  },
+  {
+    "product": "NVIDIA driver 581.42",
+    "expect": { "outcome": "matched", "product": "nvidia", "cycle": "r580-windows" }
+  },
+  {
+    "product": "nvidia",
+    "version": "441.66",
+    "expect": { "outcome": "cycle_not_found", "product": "nvidia" }
+  },
+  {
+    "product": "nvidia",
+    "version": "397.64",
+    "expect": { "outcome": "cycle_not_found", "product": "nvidia" }
+  },
+  {
+    "product": "nvidia",
+    "version": "456.71",
+    "expect": { "outcome": "cycle_not_found", "product": "nvidia" }
+  },
+  {
+    "product": "nvidia",
+    "version": "522.06",
+    "expect": { "outcome": "cycle_not_found", "product": "nvidia" }
+  },
+  {
+    "product": "nvidia",
+    "version": "582.99 linux",
+    "expect": { "outcome": "cycle_not_found", "product": "nvidia" }
+  },
+  {
+    "product": "nvidia",
+    "version": "560.94",
+    "expect": { "outcome": "ambiguous_cycle", "product": "nvidia" }
+  },
+  {
+    "product": "cpe:2.3:a:nvidia:gpu_display_driver:566.36:*:*:*:*:windows:*:*",
+    "expect": { "outcome": "matched", "product": "nvidia", "cycle": "r565-windows" }
+  },
+  {
+    "product": "cpe:2.3:a:nvidia:gpu_display_driver:560.94:*:*:*:*:windows:*:*",
+    "expect": { "outcome": "matched", "product": "nvidia", "cycle": "r560-windows" }
+  },
+  {
+    "product": "cpe:2.3:a:nvidia:gpu_display_driver:535.129.03:*:*:*:*:linux:*:*",
+    "expect": { "outcome": "matched", "product": "nvidia", "cycle": "r535-linux" }
+  },
+  {
+    "product": "NVIDIA driver 535.129.03 on Ubuntu 22.04",
+    "expect": { "outcome": "matched", "product": "nvidia", "cycle": "r535-linux" }
+  },
+  {
+    "product": "NVIDIA driver 560.94 on Windows 11",
+    "expect": { "outcome": "matched", "product": "nvidia", "cycle": "r560-windows" }
+  },
+  {
+    "product": "Nutanix Prism Central pc.7.3.1.18",
+    "expect": { "outcome": "matched", "product": "nutanix-prism", "cycle": "pc.7.3" }
+  },
+  {
+    "product": "Prism Central pc.2024.3.1",
+    "expect": { "outcome": "matched", "product": "nutanix-prism", "cycle": "pc.2024.3" }
+  },
+  {
+    "product": "NVIDIA driver r535.129.03",
+    "expect": { "outcome": "ambiguous_cycle", "product": "nvidia" }
+  },
+  { "product": "Nutanix Prism Central pcx.7.3", "expect": { "outcome": "product_not_found" } },
+  { "product": "Prism Central pc.abc", "expect": { "outcome": "product_not_found" } },
+  { "product": "NVIDIA Jetson R36.4", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "BIND 9.16",
+    "expect": { "outcome": "matched", "product": "bind-9", "cycle": "9.16" }
+  },
+  {
+    "product": "BIND 9.16.1-Ubuntu (Stable Release) <id:d497c32>",
+    "expect": { "outcome": "matched", "product": "bind-9", "cycle": "9.16" }
+  },
+  {
+    "product": "cpe:2.3:a:isc:bind:9.16.1:*:*:*:*:*:*:*",
+    "expect": { "outcome": "matched", "product": "bind-9", "cycle": "9.16" }
+  },
+  {
+    "product": "ISC BIND 9.18",
+    "expect": { "outcome": "matched", "product": "bind-9", "cycle": "9.18" }
+  },
+  {
+    "product": "ISC BIND 9",
+    "version": "9.18.24",
+    "expect": { "outcome": "matched", "product": "bind-9", "cycle": "9.18" }
+  },
+  {
+    "product": "pkg:rpm/redhat/bind@9.16.23-1.el9",
+    "expect": { "outcome": "matched", "product": "bind-9", "cycle": "9.16" }
+  },
+  { "product": "bind-utils 9.16", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "ElastiCache Redis OSS 6",
+    "expect": { "outcome": "matched", "product": "amazon-elasticache-redis", "cycle": "6" }
+  },
+  {
+    "product": "AWS Glue 4.0",
+    "expect": { "outcome": "matched", "product": "amazon-glue", "cycle": "4.0" }
+  },
+  { "product": "Glue 4.0", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "AWS Linux 2",
+    "expect": { "outcome": "matched", "product": "amazon-linux", "cycle": "2" }
+  },
+  {
+    "product": "F5 BIG-IP 15.1",
+    "expect": { "outcome": "matched", "product": "big-ip", "cycle": "15.1" }
+  },
+  { "product": "F5 BIG-IQ 8.1", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "JFrog Artifactory 7.41",
+    "expect": { "outcome": "matched", "product": "artifactory", "cycle": "7.41" }
+  },
+  {
+    "product": "Sonatype Nexus 3.60",
+    "expect": { "outcome": "matched", "product": "nexus", "cycle": "3.60" }
+  },
+  {
+    "product": "Sonatype Nexus Repository 3.60",
+    "expect": { "outcome": "matched", "product": "nexus", "cycle": "3.60" }
+  },
+  {
+    "product": "Sonatype Nexus Repository Manager 3.60",
+    "expect": { "outcome": "matched", "product": "nexus", "cycle": "3.60" }
+  },
+  { "product": "Sonatype Nexus IQ 1.150", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "OpenShift Container Platform 4.12",
+    "expect": { "outcome": "matched", "product": "red-hat-openshift", "cycle": "4.12" }
+  },
+  {
+    "product": "Red Hat OpenShift Container Platform 4.12",
+    "expect": { "outcome": "matched", "product": "red-hat-openshift", "cycle": "4.12" }
+  },
+  { "product": "OpenShift Container Storage 4.8", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "GlobalProtect 6.0",
+    "expect": { "outcome": "matched", "product": "pangp", "cycle": "6.0" }
+  },
+  {
+    "product": "MikroTik 6.49.10",
+    "expect": { "outcome": "matched", "product": "routeros", "cycle": "6.49" }
+  },
+  { "product": "MikroTik SwOS 2.13", "expect": { "outcome": "product_not_found" } },
+  { "product": "MikroTik RB4011", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "Adoptium Temurin 17",
+    "expect": { "outcome": "matched", "product": "eclipse-temurin", "cycle": "17" }
+  },
+  {
+    "product": "Mule 4.9 LTS",
+    "expect": { "outcome": "matched", "product": "mulesoft-runtime", "cycle": "4.9-lts" }
+  },
+  {
+    "product": "Mule 4.9",
+    "expect": { "outcome": "ambiguous_cycle", "product": "mulesoft-runtime" }
+  },
+  {
+    "product": "Mule ESB 3.9",
+    "expect": { "outcome": "matched", "product": "mulesoft-runtime", "cycle": "3.9" }
+  },
+  {
+    "product": "OWASP Dependency-Track 4.11",
+    "expect": { "outcome": "matched", "product": "dependency-track", "cycle": "4.11" }
+  },
+  {
+    "product": "Proxmox Virtual Environment 8.1",
+    "expect": { "outcome": "matched", "product": "proxmox-ve", "cycle": "8" }
+  },
+  {
+    "product": "SUSE Linux Enterprise Micro 5.5",
+    "expect": { "outcome": "matched", "product": "suse-linux-micro", "cycle": "5.5" }
+  },
+  {
+    "product": "NVIDIA GPU Display Driver 535.129.03",
+    "expect": { "outcome": "ambiguous_cycle", "product": "nvidia" }
+  },
+  {
+    "product": "NVIDIA Graphics Driver 560.94",
+    "version": "Windows 11",
+    "expect": { "outcome": "matched", "product": "nvidia", "cycle": "r560-windows" }
+  },
+  {
+    "product": "Canonical Ubuntu 22.04",
+    "expect": { "outcome": "matched", "product": "ubuntu", "cycle": "22.04" }
+  },
+  { "product": "Cloudera Hadoop 5.16", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "pkg:maven/org.apache.kafka/kafka-clients@3.9.1",
+    "expect": { "outcome": "matched", "product": "apache-kafka", "cycle": "3.9" }
+  },
+  {
+    "product": "pkg:maven/org.apache.kafka/kafka_2.13@4.1.0",
+    "expect": { "outcome": "matched", "product": "apache-kafka", "cycle": "4.1" }
+  },
+  {
+    "product": "pkg:maven/org.apache.kafka/kafka_2.12@3.9.1",
+    "expect": { "outcome": "matched", "product": "apache-kafka", "cycle": "3.9" }
+  },
+  {
+    "product": "pkg:maven/org.apache.kafka/connect-api@3.9.1",
+    "expect": { "outcome": "product_not_found" }
+  },
+  {
+    "product": "pkg:maven/org.apache.cassandra/cassandra-all@4.1.5",
+    "expect": { "outcome": "matched", "product": "apache-cassandra", "cycle": "4.1" }
+  },
+  {
+    "product": "pkg:maven/org.apache.solr/solr-core@9.7.0",
+    "expect": { "outcome": "matched", "product": "solr", "cycle": "9" }
+  },
+  {
+    "product": "pkg:maven/org.apache.lucene/lucene-core@9.12.0",
+    "expect": { "outcome": "matched", "product": "apache-lucene", "cycle": "9" }
+  },
+  {
+    "product": "pkg:maven/org.apache.camel/camel-core@4.8.1",
+    "expect": { "outcome": "matched", "product": "apache-camel", "cycle": "4.8" }
+  },
+  {
+    "product": "pkg:maven/org.apache.spark/spark-core_2.13@4.0.1",
+    "expect": { "outcome": "matched", "product": "apache-spark", "cycle": "4.0" }
+  },
+  {
+    "product": "pkg:maven/org.apache.spark/spark-core_2.12@3.5.3",
+    "expect": { "outcome": "matched", "product": "apache-spark", "cycle": "3.5" }
+  },
+  {
+    "product": "pkg:maven/org.apache.hadoop/hadoop-common@3.3.6",
+    "expect": { "outcome": "matched", "product": "apache-hadoop", "cycle": "3.3" }
+  },
+  {
+    "product": "pkg:maven/io.quarkus/quarkus-core@3.15.1",
+    "expect": { "outcome": "matched", "product": "quarkus-framework", "cycle": "3.15" }
+  },
+  {
+    "product": "pkg:nuget/Microsoft.EntityFrameworkCore@8.0.11",
+    "expect": { "outcome": "matched", "product": "dotnet", "cycle": "8" }
+  },
+  {
+    "product": "pkg:nuget/Microsoft.AspNetCore.App.Ref@8.0.11",
+    "expect": { "outcome": "matched", "product": "dotnet", "cycle": "8" }
+  },
+  {
+    "product": "pkg:nuget/Microsoft.NETCore.App.Ref@8.0.11",
+    "expect": { "outcome": "matched", "product": "dotnet", "cycle": "8" }
+  },
+  {
+    "product": "pkg:nuget/Microsoft.Extensions.Logging@8.0.1",
+    "expect": { "outcome": "product_not_found" }
+  },
+  {
+    "product": "pkg:composer/illuminate/support@11.30.0",
+    "expect": { "outcome": "matched", "product": "laravel", "cycle": "11" }
+  },
+  {
+    "product": "pkg:composer/shopware/core@6.6.8.0",
+    "expect": { "outcome": "matched", "product": "shopware", "cycle": "6.6" }
+  },
+  {
+    "product": "pkg:pypi/ansible-core@2.17.6",
+    "expect": { "outcome": "matched", "product": "ansible-core", "cycle": "2.17" }
+  },
+  {
+    "product": "pkg:pypi/ansible_core@2.17.6",
+    "expect": { "outcome": "matched", "product": "ansible-core", "cycle": "2.17" }
+  },
+  {
+    "product": "pkg:pypi/plone@6.0.13",
+    "expect": { "outcome": "matched", "product": "plone", "cycle": "6.0" }
+  },
+  {
+    "product": "pkg:pypi/Products.CMFPlone@5.2.15",
+    "expect": { "outcome": "matched", "product": "plone", "cycle": "5.2" }
+  },
+  {
+    "product": "pkg:pypi/products-cmfplone@5.2.15",
+    "expect": { "outcome": "matched", "product": "plone", "cycle": "5.2" }
+  },
+  { "product": "pkg:pypi/plone.api@2.2.3", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "pkg:gem/jekyll@4.3.4",
+    "expect": { "outcome": "matched", "product": "jekyll", "cycle": "4" }
+  },
+  { "product": "pkg:gem/jekyll-feed@0.17.0", "expect": { "outcome": "product_not_found" } }
 ]

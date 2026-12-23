@@ -159,9 +159,9 @@ describe('with a copy that could not be refreshed', () => {
   });
 
   it('has that beside the other notices', async () => {
-    const { data } = await callTool(getProductTool, { product: 'nodejs 20' });
+    const { data } = await callTool(getProductTool, { product: 'nodejs 99' });
     expect(data.notice?.split('\n')).toEqual([
-      '"20" was not used to pick a cycle. Send cycle_filter "20" for that release, or check it with lifecycle_check_versions.',
+      '"99" was not used to pick a cycle. Check it with lifecycle_check_versions.',
       '18 ended cycles are not shown. Set include_ended to true to include them.',
       STALE,
     ]);

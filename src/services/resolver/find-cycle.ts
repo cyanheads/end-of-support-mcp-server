@@ -5,16 +5,23 @@
  */
 
 import type { Cycle, Product, SnapshotIndex } from '@/services/snapshot/snapshot-types.js';
-import { BRANCH_COMPONENTS, cyclesInBranch, isBuild } from './build-number.js';
+import {
+  BRANCH_COMPONENTS,
+  cyclesInBranch,
+  findBuildCycle,
+  findDriverCycle,
+  isBuild,
+} from './build-number.js';
 import { cyclesOf, elsewhere, findsCycle, fromCandidates, matched, oneOf } from './cycle-hit.js';
-import { nearestCycles, sharesScale } from './cycle-numbers.js';
+import { nearestCycles, placeCycles } from './cycle-numbers.js';
 import { findModel } from './find-model.js';
 import { findRuntime } from './find-runtime.js';
-import { compareNumbers, startsWithNumbers, words } from './normalize.js';
+import { startsWithNumbers, words } from './normalize.js';
 import { findDistribution, findNamedProduct, orOtherProduct } from './other-product.js';
 import { FLOATING_WORDS, QUALIFIERS, WINDOWS_FAMILY } from './resolver-tables.js';
 import type { CycleHit } from './resolver-types.js';
 import { SpelledText, VersionText } from './spelled-text.js';
+import { findInRange } from './version-range.js';
 import { type LocatedToken, readVersionTokens } from './version-token.js';
 import { findWindowsCycle } from './windows-cycles.js';
 
@@ -33,11 +40,14 @@ export function findCycleIn(
   version: VersionText,
 ): CycleHit {
   if (version.text.trim() === '') return onlyCycle(product);
+  const { readable } = version;
+  const { text } = readable;
+  // The signs of a range are lost on every later rule, which would read one of its ends.
+  const allowed = findInRange(product, text, (one) => findCycle(index, product, one));
+  if (allowed) return allowed;
   if (product.hasModels)
     return orOtherProduct(index, product, version, findModel(product, version.text));
 
-  const { readable } = version;
-  const { text } = readable;
   // MariaDB answers MySQL clients with a version like 5.5.5-10.6.16-MariaDB.
   if (product.name === 'mysql' && /\d-mariadb\b/.test(text)) {
     return orOtherProduct(index, product, new SpelledText('mariadb'), {
@@ -120,8 +130,10 @@ function findByName(product: Product, { compact: whole, text }: SpelledText): Cy
     // `Java 8 (AL1)` says more than `Java 8`, which its other builds are called as well.
     const isWrittenOut =
       !first.keys.numbers && field === 'label' && first.keys.label !== first.keys.baseLabel;
+    // A label names the line that a bare number leaves open: `4.9 Edge`.
     return (
       withServicePacks(product, first) ??
+      (field === 'name' ? withSameBuild(product, first) : undefined) ??
       matched(first, 'name', isWrittenOut ? [] : finerCycles(product, first))
     );
   }
@@ -148,10 +160,25 @@ function findWindowsName(product: Product, text: string): CycleHit | undefined {
 function withServicePacks(product: Product, cycle: Cycle): CycleHit | undefined {
   const { numbers } = cycle.keys;
   if (!numbers || isServicePack(cycle)) return;
-  const siblings = product.cycles.filter(
-    (other) => other.keys.numbers && sameNumbers(other.keys.numbers, numbers),
-  );
+  const siblings = cyclesUnder(product, numbers);
   return siblings.some(isServicePack) ? { kind: 'ambiguous', cycles: siblings } : undefined;
+}
+
+/**
+ * The lines of a release that get the same builds, for the one that is named by the number alone. Mule
+ * 4.9 has an Edge and an LTS line, and an installation of either reports `4.9.16`.
+ */
+function withSameBuild(product: Product, { keys, latest }: Cycle): CycleHit | undefined {
+  if (!keys.numbers || keys.suffix.length > 0 || !latest) return;
+  const lines = cyclesUnder(product, keys.numbers).filter(
+    (other) => other.latest?.name === latest.name,
+  );
+  return lines.length > 1 ? { kind: 'ambiguous', cycles: lines } : undefined;
+}
+
+/** The cycles whose number is exactly this one. */
+function cyclesUnder(product: Product, numbers: readonly number[]): Cycle[] {
+  return product.cycles.filter(({ keys }) => keys.numbers && sameNumbers(keys.numbers, numbers));
 }
 
 function isServicePack(cycle: Cycle): boolean {
@@ -286,7 +313,8 @@ function withoutOwnName(product: Product, spoken: readonly string[]): readonly s
 
 /**
  * Takes the leading number, unless a dotted one further on is a closer reading of the same release:
- * in `2022 17.8.3` both mean Visual Studio 17.8, in `18 npm 9.8` the second is another program's.
+ * in `2022 17.8.3` both mean Visual Studio 17.8, in `18 npm 9.8` the second is another program's. A
+ * build of another release than the one named leaves both open: `Exchange 2016 15.2.1544.4`.
  */
 function findByTokens(
   index: SnapshotIndex,
@@ -298,8 +326,11 @@ function findByTokens(
   const hit = findByToken(index, product, text, leading);
   if (!dotted || dotted.start === leading.start) return hit;
   const closer = findByToken(index, product, text, dotted);
-  const isCloser =
-    !findsCycle(hit) || (closer.kind === 'matched' && cyclesOf(hit).includes(closer.cycle));
+  const isSame = closer.kind === 'matched' && cyclesOf(hit).includes(closer.cycle);
+  if (findsCycle(hit) && findsCycle(closer) && !isSame && isBuild(product, dotted.numbers)) {
+    return oneOf([...new Set([...cyclesOf(hit), ...cyclesOf(closer)])]);
+  }
+  const isCloser = isSame || !findsCycle(hit);
   return isCloser ? withNumber(closer, dotted) : withNumber(hit, leading);
 }
 
@@ -326,6 +357,7 @@ function findByToken(
     findByLabelNumber(product, token, spoken) ??
     findBySoftwareNumber(product, token) ??
     findByBuild(product, product.cycles, token, BRANCH_COMPONENTS) ??
+    findByBranch(product, token, spoken) ??
     findCoarser(product, token) ??
     findUnfinished(product, text) ??
     orOtherProduct(index, product, text, {
@@ -419,7 +451,8 @@ function findBySoftwareNumber(product: Product, token: LocatedToken): CycleHit |
 
 /**
  * Chooses between cycles that share a number: the one whose patch level the text names, else the one
- * its build falls in, else the plain one. Service packs that are cycles make the plain one ambiguous.
+ * its build falls in, else the plain one. Service packs that are cycles make the plain one ambiguous,
+ * and so does a line that gets the same builds, unless the text has the label's word for it.
  */
 function chooseVariant(
   product: Product,
@@ -446,10 +479,15 @@ function chooseVariant(
   }
   const [plain, ...otherPlain] = group.filter((cycle) => cycle.keys.suffix.length === 0);
   if (plain && otherPlain.length === 0 && !group.some(isServicePack)) {
-    return matched(
-      plain,
-      'version',
-      group.filter((cycle) => cycle !== plain),
+    const line = plain.keys.labelWords.filter((word) => !/\d/.test(word));
+    const isNamed = line.length > 0 && line.every((word) => spoken.has(word));
+    return (
+      (isNamed ? undefined : withSameBuild(product, plain)) ??
+      matched(
+        plain,
+        'version',
+        group.filter((cycle) => cycle !== plain),
+      )
     );
   }
   return { kind: 'ambiguous', cycles: group };
@@ -461,7 +499,6 @@ function variantWords({ keys }: Cycle): string[] {
   return [...new Set([...keys.suffix, ...levels])];
 }
 
-/** The cycle a build belongs to: the lowest latest build at or above it in the same branch. */
 function findByBuild(
   product: Product,
   cycles: readonly Cycle[],
@@ -469,10 +506,18 @@ function findByBuild(
   branchComponents: number,
 ): CycleHit | undefined {
   if (!isBuild(product, numbers) || numbers.length === BRANCH_COMPONENTS) return;
-  const closest = cyclesInBranch(cycles, numbers.slice(0, branchComponents)).find(
-    ({ build }) => compareNumbers(build, numbers) >= 0,
-  );
-  return closest && matched(closest.cycle, 'build_range');
+  const cycle = findBuildCycle(product, cycles, numbers, branchComponents);
+  return cycle && matched(cycle, 'build_range');
+}
+
+/** A driver for Linux is always numbered as its branch is, so a text that says Linux has none here. */
+function findByBranch(
+  product: Product,
+  { numbers }: LocatedToken,
+  spoken: ReadonlySet<string>,
+): CycleHit | undefined {
+  const cycle = spoken.has('linux') ? undefined : findDriverCycle(product, numbers);
+  return cycle && matched(cycle, 'build_range');
 }
 
 /**
@@ -501,13 +546,7 @@ function findNearest(product: Product, numbers: readonly number[]): Cycle[] {
       .map(({ cycle }) => cycle)
       .toReversed();
   }
-  const placed = product.cycles.flatMap((cycle) => {
-    const own = [cycle.keys.numbers ?? [], ...cycle.keys.wordNumbers].find(
-      (other) => other.length > 0 && sharesScale(other, numbers),
-    );
-    return own ? [{ cycle, numbers: own }] : [];
-  });
-  return nearestCycles(placed, numbers);
+  return nearestCycles(placeCycles(product.cycles, numbers), numbers);
 }
 
 function sameNumbers(a: readonly number[], b: readonly number[]): boolean {

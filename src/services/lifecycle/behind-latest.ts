@@ -6,7 +6,12 @@
 
 import { BRANCH_COMPONENTS } from '@/services/resolver/build-number.js';
 import { contract, numericParts, startsWithNumbers } from '@/services/resolver/normalize.js';
-import { BUILD_NUMBERED, JAVA_TAG, WINDOWS_FAMILY } from '@/services/resolver/resolver-tables.js';
+import {
+  BRANCH_NUMBERED,
+  BUILD_NUMBERED,
+  JAVA_TAG,
+  WINDOWS_FAMILY,
+} from '@/services/resolver/resolver-tables.js';
 import type { Resolution, VersionToken } from '@/services/resolver/resolver-types.js';
 
 /** Whether a newer patch of the installed cycle exists. */
@@ -57,7 +62,12 @@ export function compareWithLatest(
     return recorded ? compareJava(current, text, recorded) : 'unknown';
   }
   const { numbers } = cycle.keys;
-  if (!numbers || !startsWithNumbers(latest.numbers, numbers)) return 'unknown';
+  if (!numbers) return 'unknown';
+  // The branch alone is no driver: R580 for Windows is at 582.99.
+  const isSameScale = BRANCH_NUMBERED.has(product.name)
+    ? !startsWithNumbers(numbers, current.numbers)
+    : startsWithNumbers(latest.numbers, numbers);
+  if (!isSameScale) return 'unknown';
   if (product.name === 'dotnet' && (current.numbers[2] ?? 0) >= FIRST_DOTNET_SDK_PATCH) {
     return 'unknown';
   }

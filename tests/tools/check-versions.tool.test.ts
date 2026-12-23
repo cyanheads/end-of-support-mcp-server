@@ -288,7 +288,69 @@ describe('several cycles fit', () => {
     expect(new Set(result.candidates?.map(({ status }) => status))).toEqual(new Set(['ended']));
     expect(result).not.toHaveProperty('standard_support');
     expect(result).not.toHaveProperty('status');
-    expect(result.guidance).toContain('3 of 25 still have standard support');
+    expect(result.guidance).toContain('only 3.2, 3.1, 3.0 have standard support.');
+    expect(result.guidance).toContain('The other 22 have lost it.');
+  });
+});
+
+describe('an item that lists several products', () => {
+  it('is answered for the first, with a notice that names the others', async () => {
+    const { data, text } = await callTool(checkVersionsTool, {
+      items: ['nginx', 'PostgreSQL 14 and Redis 6', 'MySQL 5.7 / PHP 7.4'] as never,
+    });
+    expect(data.results.map(({ product }) => product)).toEqual(['nginx', 'postgresql', 'mysql']);
+    expect(data.notice).toBe(
+      'Each item is read as one product. These parts of items were not checked: item 1: "Redis 6", item 2: "PHP 7.4". Send every product among them as an item of its own.',
+    );
+    expect(text).toContain('Redis 6');
+  });
+
+  it('names every part of it, whether or not the catalog has it', async () => {
+    const { data, text } = await callTool(checkVersionsTool, {
+      items: [
+        'Ubuntu 20.04, Debian 11',
+        'Windows 10 22H2, Office 2016, Adobe Reader',
+        'Node 18; lodash 4.17',
+        'Python 3.8\nDjango 3.2\nCelery 5.2',
+        'Zoom 5, Redis 6',
+      ] as never,
+    });
+    expect(data.results.map(({ outcome }) => outcome)).toEqual([
+      ...['matched', 'matched', 'matched', 'matched', 'product_not_found'],
+    ]);
+    expect(data.notice).toBe(
+      'Each item is read as one product. These parts of items were not checked: item 0: "Debian 11", item 1: "Office 2016", item 1: "Adobe Reader", item 2: "lodash 4.17", item 3: "Django 3.2", item 3: "Celery 5.2", item 4: "Redis 6". Send every product among them as an item of its own.',
+    );
+    for (const part of ['Adobe Reader', 'lodash 4.17', 'Celery 5.2']) expect(text).toContain(part);
+  });
+
+  it('quotes the version of the first product alone when no release has it', async () => {
+    const result = await checkOne('PostgreSQL 99, Redis 6');
+    expect(result.outcome).toBe('cycle_not_found');
+    expect(result.guidance).toContain('PostgreSQL has no release matching "99".');
+  });
+
+  it('is compared by the version that decided, wherever it stands', async () => {
+    const [plain, prerelease] = [
+      await checkOne('Horizon 7, 7.13.3'),
+      await checkOne('Horizon 7, 7.13.3-rc1'),
+    ];
+    expect(plain).toMatchObject({ outcome: 'matched', behind_latest: 'no' });
+    expect(prerelease).toMatchObject({ outcome: 'matched', behind_latest: 'unknown' });
+  });
+
+  it('names those in the version field too, and each only once', async () => {
+    const { data, text } = await callTool(checkVersionsTool, {
+      items: [
+        { product: 'Windows 10', version: '22H2, Office 2016' },
+        { product: 'nginx 1.18, Redis 6', version: '1.18.0, Redis 6, Adobe Reader' },
+      ],
+    });
+    expect(data.results.map(({ cycle }) => cycle?.name)).toEqual(['10-22h2', '1.18']);
+    expect(data.notice).toBe(
+      'Each item is read as one product. These parts of items were not checked: item 0: "Office 2016", item 1: "Redis 6", item 1: "Adobe Reader". Send every product among them as an item of its own.',
+    );
+    expect(text).toContain('Office 2016');
   });
 });
 
@@ -374,7 +436,7 @@ describe('a miss', () => {
   });
 
   it('counts the cycles where a version fits more than one', async () => {
-    const { product_candidates } = await checkOne('Oracle 19c');
+    const { product_candidates } = await checkOne('Oracle 19');
     // Oracle APEX 19 is two releases, 19.1 and 19.2.
     expect(product_candidates).toContainEqual({
       product: 'oracle-apex',
@@ -390,6 +452,13 @@ describe('a miss', () => {
       outcome: 'product_not_found',
       guidance: expect.stringContaining('its support is unknown'),
     });
+  });
+
+  it('offers no product to send for a service the catalog lacks', async () => {
+    const found = await checkOne('PostgreSQL 14 on Cloud SQL');
+    expect(found.outcome).toBe('product_not_found');
+    expect(found.guidance).toContain('The provider sets them');
+    expect(found).not.toHaveProperty('product_candidates');
   });
 
   it('names the software and the service when the text does not say that one runs the other', async () => {
