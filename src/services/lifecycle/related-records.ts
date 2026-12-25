@@ -57,6 +57,13 @@ const PACKAGE_TAGS: readonly (readonly [pattern: RegExp, product: string])[] = [
   [/\dubuntu\d/, 'ubuntu'],
 ];
 
+/** Distribution suffixes at the end of a version string, such as `BIND 9.16.1-Ubuntu` or `-RH`. */
+const BUILD_SUFFIXES: readonly (readonly [pattern: RegExp, product: string])[] = [
+  [/-ubuntu(?=$|[,;])/, 'ubuntu'],
+  [/-debian(?=$|[,;])/, 'debian'],
+  [/-rh(?=$|[,;])/, 'rhel'],
+];
+
 /** Suffixes distributions add to the version of their own kernels. */
 const KERNEL_TAGS: readonly (readonly [pattern: RegExp, product: string])[] = [
   [/-\d+-(?:generic|lowlatency|aws|azure|gcp|gke|ibm|kvm|oracle|raspi)\b/, 'ubuntu'],
@@ -176,6 +183,14 @@ function findPackageTag(
     if (!product) continue;
     const system = toSystem(index, product, match[1]);
     return name === 'rhel' ? { ...system, note: REBUILD_NOTE } : system;
+  }
+  if (/\d/.test(build)) {
+    for (const [pattern, name] of BUILD_SUFFIXES) {
+      if (!pattern.test(build)) continue;
+      const product = index.byName.get(name);
+      if (!product) continue;
+      return name === 'rhel' ? { product, note: REBUILD_NOTE } : { product };
+    }
   }
   const [named, ...others] = index.names.get(words(comment).join('')) ?? [];
   return named?.tags.includes(LINUX_TAG) && others.length === 0 ? { product: named } : undefined;

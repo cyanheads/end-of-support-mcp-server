@@ -91,6 +91,15 @@ describe('a release tag in the package version', () => {
   it('names the distribution alone when the tag gives a release the catalog lacks', () => {
     expect(related('nginx', '1.99.1-9+deb99u1')).toEqual(['packaged_by debian']);
   });
+
+  it('keeps the release from an earlier tag when a distribution suffix also follows', () => {
+    expect(
+      related('BIND 9.18.28-1~deb12u2-Debian (Extended Support Version) <id:9761c56>'),
+    ).toEqual(['packaged_by debian 12']);
+    expect(related('BIND 9.18.30-0ubuntu0.24.04.1-Ubuntu (Extended Support Version)')).toEqual([
+      'packaged_by ubuntu 24.04',
+    ]);
+  });
 });
 
 describe('evidence of a distribution without its release', () => {
@@ -100,6 +109,10 @@ describe('evidence of a distribution without its release', () => {
     ['openssl', '3.0.2-0ubuntu1.15', 'ubuntu'],
     ['nginx/1.18.0 (Ubuntu)', undefined, 'ubuntu'],
     ['Apache/2.4.57 (Debian)', undefined, 'debian'],
+    ['BIND 9.16.1-Ubuntu (Stable Release) <id:d497c32>', undefined, 'ubuntu'],
+    ['BIND', '9.16.1-Ubuntu (Stable Release) <id:d497c32>', 'ubuntu'],
+    ['BIND 9.18.24-Debian (Extended Support Version)', undefined, 'debian'],
+    ['BIND', '9.18.24-Debian (Extended Support Version)', 'debian'],
     ['linux', '5.15.0-91-generic', 'ubuntu'],
     ['linux', '5.15.0-1051-aws', 'ubuntu'],
     ['linux', '6.1.0-17-amd64', 'debian'],
@@ -109,7 +122,25 @@ describe('evidence of a distribution without its release', () => {
     ['linux-image-6.1.0-17-amd64', undefined, 'debian'],
     ['pkg:apk/alpine/nginx@1.24.0-r6', undefined, 'alpine-linux'],
   ])('%s %s', (product, version, distribution) => {
-    expect(related(product, version)).toEqual([`packaged_by ${distribution}`]);
+    const records = relatedTo(product, version);
+    expect(outlineRelated(records)).toEqual([`packaged_by ${distribution}`]);
+    expect(records[0]).not.toHaveProperty('note');
+  });
+
+  it.each([
+    ['BIND 9.16.23-RH (Extended Support Version) <id:fde3b1f>', undefined],
+    ['BIND', '9.16.23-RH (Extended Support Version) <id:fde3b1f>'],
+  ])('reads -RH as RHEL with the rebuild note: %s %s', (product, version) => {
+    const records = relatedTo(product, version);
+    expect(outlineRelated(records)).toEqual(['packaged_by rhel']);
+    expect(records[0]?.note).toContain('Rocky Linux');
+    expect(records[0]?.note).toContain('EPEL');
+  });
+
+  it('replaces -RH with a RHEL-family host without the rebuild note', () => {
+    const records = relatedTo('BIND 9.16.23-RH on Rocky Linux 9');
+    expect(outlineRelated(records)).toEqual(['packaged_by rocky-linux 9']);
+    expect(records[0]).not.toHaveProperty('note');
   });
 
   it('takes the release from a host that is the same distribution', () => {
@@ -119,10 +150,15 @@ describe('evidence of a distribution without its release', () => {
     expect(related('Linux 5.15.0-91-generic on Ubuntu 22.04')).toEqual([
       'packaged_by ubuntu 22.04',
     ]);
+    expect(related('BIND 9.16.1-Ubuntu on Ubuntu 20.04')).toEqual(['packaged_by ubuntu 20.04']);
   });
 
   it('stands beside a host that is another system', () => {
     expect(related('nginx 1.18.0-6ubuntu14.4 on Debian 11')).toEqual([
+      'packaged_by ubuntu',
+      'installed_on debian 11',
+    ]);
+    expect(related('BIND 9.16.1-Ubuntu on Debian 11')).toEqual([
       'packaged_by ubuntu',
       'installed_on debian 11',
     ]);
@@ -195,8 +231,12 @@ describe('what is no evidence of a distribution', () => {
     ['a kernel from kernel.org', 'linux', '6.6.166'],
     ['a parenthesized word that is no distribution', 'Apache/2.4.57 (Unix)', undefined],
     ['a parenthesized word that is no distribution', 'nginx/1.24.0 (Windows)', undefined],
+    ['a hyphenated suffix inside a parenthesized comment', 'nginx', '1.24.0 (custom-rh)'],
+    ['a Red Hat middleware build suffix', 'quarkus', '3.2.12.Final-redhat-00001'],
+    ['a SUSE build suffix without a specific product', 'nginx', '1.24.0-suse'],
     ['the package of a system itself', 'debian', '11.8-1+deb11u1'],
     ['the package of a system itself', 'ubuntu', '22.04.3-0ubuntu0.22.04.1'],
+    ['the package of a system itself', 'rhel', '9.4-RH'],
   ])('%s: %s %s', (_, product, version) => {
     expect(resolveText(product, version)).toHaveProperty('product');
     expect(related(product, version)).toEqual([]);
@@ -279,6 +319,12 @@ describe('the system under an image', () => {
 
   it('is not read from a text that is no image', () => {
     expect(related('nginx', '1.24.0-alpine3.18')).toEqual([]);
+  });
+
+  it('keeps image tags as base_image rather than packaged_by', () => {
+    expect(related('postgres:14-ubuntu')).toEqual(['base_image ubuntu']);
+    expect(related('postgres:14-debian-11')).toEqual(['base_image debian 11']);
+    expect(related('node:20-alpine')).toEqual(['base_image alpine-linux']);
   });
 });
 
