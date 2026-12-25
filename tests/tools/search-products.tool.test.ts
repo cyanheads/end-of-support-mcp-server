@@ -243,6 +243,76 @@ describe('a search that finds nothing says why', () => {
       'No product or release contains every word of "node 99". Node.js is in the catalog: send its name alone, or call lifecycle_get_product with product "nodejs" to see its releases.',
     ],
     [
+      'a known product named beside an absent router',
+      { text: 'OpenWrt 22.03 on TP-Link Archer C7' },
+      'No product or release contains every word of "OpenWrt 22.03 on TP-Link Archer C7". OpenWrt is in the catalog: send its name alone, or call lifecycle_get_product with product "openwrt" to see its releases.',
+    ],
+    [
+      'absent ChromeOS',
+      { text: 'ChromeOS' },
+      'No product or release contains "ChromeOS". Chromebooks are not in the catalog. Google publishes an update end date for each model.',
+    ],
+    [
+      'absent Chrome OS (two words)',
+      { text: 'Chrome OS 120' },
+      'No product or release contains every word of "Chrome OS 120". Chromebooks are not in the catalog. Google publishes an update end date for each model.',
+    ],
+    [
+      'absent Chromebook',
+      { text: 'Acer Chromebook 314' },
+      'No product or release contains every word of "Acer Chromebook 314". Chromebooks are not in the catalog. Google publishes an update end date for each model.',
+    ],
+    [
+      'absent Google Gemini',
+      { text: 'Google Gemini' },
+      'No product or release contains every word of "Google Gemini". Gemini models are not in the catalog. Anthropic Claude and OpenAI models are.',
+    ],
+    [
+      'absent gemini model ID',
+      { text: 'gemini-2.5-pro' },
+      'No product or release contains every word of "gemini-2.5-pro". Gemini models are not in the catalog. Anthropic Claude and OpenAI models are.',
+    ],
+    [
+      'absent Netgear router',
+      { text: 'Netgear R7000' },
+      'No product or release contains every word of "Netgear R7000". Home routers are not in the catalog. MikroTik RouterOS and OpenWrt are. Check the maker\'s own support pages.',
+    ],
+    [
+      'absent TP-Link router',
+      { text: 'TP-Link Archer C7' },
+      'No product or release contains every word of "TP-Link Archer C7". Home routers are not in the catalog. MikroTik RouterOS and OpenWrt are. Check the maker\'s own support pages.',
+    ],
+    [
+      'absent TP Link router (spaced)',
+      { text: 'TP Link Archer C7' },
+      'No product or release contains every word of "TP Link Archer C7". Home routers are not in the catalog. MikroTik RouterOS and OpenWrt are. Check the maker\'s own support pages.',
+    ],
+    [
+      'absent Linksys router',
+      { text: 'Linksys WRT1900AC' },
+      'No product or release contains every word of "Linksys WRT1900AC". Home routers are not in the catalog. MikroTik RouterOS and OpenWrt are. Check the maker\'s own support pages.',
+    ],
+    [
+      'absent Synology DSM',
+      { text: 'Synology DSM 7.2' },
+      'No product or release contains every word of "Synology DSM 7.2". Not in the catalog. Check the maker\'s own support pages.',
+    ],
+    [
+      'absent SonicOS',
+      { text: 'SonicOS 7.0' },
+      'No product or release contains every word of "SonicOS 7.0". Not in the catalog. Check the maker\'s own support pages.',
+    ],
+    [
+      'absent Huawei phone',
+      { text: 'Huawei P30' },
+      'No product or release contains every word of "Huawei P30". Not in the catalog. Check the maker\'s own support pages.',
+    ],
+    [
+      'absent Xiaomi phone',
+      { text: 'Xiaomi 14' },
+      'No product or release contains every word of "Xiaomi 14". Not in the catalog. Check the maker\'s own support pages.',
+    ],
+    [
       'an identifier no product lists',
       { identifier: 'pkg:npm/zzzz@1.0.0' },
       "No product lists this identifier. Search by the product's name in text.",
@@ -290,6 +360,13 @@ describe('a search that finds nothing says why', () => {
   it('and not where the page would start', async () => {
     const { notice } = await search({ category: 'nope', offset: 50 });
     expect(notice).not.toContain('offset');
+  });
+
+  it('does not interfere with non-empty searches whose text holds an absent word', async () => {
+    const { data, text } = await callTool(searchProductsTool, { text: 'Gemini' });
+    expect(data.products.map(({ name }) => name)).toEqual(['intel-processors']);
+    expect(data.notice).toBeUndefined();
+    expect(text).toContain('`intel-processors`');
   });
 });
 

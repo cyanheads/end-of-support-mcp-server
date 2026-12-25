@@ -13,8 +13,13 @@ import {
 import { isIdentifier } from '@/services/resolver/identifiers.js';
 import { baseLabel, words } from '@/services/resolver/normalize.js';
 import { JAVA_TAG, WINDOWS_FAMILY } from '@/services/resolver/resolver-tables.js';
-import type { Resolution } from '@/services/resolver/resolver-types.js';
+import type {
+  HardwareIdentifier,
+  Resolution,
+  SeparateLifecycle,
+} from '@/services/resolver/resolver-types.js';
 import type { Cycle, Product } from '@/services/snapshot/snapshot-types.js';
+import type { AbsentCatalogEntry } from './reference-topics.js';
 
 /** A resolution that found no single cycle. */
 export type OpenResolution = Exclude<Resolution, { outcome: 'matched' }>;
@@ -49,11 +54,18 @@ export function nameCycle(product: Product, cycle: Cycle): string {
 export function explainOutcome(
   resolution: OpenResolution,
   {
+    absent,
     checkedOn,
     input,
     shown,
     takesVersion,
-  }: { checkedOn: string; input: string; shown: number; takesVersion: boolean },
+  }: {
+    absent?: AbsentCatalogEntry | undefined;
+    checkedOn: string;
+    input: string;
+    shown: number;
+    takesVersion: boolean;
+  },
 ): string {
   switch (resolution.outcome) {
     case 'ambiguous_cycle':
@@ -65,7 +77,7 @@ export function explainOutcome(
     case 'ambiguous_product':
       return explainAmbiguousProduct(resolution);
     case 'product_not_found':
-      return explainProductNotFound(resolution, input, takesVersion);
+      return explainProductNotFound(resolution, input, takesVersion, absent);
     default:
       return resolution satisfies never;
   }
@@ -74,18 +86,28 @@ export function explainOutcome(
 /** Says why an entry adds nothing to a list. It names products itself, since none are returned. */
 export function explainUnresolved(
   resolution: Outcome<'ambiguous_product' | 'cycle_not_found' | 'product_not_found'>,
+  absent?: AbsentCatalogEntry,
 ): string {
   if (resolution.outcome === 'ambiguous_product') {
     const { candidates, version } = resolution;
     return `Several products use this name, and none has a release matching "${quote(version)}". They are ${candidates.map(({ product }) => nameProduct(product)).join(', ')}. Send one of those names for all its releases.`;
   }
   if (resolution.outcome === 'cycle_not_found') {
-    const { elsewhere, product, version } = resolution;
+    const { elsewhere, hardwareId, product, version } = resolution;
+    if (hardwareId) return explainHardwareId(hardwareId);
     return elsewhere
       ? `${namesOther(elsewhere, product)} If it is one, start the entry with "${elsewhere.name}".`
       : `${product.label} has no ${cycleNoun(product)} matching "${quote(version)}". Send "${product.name}" for all of them, or call lifecycle_check_versions for the nearest.`;
   }
   if (resolution.isUnlistedService) return UNLISTED_SERVICE;
+  if (resolution.hardwareId) return explainHardwareId(resolution.hardwareId);
+  if (resolution.separateLifecycle) {
+    return explainSeparateLifecycle(
+      resolution.separateLifecycle,
+      `Send ${resolution.separateLifecycle.follows} instead.`,
+    );
+  }
+  if (absent) return absent.description;
   const closest = resolution.closest.map(nameProduct).join(', ');
   return closest
     ? `No product in the catalog matched. Closest: ${closest}. Send that name if it is what you meant, or search with lifecycle_search_products.`
@@ -165,10 +187,12 @@ function explainVersionNeeded(
 
 function explainCycleNotFound({
   elsewhere,
+  hardwareId,
   nearest,
   product,
   version,
 }: Outcome<'cycle_not_found'>): string {
+  if (hardwareId) return explainHardwareId(hardwareId);
   if (elsewhere) {
     return `${namesOther(elsewhere, product)} If it is one, send product "${elsewhere.name}". Otherwise, ${lowerFirst(askForVersion(product))}`;
   }
@@ -182,12 +206,24 @@ function explainAmbiguousProduct({ candidates }: Outcome<'ambiguous_product'>): 
 }
 
 function explainProductNotFound(
-  { closest, host, isUnlistedService }: Outcome<'product_not_found'>,
+  { closest, hardwareId, host, isUnlistedService, separateLifecycle }: Outcome<'product_not_found'>,
   input: string,
   takesVersion: boolean,
+  absent: AbsentCatalogEntry | undefined,
 ): string {
   // The project's own dates are the wrong answer here, so the closest product is not one to send.
   if (isUnlistedService) return `${UNLISTED_SERVICE} Its support is unknown here.`;
+  const hostNote = host
+    ? ` The text also names ${host.cycle ? nameCycle(host.product, host.cycle) : host.product.label}, which is in the catalog. Check that as its own item${host.cycle ? '' : ' with its version'}.`
+    : '';
+  if (hardwareId) return `${explainHardwareId(hardwareId)}${hostNote}`;
+  if (separateLifecycle) {
+    const nextStep = takesVersion
+      ? `Check ${separateLifecycle.follows} with its version instead.`
+      : `Check ${separateLifecycle.follows} instead.`;
+    return `${explainSeparateLifecycle(separateLifecycle, nextStep)}${hostNote}`;
+  }
+  if (absent) return `${absent.description}${hostNote}`;
   const withVersion = takesVersion ? ' with the version' : '';
   const [first, ...others] = closest;
   const labels = closest.map(({ label }) => label).join(', ');
@@ -199,9 +235,8 @@ function explainProductNotFound(
   // A scanner's identifier is never a computer, and an inventory can hold hundreds of them.
   const advice = isIdentifier(input.trim())
     ? " Search for the software by name with lifecycle_search_products. A package with version numbers of its own does not follow that product's dates."
-    : host
-      ? ` The text also names ${host.cycle ? nameCycle(host.product, host.cycle) : host.product.label}, which is in the catalog. Check that as its own item${host.cycle ? '' : ' with its version'}.`
-      : ' For a computer, send its operating system, not its model. For anything else, search with lifecycle_search_products.';
+    : hostNote ||
+      ' For a computer, send its operating system, not its model. For anything else, search with lifecycle_search_products.';
   return `No product in the catalog matched, so its support is unknown.${suggestion}${advice}`;
 }
 
@@ -239,6 +274,32 @@ function haveOneBuild(product: Product, cycles: readonly Cycle[]): boolean {
 function askForLine(cycles: readonly Cycle[]): string {
   const names = cycles.map(({ label }) => `"${baseLabel(label)}"`);
   return `The version number is the same for each, so send the name with it as version: ${names.join(' or ')}.`;
+}
+
+function explainHardwareId({ family, token }: HardwareIdentifier): string {
+  const quoted = `"${quote(token)}"`;
+  switch (family) {
+    case 'iphone':
+    case 'ipad':
+      return `${quoted} is an Apple hardware identifier, which the catalog does not map to a model. Send the model name from Settings, General, About.`;
+    case 'watch':
+      return `${quoted} is an Apple hardware identifier, which the catalog does not map to a model. Send the model name (On the iPhone's Watch app: General, About).`;
+    case 'mac':
+      return `${quoted} is an Apple Mac hardware identifier. Computers are checked by operating system, not hardware model, so send the macOS version from Apple menu, About This Mac.`;
+    case 'appletv':
+      return `${quoted} is an Apple hardware identifier, and Apple TV hardware is not tracked by device model. Check its tvOS version with product "tvos".`;
+    case 'realitydevice':
+      return `${quoted} is an Apple hardware identifier, and Apple Vision Pro hardware is not tracked by device model. Check its visionOS version with product "visionos".`;
+    case 'ipod':
+    case 'audioaccessory':
+      return `${quoted} is an Apple hardware identifier, and this device is not tracked by device model in the catalog.`;
+    default:
+      return family satisfies never;
+  }
+}
+
+function explainSeparateLifecycle({ follows }: SeparateLifecycle, nextStep: string): string {
+  return `This component's support follows ${follows}, not the product named in the text. ${nextStep}`;
 }
 
 function quote(text: string): string {

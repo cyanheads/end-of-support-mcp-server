@@ -45,6 +45,7 @@ import {
   toSupportPhases,
 } from './cycle-schemas.js';
 import { explainOutcome } from './guidance.js';
+import { findAbsentForMiss } from './reference-topics.js';
 
 /** What can come of an item, best first. */
 export const OUTCOMES = [
@@ -228,9 +229,17 @@ export function checkVersion(
   checkedOn: string,
 ): VersionAnswer {
   const found = resolve(index, text, version);
+  const productOthers = findOthers(index, text, found);
+  const versionOthers = version === undefined ? [] : findOthersInVersion(index, version, found);
+  const absent = findAbsentForMiss(index, found, {
+    product: text,
+    productHasOthers: productOthers.length > 0,
+    version,
+    versionHasOthers: versionOthers.length > 0,
+  });
   const related = findRelated(index, found, joinText(text, version));
   const { fields, known } = readFindings(found, related, checkedOn);
-  const productCandidates = toProductCandidates(found, checkedOn);
+  const productCandidates = absent ? [] : toProductCandidates(found, checkedOn);
   const product = 'product' in found ? found.product : undefined;
   const notes =
     'product' in found
@@ -240,12 +249,7 @@ export function checkVersion(
   return {
     products: [...(product ? [product] : []), ...related.map((record) => record.product)],
     notes,
-    others: [
-      ...new Set([
-        ...findOthers(index, text, found),
-        ...(version === undefined ? [] : findOthersInVersion(index, version, found)),
-      ]),
-    ],
+    others: [...new Set([...productOthers, ...versionOthers])],
     check: {
       outcome: found.outcome,
       ...(product && { product: product.name, product_label: product.label }),
@@ -257,6 +261,7 @@ export function checkVersion(
       ...(notes.length > 0 && { note_ids: notes.map(({ id }) => id) }),
       ...(found.outcome !== 'matched' && {
         guidance: explainOutcome(found, {
+          absent,
           checkedOn,
           input: text,
           shown: fields.candidates?.length ?? 0,

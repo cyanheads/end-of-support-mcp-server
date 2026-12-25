@@ -448,14 +448,74 @@ describe('category and tag', () => {
     ]);
   });
 
-  it('narrow a list of products', async () => {
-    const { events, scope } = await list({
+  it('narrow a list of products and explain what was excluded', async () => {
+    const { data, text } = await callTool(listExpiringTool, {
       products: ['EKS', 'Windows 10'],
       tag: 'microsoft',
       to: '2027-12-31',
     });
-    expect(new Set(events.map(({ product }) => product))).toEqual(new Set(['windows']));
-    expect(scope?.map(({ event_count }) => event_count)).toEqual([0, events.length]);
+    expect(new Set(data.events.map(({ product }) => product))).toEqual(new Set(['windows']));
+    expect(data.scope?.map(({ event_count }) => event_count)).toEqual([0, data.events.length]);
+    expect(data.notice).toBe(
+      'amazon-eks does not have tag "microsoft", so it was not checked. Drop tag to include it.',
+    );
+    expect(text).toContain(
+      'amazon-eks does not have tag "microsoft", so it was not checked. Drop tag to include it.',
+    );
+  });
+
+  it('explains products excluded by category, by both filters, or from a multi-product group', async () => {
+    const byCategory = await callTool(listExpiringTool, {
+      products: ['php', 'ubuntu'],
+      category: 'os',
+    });
+    expect(byCategory.data.notice?.split('\n')).toEqual([
+      'php is not in category "os", so it was not checked. Drop category to include it.',
+      "Nothing in scope ends between 2026-12-22 and 2027-03-22. The nearest end date is 2027-06-01 (Ubuntu 22.04 'Jammy Jellyfish' (LTS), standard).",
+    ]);
+    expect(byCategory.text).toContain(
+      'php is not in category "os", so it was not checked. Drop category to include it.',
+    );
+
+    const byBoth = await callTool(listExpiringTool, {
+      products: ['php', 'windows'],
+      category: 'os',
+      tag: 'microsoft',
+    });
+    expect(byBoth.data.notice).toBe(
+      'php is not in category "os" and does not have tag "microsoft", so it was not checked. Drop category and tag to include it.',
+    );
+    expect(byBoth.text).toContain(
+      'php is not in category "os" and does not have tag "microsoft", so it was not checked. Drop category and tag to include it.',
+    );
+
+    const mixed = await callTool(listExpiringTool, {
+      products: ['php', 'ubuntu', 'mssqlserver', 'windows'],
+      category: 'os',
+      tag: 'microsoft',
+    });
+    expect(mixed.data.notice?.split('\n')).toEqual([
+      'php is not in category "os" and does not have tag "microsoft", so it was not checked. Drop category and tag to include it.',
+      'mssqlserver is not in category "os", so it was not checked. Drop category to include it.',
+      'ubuntu does not have tag "microsoft", so it was not checked. Drop tag to include it.',
+    ]);
+
+    const group = await callTool(listExpiringTool, {
+      products: ['java'],
+      tag: 'microsoft',
+    });
+    expect(group.data.notice).toContain('eclipse-temurin');
+    expect(group.data.notice).toContain(
+      'do not have tag "microsoft", so they were not checked. Drop tag to include them.',
+    );
+    expect(group.data.notice).not.toContain('microsoft-build-of-openjdk');
+    expect(group.text).toContain('eclipse-temurin');
+  });
+
+  it('documents that event_count 0 can come from category or tag filtering', () => {
+    const scopeItem = listExpiringTool.output.shape.scope.unwrap().element;
+    expect(scopeItem.shape.event_count.description).toContain('category');
+    expect(scopeItem.shape.event_count.description).toContain('notice');
   });
 });
 
@@ -527,6 +587,11 @@ describe('the notice', () => {
       'an unknown tag beside products that were found',
       { products: ['EKS'], tag: 'nope' },
       'No tag is named "nope". Call lifecycle_list_reference with topic tags.',
+    ],
+    [
+      'an unknown category beside multiple products',
+      { products: ['php', 'ubuntu'], category: 'nope' },
+      'No category is named "nope". Call lifecycle_list_reference with topic categories.',
     ],
     [
       'products outside the category',

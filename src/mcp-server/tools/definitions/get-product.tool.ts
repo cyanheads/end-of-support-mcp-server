@@ -28,6 +28,7 @@ import {
   offsetInput,
 } from '@/mcp-server/tools/shared/list-page.js';
 import { optionalText } from '@/mcp-server/tools/shared/optional-text.js';
+import { findAbsentForMiss } from '@/mcp-server/tools/shared/reference-topics.js';
 import {
   code,
   codeList,
@@ -194,14 +195,20 @@ export const getProductTool = tool(TOOL, {
   async handler(input, ctx) {
     const { checkedOn, describe, index } = await readCatalog(ctx.signal);
     const resolution = resolve(index, input.product);
-    const leftOver = explainLeftOver(findOthers(index, input.product, resolution));
+    const others = findOthers(index, input.product, resolution);
+    const leftOver = explainLeftOver(others);
     if (!('product' in resolution)) {
-      const candidates = toProductCandidates(resolution, checkedOn);
+      const absent = findAbsentForMiss(index, resolution, {
+        product: input.product,
+        productHasOthers: others.length > 0,
+      });
+      const candidates = absent ? [] : toProductCandidates(resolution, checkedOn);
       ctx.enrich(describe(leftOver));
       return {
         outcome: resolution.outcome,
         ...(candidates.length > 0 && { product_candidates: candidates }),
         guidance: explainOutcome(resolution, {
+          absent,
           checkedOn,
           input: input.product,
           shown: 0,
@@ -216,13 +223,17 @@ export const getProductTool = tool(TOOL, {
       support: readSupport(product, cycle, checkedOn),
     }));
     const named = input.cycle_filter === undefined ? listNamedCycles(resolution) : undefined;
+    const matched =
+      named !== undefined && resolution.outcome === 'matched' ? resolution.cycle : undefined;
     const chosen =
       input.cycle_filter === undefined ? named : filterCycles(index, product, input.cycle_filter);
     const wanted = chosen && new Set(chosen);
     const matching = wanted ? rows.filter(({ cycle }) => wanted.has(cycle)) : rows;
-    const open = matching.filter(({ support }) => support.status !== 'ended');
+    const kept = matching.filter(
+      ({ cycle, support }) => support.status !== 'ended' || cycle === matched,
+    );
     // Whoever asks for Python 3.8 by name wants to see it, ended or not.
-    const listed = input.include_ended || (named && open.length === 0) ? matching : open;
+    const listed = input.include_ended || (named && kept.length === 0) ? matching : kept;
     const page = cutPage(ctx, listed, {
       tool: TOOL,
       rows: 'cycles',

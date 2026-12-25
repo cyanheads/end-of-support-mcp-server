@@ -37,6 +37,13 @@ const PICK_ONE =
   'Several products use this name. Pick from product_candidates and send its product value.';
 const JAVA_OUTPUT =
   'Or call lifecycle_check_versions with the whole output of java -version as version: its second line names the vendor.';
+const ABSENT_CHROMEOS =
+  'Chromebooks are not in the catalog. Google publishes an update end date for each model.';
+const ABSENT_GEMINI =
+  'Gemini models are not in the catalog. Anthropic Claude and OpenAI models are.';
+const ABSENT_ROUTER =
+  "Home routers are not in the catalog. MikroTik RouterOS and OpenWrt are. Check the maker's own support pages.";
+const ABSENT_MAKER = "Not in the catalog. Check the maker's own support pages.";
 
 describe('lifecycle_check_versions', () => {
   async function guidanceFor(product: string, version?: string) {
@@ -209,9 +216,41 @@ describe('lifecycle_check_versions', () => {
       'pkg:npm/openssl@1.0.0',
       `${NOT_FOUND} Closest: OpenSSL. If that is what this is, send product "openssl" with the version. ${BY_NAME}`,
     ],
+    ['absent Chromebook', 'Acer Chromebook 314', ABSENT_CHROMEOS],
+    ['absent ChromeOS', 'ChromeOS', ABSENT_CHROMEOS],
+    ['absent Chrome OS (two words, no Closest)', 'Chrome OS 120', ABSENT_CHROMEOS],
+    ['absent Gemini model', 'gemini-2.5-pro', ABSENT_GEMINI],
+    ['absent Google Gemini', 'Google Gemini', ABSENT_GEMINI],
+    ['absent Netgear router', 'Netgear R7000', ABSENT_ROUTER],
+    ['absent TP-Link router', 'TP-Link Archer C7', ABSENT_ROUTER],
+    ['absent TP Link router', 'TP Link Archer C7', ABSENT_ROUTER],
+    ['absent Linksys router', 'Linksys WRT1900AC', ABSENT_ROUTER],
+    ['absent Synology DSM', 'Synology DSM 7.2', ABSENT_MAKER],
+    ['absent SonicOS', 'SonicOS 7.0', ABSENT_MAKER],
+    ['absent SonicWall', 'SonicWall TZ370', ABSENT_MAKER],
+    ['absent Huawei phone', 'Huawei P30', ABSENT_MAKER],
+    ['absent Xiaomi phone', 'Xiaomi 14', ABSENT_MAKER],
+    [
+      'absent entry that also names an in-catalog host',
+      'Chrome OS 120 on Ubuntu 22.04',
+      `${ABSENT_CHROMEOS} The text also names Ubuntu 22.04 'Jammy Jellyfish' (LTS), which is in the catalog. Check that as its own item.`,
+    ],
   ])('product_not_found: %s', async (_, product, guidance) => {
     expect(await guidanceFor(product)).toMatchObject({ outcome: 'product_not_found', guidance });
   });
+
+  it.each([
+    ['Acer', 'Chromebook 314', ABSENT_CHROMEOS],
+    ['Google', 'Gemini 2.5 Pro', ABSENT_GEMINI],
+    ['Synology', 'DSM 7.2', ABSENT_MAKER],
+  ])(
+    'product_not_found across split product/version: %s / %s',
+    async (product, version, guidance) => {
+      const result = await guidanceFor(product, version);
+      expect(result).toMatchObject({ outcome: 'product_not_found', guidance });
+      expect(result).not.toHaveProperty('product_candidates');
+    },
+  );
 });
 
 describe('a release named on its own', () => {
@@ -247,6 +286,10 @@ describe('lifecycle_get_product', () => {
       `${NOT_FOUND} Closest: Python, Django. If one of those is what this is, send its product value. ${COMPUTERS}`,
     ],
     ['several products share the name', 'Proxmox', PICK_ONE],
+    ['absent Chrome OS', 'Chrome OS 120', ABSENT_CHROMEOS],
+    ['absent Google Gemini', 'Google Gemini', ABSENT_GEMINI],
+    ['absent TP-Link router', 'TP-Link Archer C7', ABSENT_ROUTER],
+    ['absent Synology DSM', 'Synology DSM 7.2', ABSENT_MAKER],
   ])('%s', async (_, product, guidance) => {
     expect((await callTool(getProductTool, { product })).data.guidance).toBe(guidance);
   });
@@ -280,6 +323,13 @@ describe('unresolved_products of lifecycle_list_expiring', () => {
       'No product in the catalog matched. Search with lifecycle_search_products.',
     ],
     ['a service has no dates here', 'PostgreSQL 14 on Cloud SQL', UNLISTED],
+    ['absent Chrome OS', 'Chrome OS 120', ABSENT_CHROMEOS],
+    ['absent Google Gemini', 'Google Gemini', ABSENT_GEMINI],
+    ['absent TP-Link router', 'TP-Link Archer C7', ABSENT_ROUTER],
+    ['absent Synology DSM', 'Synology DSM 7.2', ABSENT_MAKER],
+    ['absent SonicOS', 'SonicOS 7.0', ABSENT_MAKER],
+    ['absent Huawei phone', 'Huawei P30', ABSENT_MAKER],
+    ['absent Xiaomi phone', 'Xiaomi 14', ABSENT_MAKER],
   ])('%s', async (_, input, guidance) => {
     const { data } = await callTool(listExpiringTool, { products: [input] });
     expect(data.unresolved_products).toEqual([{ input, guidance }]);
@@ -292,5 +342,85 @@ describe('unresolved_products of lifecycle_list_expiring', () => {
     expect(entry?.guidance).toMatch(
       /^Several products use this name, and none has a release matching "99"\. They are Alibaba Dragonwell \("alibaba-dragonwell"\), Amazon Corretto \("amazon-corretto"\), .+, SapMachine \("sapmachine"\)\. Send one of those names for all its releases\.$/,
     );
+  });
+});
+
+describe('Apple hardware identifiers and separate-lifecycle components', () => {
+  it.each<[string, string | undefined, string, string]>([
+    ['iPhone11,2', undefined, 'cycle_not_found', 'Settings, General, About'],
+    ['iPhone14,5', undefined, 'cycle_not_found', 'Settings, General, About'],
+    ['iPad11,3', undefined, 'cycle_not_found', 'Settings, General, About'],
+    ['Watch6,1', undefined, 'cycle_not_found', 'Watch app: General, About'],
+    ['iPhone', 'iPhone11,2', 'cycle_not_found', 'Settings, General, About'],
+    ['Mac14,2', undefined, 'product_not_found', 'Apple menu, About This Mac'],
+    ['iMacPro1,1', undefined, 'product_not_found', 'Apple menu, About This Mac'],
+    ['macOS', 'Mac14,2', 'cycle_not_found', 'Apple menu, About This Mac'],
+    ['AppleTV14,1', undefined, 'product_not_found', 'tvos'],
+    ['RealityDevice14,1', undefined, 'product_not_found', 'visionos'],
+    ['iPod9,1', undefined, 'product_not_found', 'Apple hardware identifier'],
+    ['AudioAccessory5,1', undefined, 'product_not_found', 'Apple hardware identifier'],
+  ])(
+    'check_versions gives hardware-id guidance for %s (%s)',
+    async (product, version, outcome, expected) => {
+      const { data } = await callTool(checkVersionsTool, {
+        items: [{ product, ...(version !== undefined && { version }) }],
+      });
+      const [result] = data.results;
+      expect(result?.outcome).toBe(outcome);
+      expect(result?.guidance).toContain(expected);
+      expect(result).not.toHaveProperty('candidates');
+      expect(result).not.toHaveProperty('product_candidates');
+    },
+  );
+
+  it('routes Apple hardware identifiers to unresolved_products in lifecycle_list_expiring', async () => {
+    const inputs = [
+      'iPhone11,2',
+      'iPad11,3',
+      'Watch6,1',
+      'Mac14,2',
+      'iMacPro1,1',
+      'RealityDevice14,1',
+    ];
+    const { data } = await callTool(listExpiringTool, { products: inputs });
+    expect(data.scope).toEqual([]);
+    expect(data.unresolved_products?.map(({ input }) => input)).toEqual(inputs);
+    expect(data.unresolved_products?.[0]?.guidance).toContain('Settings, General, About');
+    expect(data.unresolved_products?.[2]?.guidance).toContain('Watch app: General, About');
+    expect(data.unresolved_products?.[3]?.guidance).toContain('Apple menu, About This Mac');
+    expect(data.unresolved_products?.[5]?.guidance).toContain('visionos');
+  });
+
+  it('gives Mac hardware-id guidance in lifecycle_get_product without returning macOS', async () => {
+    const { data } = await callTool(getProductTool, { product: 'Mac14,2' });
+    expect(data.outcome).toBe('product_not_found');
+    expect(data.guidance).toContain('Apple menu, About This Mac');
+    expect(data).not.toHaveProperty('product_candidates');
+  });
+
+  it('gives Microsoft Office guidance for separate-lifecycle VSTO Runtime across all three tools', async () => {
+    const vsto = 'Microsoft Visual Studio 2010 Tools for Office Runtime (x64)';
+    const check = await callTool(checkVersionsTool, {
+      items: [
+        vsto,
+        { product: 'Microsoft Visual Studio', version: '2010 Tools for Office Runtime (x64)' },
+      ],
+    });
+    for (const result of check.data.results) {
+      expect(result.outcome).toBe('product_not_found');
+      expect(result.guidance).toContain('Microsoft Office');
+      expect(result).not.toHaveProperty('product_candidates');
+    }
+
+    const got = await callTool(getProductTool, { product: vsto });
+    expect(got.data.outcome).toBe('product_not_found');
+    expect(got.data.guidance).toContain('Microsoft Office');
+    expect(got.data).not.toHaveProperty('product_candidates');
+
+    const expiring = await callTool(listExpiringTool, { products: [vsto] });
+    expect(expiring.data.scope).toEqual([]);
+    expect(expiring.data.unresolved_products).toEqual([
+      { input: vsto, guidance: expect.stringContaining('Microsoft Office') },
+    ]);
   });
 });

@@ -27,6 +27,7 @@ import {
   offsetInput,
 } from '@/mcp-server/tools/shared/list-page.js';
 import { optionalText, withoutBlanks } from '@/mcp-server/tools/shared/optional-text.js';
+import { findAbsentForMiss } from '@/mcp-server/tools/shared/reference-topics.js';
 import {
   code,
   codeList,
@@ -47,6 +48,7 @@ import {
 } from '@/services/lifecycle/phase-ends.js';
 import { findProductNote } from '@/services/lifecycle/product-notes.js';
 import {
+  type ExcludedProduct,
   readEntry,
   readScope,
   type ScopeEntry,
@@ -123,7 +125,7 @@ const ScopeRowSchema = z
     event_count: z
       .number()
       .describe(
-        'Events in the window it accounts for. At 0, nothing it covers has an end date there: read status, or call lifecycle_check_versions for its dates.',
+        'Events in the window it accounts for. At 0, either nothing it covers has an end date there (read status, or call lifecycle_check_versions for its dates) or category/tag excluded it (see notice).',
       ),
   })
   .describe('How one entry was read.');
@@ -290,8 +292,11 @@ export const listExpiringTool = tool(TOOL, {
     const notices = [...explainOthers(scope), ...explainUnlistedSystems(scope)];
     if (scope.cycles.size === 0) {
       notices.push(...explainEmptyScope(index, request, scope.entries));
-    } else if (inWindow.length === 0) {
-      notices.push(explainEmptyWindow(window, findNearestEnd(ends, window)));
+    } else {
+      notices.push(...explainExcluded(scope, request));
+      if (inWindow.length === 0) {
+        notices.push(explainEmptyWindow(window, findNearestEnd(ends, window)));
+      }
     }
     if (undatedCount > 0 && inputs.length === 0) {
       notices.push(
@@ -314,9 +319,15 @@ export const listExpiringTool = tool(TOOL, {
         scope: scope.entries.map((entry) => toScopeRow(entry, eventCounts, checkedOn)),
       }),
       ...(scope.unresolved.length > 0 && {
-        unresolved_products: scope.unresolved.map(({ input: text, resolution }) => ({
+        unresolved_products: scope.unresolved.map(({ input: text, others, resolution }) => ({
           input: text,
-          guidance: explainUnresolved(resolution),
+          guidance: explainUnresolved(
+            resolution,
+            findAbsentForMiss(index, resolution, {
+              product: text,
+              productHasOthers: others.length > 0,
+            }),
+          ),
         })),
       }),
       undated_count: undatedCount,
@@ -460,6 +471,48 @@ function explainUnlistedSystems({ cycles: covered, entries }: SupportScope): str
     : [
         `products also names systems whose dates are not listed: ${[...names].join(', ')}. Send each as an entry of its own. A distribution's packages follow its dates, not the ones listed here.`,
       ];
+}
+
+/** Names resolved products excluded by `category` or `tag` when other products remained in scope. */
+function explainExcluded({ excluded }: SupportScope, { category, tag }: ScopeRequest): string[] {
+  if (excluded.length === 0) return [];
+  const {
+    both = [],
+    onlyCategory = [],
+    onlyTag = [],
+  } = Object.groupBy(excluded, ({ byCategory, byTag }) =>
+    byCategory && byTag ? 'both' : byCategory ? 'onlyCategory' : 'onlyTag',
+  );
+  const formatGroup = (
+    items: readonly ExcludedProduct[],
+    reason: (isSingle: boolean) => string,
+    drop: string,
+  ): string[] => {
+    if (items.length === 0) return [];
+    const isSingle = items.length === 1;
+    const names = items.map(({ product }) => product.name).join(', ');
+    return [
+      `${names} ${reason(isSingle)}, so ${isSingle ? 'it was' : 'they were'} not checked. Drop ${drop} to include ${isSingle ? 'it' : 'them'}.`,
+    ];
+  };
+  return [
+    ...formatGroup(
+      both,
+      (isSingle) =>
+        `${isSingle ? 'is' : 'are'} not in category "${category}" and ${isSingle ? 'does' : 'do'} not have tag "${tag}"`,
+      'category and tag',
+    ),
+    ...formatGroup(
+      onlyCategory,
+      (isSingle) => `${isSingle ? 'is' : 'are'} not in category "${category}"`,
+      'category',
+    ),
+    ...formatGroup(
+      onlyTag,
+      (isSingle) => `${isSingle ? 'does' : 'do'} not have tag "${tag}"`,
+      'tag',
+    ),
+  ];
 }
 
 /** Names the input that leaves no product in scope. */

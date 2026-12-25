@@ -47,11 +47,20 @@ export interface UnresolvedEntry {
   >;
 }
 
+/** A resolved product dropped by a `category` or `tag` filter. */
+export interface ExcludedProduct {
+  readonly byCategory: boolean;
+  readonly byTag: boolean;
+  readonly product: Product;
+}
+
 /** The cycles a list covers. */
 export interface SupportScope {
   /** Products by name, each with its cycles in upstream order. */
   readonly cycles: ReadonlyMap<Product, readonly Cycle[]>;
   readonly entries: readonly ScopeEntry[];
+  /** Resolved products dropped by `category` or `tag`, in name order, each once. */
+  readonly excluded: readonly ExcludedProduct[];
   /** Cycles named only as a distribution's package, which upstream's releases do not replace. */
   readonly packaged: ReadonlySet<Cycle>;
   readonly unresolved: readonly UnresolvedEntry[];
@@ -128,13 +137,24 @@ export function readScope(
     }
   }
 
+  const categoryMatches = category === undefined ? undefined : inCategory(index, category);
+  const tagMatches = tag === undefined ? undefined : withTag(index, tag);
   const limits = [
-    ...(category === undefined ? [] : [inCategory(index, category)]),
-    ...(tag === undefined ? [] : [withTag(index, tag)]),
+    ...(categoryMatches ? [categoryMatches] : []),
+    ...(tagMatches ? [tagMatches] : []),
   ];
-  const covered = (inputs.length > 0 ? [...named.keys()] : index.products)
+  const resolvedProducts = [...named.keys()].toSorted(byName);
+  const covered = (inputs.length > 0 ? resolvedProducts : index.products)
     .filter((product) => limits.every((products) => products.has(product)))
     .toSorted(byName);
+  const excluded: ExcludedProduct[] =
+    inputs.length === 0 || limits.length === 0
+      ? []
+      : resolvedProducts.flatMap((product) => {
+          const byCategory = categoryMatches !== undefined && !categoryMatches.has(product);
+          const byTag = tagMatches !== undefined && !tagMatches.has(product);
+          return byCategory || byTag ? [{ product, byCategory, byTag }] : [];
+        });
   const cyclesInScope = (product: Product) => {
     const listed = named.get(product);
     return listed ? product.cycles.filter((cycle) => listed.has(cycle)) : product.cycles;
@@ -142,6 +162,7 @@ export function readScope(
   return {
     cycles: new Map(covered.map((product) => [product, cyclesInScope(product)])),
     entries,
+    excluded,
     packaged: packaged.difference(upstream),
     unresolved,
   };

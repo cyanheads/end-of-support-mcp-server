@@ -186,6 +186,64 @@ describe('a matched item', () => {
       },
     ]);
   });
+
+  it.each<[string, Item, string, boolean]>([
+    ['Ubuntu named -v', 'BIND 9.16.1-Ubuntu (Stable Release) <id:d497c32>', 'ubuntu', false],
+    [
+      'Ubuntu named -v (two fields)',
+      { product: 'BIND', version: '9.16.1-Ubuntu (Stable Release) <id:d497c32>' },
+      'ubuntu',
+      false,
+    ],
+    ['Debian named -v', 'BIND 9.18.24-Debian (Extended Support Version)', 'debian', false],
+    ['RHEL named -v', 'BIND 9.16.23-RH (Extended Support Version) <id:fde3b1f>', 'rhel', true],
+  ])(
+    'treats named -v distribution suffixes as distribution builds: %s',
+    async (_, item, distro, hasNote) => {
+      const { data, text } = await callTool(checkVersionsTool, { items: [item] as never });
+      const [result] = data.results;
+      expect(result).toMatchObject({
+        outcome: 'matched',
+        product: 'bind-9',
+        behind_latest: 'unknown',
+        note_ids: ['distribution_build'],
+        related: [{ relation: 'packaged_by', product: distro }],
+      });
+      expect(result).not.toHaveProperty('move_to');
+      if (hasNote) {
+        expect(result?.related?.[0]?.note).toContain('Rocky Linux');
+      } else {
+        expect(result?.related?.[0]).not.toHaveProperty('note');
+      }
+      expect(text).toContain('distribution_build');
+      expect(text).toContain(`packaged_by: \`${distro}\``);
+    },
+  );
+
+  it('narrows BIND -RH to its RHEL-family host without a duplicate installed_on', async () => {
+    const result = await checkOne('BIND 9.16.23-RH on Rocky Linux 9');
+    expect(result).toMatchObject({
+      outcome: 'matched',
+      product: 'bind-9',
+      behind_latest: 'unknown',
+      note_ids: ['distribution_build'],
+      related: [{ relation: 'packaged_by', product: 'rocky-linux', cycle: { name: '9' } }],
+    });
+    expect(result).not.toHaveProperty('move_to');
+    expect(result.related?.[0]).not.toHaveProperty('note');
+  });
+
+  it('keeps matches intact when input also contains an absent-catalog brand', async () => {
+    expect(await checkOne('OpenWrt 22.03 on TP-Link Archer C7')).toMatchObject({
+      outcome: 'matched',
+      product: 'openwrt',
+      cycle: { name: '22.03' },
+    });
+    expect(await checkOne('Intel Gemini Lake')).toMatchObject({
+      outcome: 'matched',
+      product: 'intel-processors',
+    });
+  });
 });
 
 describe('several cycles fit', () => {
@@ -485,6 +543,76 @@ describe('a miss', () => {
         cycle: expect.objectContaining({ name: '22.04' }),
       }),
     ]);
+  });
+
+  it.each<[string, Item, string]>([
+    [
+      'Chrome OS 120 suppresses chrome',
+      'Chrome OS 120',
+      'Chromebooks are not in the catalog. Google publishes an update end date for each model.',
+    ],
+    [
+      'Chrome OS suppresses chrome',
+      'Chrome OS',
+      'Chromebooks are not in the catalog. Google publishes an update end date for each model.',
+    ],
+    [
+      'split Google + Gemini 2.5 Pro suppresses cloud-sql-auth-proxy',
+      { product: 'Google', version: 'Gemini 2.5 Pro' },
+      'Gemini models are not in the catalog. Anthropic Claude and OpenAI models are.',
+    ],
+    [
+      'split Acer + Chromebook 314',
+      { product: 'Acer', version: 'Chromebook 314' },
+      'Chromebooks are not in the catalog. Google publishes an update end date for each model.',
+    ],
+  ])('suppresses product_candidates on absent-catalog misses: %s', async (_, item, guidance) => {
+    const { data, text } = await callTool(checkVersionsTool, { items: [item] as never });
+    const [result] = data.results;
+    expect(result).toMatchObject({ outcome: 'product_not_found', guidance });
+    expect(result).not.toHaveProperty('product_candidates');
+    expect(text).toContain(guidance);
+    expect(text).not.toContain('Possible products');
+  });
+
+  it('stops using absent-catalog guidance once a matching product joins the catalog', () => {
+    const body = catalogBody();
+    const [template] = body.result.filter(({ name }) => name === 'postgresql');
+    if (!template) throw new Error('The fixture has no PostgreSQL.');
+    const chromeOs = { ...template, name: 'chrome-os', label: 'Chrome OS', aliases: [] };
+    const index = buildSnapshotIndex(
+      parseCatalog({ ...body, result: [...body.result, chromeOs], total: body.total + 1 }),
+    );
+    const { check: result } = checkVersion(index, { product: 'Acer Chromebook 314' }, TODAY);
+    expect(result.outcome).toBe('product_not_found');
+    expect(result.guidance).toContain('lifecycle_search_products');
+  });
+
+  it('keeps Apple hardware identifiers intact in notices and renders tailored guidance', async () => {
+    const { data, text } = await callTool(checkVersionsTool, {
+      items: [
+        'Ubuntu 22.04, Mac14,2',
+        'iPhone11,2',
+        'Mac14,2',
+        { product: 'macOS', version: 'Mac14,2' },
+        'Microsoft Visual Studio 2010 Tools for Office Runtime (x64)',
+      ] as never,
+    });
+    expect(data.results[0]).toMatchObject({
+      outcome: 'matched',
+      product: 'ubuntu',
+      cycle: { name: '22.04' },
+    });
+    expect(data.notice).toContain('"Mac14,2"');
+    expect(data.notice).not.toContain('"Mac14, 2"');
+    expect(data.results[1]).toMatchObject({ outcome: 'cycle_not_found', product: 'iphone' });
+    expect(data.results[2]).toMatchObject({ outcome: 'product_not_found' });
+    expect(data.results[3]).toMatchObject({ outcome: 'cycle_not_found', product: 'macos' });
+    expect(data.results[4]).toMatchObject({ outcome: 'product_not_found' });
+    expect(data.results[4]).not.toHaveProperty('product_candidates');
+    expect(text).toContain('Settings, General, About');
+    expect(text).toContain('Apple menu, About This Mac');
+    expect(text).toContain('Microsoft Office');
   });
 });
 

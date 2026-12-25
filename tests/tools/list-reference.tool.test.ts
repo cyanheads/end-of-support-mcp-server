@@ -11,8 +11,14 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { checkVersionsTool } from '@/mcp-server/tools/definitions/check-versions.tool.js';
 import { listReferenceTool } from '@/mcp-server/tools/definitions/list-reference.tool.js';
 import { searchProductsTool } from '@/mcp-server/tools/definitions/search-products.tool.js';
+import {
+  CATALOG_TOPICS,
+  findAbsentCatalogEntry,
+} from '@/mcp-server/tools/shared/reference-topics.js';
+import { buildSnapshotIndex } from '@/services/snapshot/snapshot-index.js';
 import type { SnapshotService } from '@/services/snapshot/snapshot-service.js';
-import { catalogBody } from '../helpers/catalog.js';
+import { parseCatalog } from '@/services/snapshot/upstream-schema.js';
+import { catalogBody, catalogIndex } from '../helpers/catalog.js';
 import { readMarkdown } from '../helpers/commonmark.js';
 import { loadSnapshotService } from '../helpers/loaded-service.js';
 import { callTool, failTool } from '../helpers/tool-calls.js';
@@ -129,6 +135,15 @@ describe('what lifecycle_check_versions returns is explained', () => {
     );
     for (const { id, text } of notes) expect(byName.get(id)?.description, id).toBe(text);
   });
+
+  it('matching rule for devices describes ignored attributes and Apple hardware identifiers', async () => {
+    const { byName } = await read('matching');
+    const devices = byName.get('rule: devices')?.description ?? '';
+    expect(devices).toContain('colors');
+    expect(devices).toContain('Wi-Fi');
+    expect(devices).toContain('iPhone11,2');
+    expect(devices).toContain('Mac14,2');
+  });
 });
 
 describe('the catalog topics', () => {
@@ -162,16 +177,19 @@ describe('the catalog topics', () => {
   });
 
   it('identifiers counts each kind', async () => {
-    const { entries } = await read('identifiers');
+    const { byName, entries } = await read('identifiers');
     expect(entries.map(({ count, name }) => [name, count])).toEqual([
       ['cpe', 510],
       ['purl', 1156],
       ['repology', 276],
     ]);
+    expect(byName.get('repology')?.description).toContain('prefix:name');
+    expect(byName.get('repology')?.description).toContain('product input');
+    expect(byName.get('repology')?.description).not.toContain('They are not looked up as input.');
   });
 
   it('coverage counts products and models, and names what is absent', async () => {
-    const { byName } = await read('coverage');
+    const { byName, entries } = await read('coverage');
     expect(byName.get('products')).toMatchObject({
       count: 490,
       description: expect.stringContaining('9618'),
@@ -183,13 +201,42 @@ describe('the catalog topics', () => {
     expect(byName.has('claude')).toBe(true);
     for (const absent of [
       'ChromeOS',
+      'Google Gemini',
       'Synology DSM',
+      'SonicWall SonicOS',
       'home routers',
       'Xiaomi phones',
       'Huawei phones',
     ]) {
       expect(byName.has(`not tracked: ${absent}`), absent).toBe(true);
     }
+    for (const entry of entries) {
+      expect(entry.description).not.toContain('listed above');
+    }
+  });
+
+  it('retires an absent entry dynamically for both hyphenated and word-level products', () => {
+    const body = catalogBody();
+    const [template] = body.result.filter(({ name }) => name === 'postgresql');
+    if (!template) throw new Error('The fixture has no PostgreSQL.');
+    const chromeOs = { ...template, name: 'chrome-os', label: 'Chrome OS', aliases: [] };
+    const synology = { ...template, name: 'synology', label: 'Synology', aliases: [] };
+    const index = buildSnapshotIndex(
+      parseCatalog({
+        ...body,
+        result: [...body.result, chromeOs, synology],
+        total: body.total + 2,
+      }),
+    );
+    const coverageNames = CATALOG_TOPICS.coverage(index).map(({ name }) => name);
+    expect(coverageNames).not.toContain('not tracked: ChromeOS');
+    expect(coverageNames).not.toContain('not tracked: Synology DSM');
+    expect(coverageNames).toContain('not tracked: Google Gemini');
+    expect(findAbsentCatalogEntry(index, 'Chrome OS 120')).toBeUndefined();
+    expect(findAbsentCatalogEntry(index, 'Synology DSM 7.2')).toBeUndefined();
+    expect(findAbsentCatalogEntry(index, 'Google Gemini')?.name).toBe('Google Gemini');
+    // Substrings inside unrelated product names never trigger `dsm`.
+    expect(findAbsentCatalogEntry(catalogIndex(), 'amazon-rds-mariadb')).toBeUndefined();
   });
 });
 

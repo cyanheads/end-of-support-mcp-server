@@ -200,6 +200,42 @@ describe('a category and a tag', () => {
     expect(covered(scope)).toEqual([['postgresql', ['14']]]);
     expect(scope.entries.map(({ input }) => input)).toEqual(['PostgreSQL 14', 'nginx']);
     expect(scope.unresolved).toEqual([]);
+    expect(scope.excluded).toMatchObject([
+      { product: { name: 'nginx' }, byCategory: true, byTag: false },
+    ]);
+  });
+
+  it('records deduplicated excluded products with the filters that dropped them', () => {
+    const byCategory = scopeOf({ products: ['php 8.2', 'php 8.3', 'ubuntu'], category: 'os' });
+    expect(byCategory.excluded).toMatchObject([
+      { product: { name: 'php' }, byCategory: true, byTag: false },
+    ]);
+
+    const byTag = scopeOf({ products: ['EKS', 'Windows 10'], tag: 'microsoft' });
+    expect(byTag.excluded).toMatchObject([
+      { product: { name: 'amazon-eks' }, byCategory: false, byTag: true },
+    ]);
+
+    const byBoth = scopeOf({
+      products: ['php', 'ubuntu', 'mssqlserver', 'windows'],
+      category: 'os',
+      tag: 'microsoft',
+    });
+    expect(
+      byBoth.excluded.map(({ byCategory: cat, byTag: t, product }) => [product.name, cat, t]),
+    ).toEqual([
+      ['mssqlserver', true, false],
+      ['php', true, true],
+      ['ubuntu', false, true],
+    ]);
+
+    const group = scopeOf({ products: ['java'], tag: 'microsoft' });
+    expect(namesOf(group.cycles.keys())).toEqual(['microsoft-build-of-openjdk']);
+    expect(group.excluded).toHaveLength(13);
+    expect(group.excluded.every(({ byCategory: cat, byTag: t }) => !cat && t)).toBe(true);
+
+    // Without products, no product is reported as excluded.
+    expect(scopeOf({ category: 'os' }).excluded).toEqual([]);
   });
 
   it('do not add products beside the named ones', () => {

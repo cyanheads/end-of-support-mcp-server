@@ -24,6 +24,7 @@ import {
   offsetInput,
 } from '@/mcp-server/tools/shared/list-page.js';
 import { optionalText } from '@/mcp-server/tools/shared/optional-text.js';
+import { findAbsentCatalogEntry } from '@/mcp-server/tools/shared/reference-topics.js';
 import {
   code,
   codeList,
@@ -216,6 +217,8 @@ function explainUnknownText(index: SnapshotIndex, text: string): string {
     const { label, name } = found.product;
     return `${miss}. ${label} is in the catalog: send its name alone, or call lifecycle_get_product with product "${name}" to see its releases.`;
   }
+  const absent = findAbsentCatalogEntry(index, text);
+  if (absent) return `${miss}. ${absent.description}`;
   return `${miss}. ${isPhrase ? 'Use fewer words, check' : 'Check'} the spelling, or browse with category or tag: lifecycle_list_reference lists both, and its topic coverage the device brands and AI model providers.`;
 }
 

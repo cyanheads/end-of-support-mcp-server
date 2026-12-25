@@ -281,6 +281,59 @@ describe('the notice', () => {
     );
   });
 
+  it('lists every cycle when an ambiguous version in product matches only ended ones', async () => {
+    const { cycles, notice, total } = await get({ product: 'python 2' });
+    expect(names(cycles)).toEqual(['2.7', '2.6', '2.5', '2.4', '2.3', '2.2', '2.1']);
+    expect(total).toBe(7);
+    expect(notice).toBe(
+      '"2" in product was used as the filter. Send product "python" and include_ended true for all 23 cycles.',
+    );
+  });
+
+  it.each<[string, string[], string | undefined, string[]]>([
+    [
+      'Samsung Galaxy S21',
+      ['galaxy-s21-fe-5g', 'galaxy-s21-5g'],
+      '2 ended cycles are not shown. Set include_ended to true to include them.',
+      ['galaxy-s21-fe-5g', 'galaxy-s21-ultra-5g', 'galaxy-s21+-5g', 'galaxy-s21-5g'],
+    ],
+    ['Mule Runtime 4.9 Edge', ['4.9-lts', '4.9'], undefined, ['4.9-lts', '4.9']],
+    [
+      'SQL Server 2016 SP2',
+      ['13.0-sp3-acp', '13.0-sp3', '13.0-sp2'],
+      '2 ended cycles are not shown. Set include_ended to true to include them.',
+      ['13.0-sp3-acp', '13.0-sp3', '13.0-sp2', '13.0-sp1', '13.0'],
+    ],
+    [
+      'Internet Explorer 11',
+      ['11', '11-ltsb', '11-ltsc', '11-server', '11-embedded'],
+      undefined,
+      ['11', '11-ltsb', '11-ltsc', '11-server', '11-embedded'],
+    ],
+    [
+      'SQL Server 2012 SP1',
+      ['11.0-sp1'],
+      '4 ended cycles are not shown. Set include_ended to true to include them.',
+      ['11.0-sp4', '11.0-sp3', '11.0-sp2', '11.0-sp1', '11.0'],
+    ],
+  ])(
+    'keeps a matched ended cycle beside non-ended alternatives: %s',
+    async (product, expected, omittedLine, allMatching) => {
+      const { data, text } = await callTool(getProductTool, { product });
+      expect(names(data.cycles)).toEqual(expected);
+      expect(data.total).toBe(expected.length);
+      for (const cycle of expected) expect(text).toContain(`\`${cycle}\``);
+      const lines = data.notice?.split('\n') ?? [];
+      expect(lines[1]).toBe(omittedLine);
+      if (omittedLine) expect(text).toContain(omittedLine);
+
+      const withEnded = await get({ product, include_ended: true });
+      expect(names(withEnded.cycles)).toEqual(allMatching);
+      expect(withEnded.total).toBe(allMatching.length);
+      expect(withEnded.notice?.split('\n')).toHaveLength(1);
+    },
+  );
+
   it.each([
     [
       'fits none',
@@ -356,6 +409,43 @@ describe('a product that is not found', () => {
     expect(result).not.toHaveProperty('product_candidates');
     expect(result.guidance).toContain('lifecycle_search_products');
     expect(result.checked_on).toBe('2026-12-22');
+  });
+
+  it.each([
+    [
+      'Chrome OS 120',
+      'Chromebooks are not in the catalog. Google publishes an update end date for each model.',
+    ],
+    [
+      'Chrome OS',
+      'Chromebooks are not in the catalog. Google publishes an update end date for each model.',
+    ],
+    [
+      'Google Gemini',
+      'Gemini models are not in the catalog. Anthropic Claude and OpenAI models are.',
+    ],
+    [
+      'TP-Link Archer C7',
+      "Home routers are not in the catalog. MikroTik RouterOS and OpenWrt are. Check the maker's own support pages.",
+    ],
+    ['Synology DSM 7.2', "Not in the catalog. Check the maker's own support pages."],
+  ])(
+    'uses absent-catalog guidance without product_candidates for %s',
+    async (product, guidance) => {
+      const { data, text } = await callTool(getProductTool, { product });
+      expect(data.outcome).toBe('product_not_found');
+      expect(data).not.toHaveProperty('product_candidates');
+      expect(data.guidance).toBe(guidance);
+      expect(text).toContain(guidance);
+      expect(text).not.toContain('Product candidates');
+    },
+  );
+
+  it('does not read an absent word from a left-over product in a list', async () => {
+    const { data } = await callTool(getProductTool, { product: 'Zoom 5, Chromebook' });
+    expect(data.outcome).toBe('product_not_found');
+    expect(data.guidance).toContain('lifecycle_search_products');
+    expect(data.notice).toContain('"Chromebook"');
   });
 });
 

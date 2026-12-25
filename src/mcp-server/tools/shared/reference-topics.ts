@@ -14,6 +14,8 @@ import type {
   PhaseState,
   SupportStatus,
 } from '@/services/lifecycle/support-status.js';
+import { splitList } from '@/services/resolver/list-parts.js';
+import { joinedRuns, joinText, words } from '@/services/resolver/normalize.js';
 import type { MatchedBy, Resolution } from '@/services/resolver/resolver-types.js';
 import type { SnapshotStatus } from '@/services/snapshot/snapshot-service.js';
 import type { Product, SnapshotIndex } from '@/services/snapshot/snapshot-types.js';
@@ -155,7 +157,7 @@ const MATCHING_RULES = {
   Windows:
     'Home and Pro have earlier dates than Enterprise and Education. The line winver shows, a release such as 23H2, or a build number narrows the answer.',
   devices:
-    'Model words in any order, with a brand or family word such as Galaxy or iPhone. Storage sizes and words such as phone are ignored. Regulatory codes such as SM-G991B are not in the data.',
+    "Model words in any order, with a brand or family word such as Galaxy or iPhone. Storage sizes, colors, case materials, connection words (Wi-Fi, GPS, Cellular) when not part of the product's model names, and words such as phone are ignored. Regulatory codes such as SM-G991B and Apple hardware identifiers such as iPhone11,2 or Mac14,2 are not in the data.",
   'AI models':
     "Model IDs of the provider's own API, with or without the snapshot date. IDs in a cloud platform's form are not matched, because the platform sets its own dates.",
   'systems in the text':
@@ -164,31 +166,100 @@ const MATCHING_RULES = {
 
 const MAKER_ONLY = "Not in the catalog. Check the maker's own support pages.";
 
+/** Something people often ask about that the catalog does not track yet. */
+export interface AbsentCatalogEntry {
+  readonly description: string;
+  readonly name: string;
+  readonly words: readonly string[];
+}
+
 /** What people ask about that the catalog lacks. An entry goes away once a product has the word. */
-const ABSENT: readonly { description: string; name: string; words: readonly string[] }[] = [
+const ABSENT: readonly AbsentCatalogEntry[] = [
   {
     name: 'ChromeOS',
-    words: ['chromeos', 'chromebook'],
+    words: ['chromeos', 'chromebook', 'chromebooks'],
     description:
       'Chromebooks are not in the catalog. Google publishes an update end date for each model.',
   },
   {
     name: 'Google Gemini',
     words: ['gemini'],
-    description:
-      'Not in the catalog. The AI model providers listed above are the only ones that are.',
+    description: 'Gemini models are not in the catalog. Anthropic Claude and OpenAI models are.',
   },
   {
     name: 'home routers',
     words: ['linksys', 'netgear', 'tplink'],
     description:
-      "Not in the catalog, apart from MikroTik RouterOS and OpenWrt. Check the maker's own support pages.",
+      "Home routers are not in the catalog. MikroTik RouterOS and OpenWrt are. Check the maker's own support pages.",
   },
   { name: 'Huawei phones', words: ['huawei'], description: MAKER_ONLY },
   { name: 'SonicWall SonicOS', words: ['sonicos', 'sonicwall'], description: MAKER_ONLY },
   { name: 'Synology DSM', words: ['synology', 'dsm'], description: MAKER_ONLY },
   { name: 'Xiaomi phones', words: ['xiaomi'], description: MAKER_ONLY },
 ];
+
+const ABSENT_WORDS: ReadonlyMap<string, AbsentCatalogEntry> = new Map(
+  ABSENT.flatMap((item) => item.words.map((word) => [word, item] as const)),
+);
+
+/** The absent-catalog entry whose word appears in `text`, while no catalog product carries it. */
+export function findAbsentCatalogEntry(
+  index: SnapshotIndex,
+  text: string,
+): AbsentCatalogEntry | undefined {
+  const tokens = words(text);
+  for (let i = 0; i < tokens.length; i++) {
+    for (const run of joinedRuns(tokens, i, 2)) {
+      const found = ABSENT_WORDS.get(run);
+      if (found && isAbsentActive(found, index.products)) return found;
+    }
+  }
+  return;
+}
+
+/**
+ * The absent-catalog entry for a `product_not_found` miss, reading only the first part of any list
+ * field that had left-over entries.
+ */
+export function findAbsentForMiss(
+  index: SnapshotIndex,
+  resolution: Resolution,
+  input: {
+    readonly product: string;
+    readonly productHasOthers: boolean;
+    readonly version?: string | undefined;
+    readonly versionHasOthers?: boolean;
+  },
+): AbsentCatalogEntry | undefined {
+  if (
+    resolution.outcome !== 'product_not_found' ||
+    resolution.isUnlistedService ||
+    resolution.hardwareId ||
+    resolution.separateLifecycle
+  ) {
+    return;
+  }
+  const lead = (value: string, hasOthers: boolean) =>
+    hasOthers ? (splitList(value)[0]?.text ?? value) : value;
+  return findAbsentCatalogEntry(
+    index,
+    joinText(
+      lead(input.product, input.productHasOthers),
+      input.version === undefined
+        ? undefined
+        : lead(input.version, input.versionHasOthers === true),
+    ),
+  );
+}
+
+function isAbsentActive(
+  { words: entryWords }: AbsentCatalogEntry,
+  products: readonly Product[],
+): boolean {
+  return !products.some(({ terms }) =>
+    entryWords.some((word) => terms.nameWords.has(word) || terms.names.includes(word)),
+  );
+}
 
 /** Topics that need no catalog, so they work before one has loaded. */
 export const STATIC_TOPICS = {
@@ -307,7 +378,7 @@ function describeIdentifiers(products: readonly Product[]): ReferenceEntry[] {
     ),
     entry(
       'repology',
-      'Repology project names, returned by lifecycle_get_product with include_identifiers true. They are not looked up as input.',
+      'Repology project names, returned by lifecycle_get_product with include_identifiers true. Names of the form prefix:name (such as python:django) are looked up as product input; bare names are not.',
       countOf('repology'),
     ),
   ];
@@ -315,9 +386,7 @@ function describeIdentifiers(products: readonly Product[]): ReferenceEntry[] {
 
 function describeCoverage(products: readonly Product[]): ReferenceEntry[] {
   const releases = products.reduce((sum, { cycles }) => sum + cycles.length, 0);
-  const absent = ABSENT.filter(
-    ({ words }) => !products.some(({ terms }) => words.some((word) => terms.nameWords.has(word))),
-  );
+  const absent = ABSENT.filter((item) => isAbsentActive(item, products));
   return [
     entry('products', `Products tracked, with ${releases} releases and models between them.`, {
       count: products.length,
