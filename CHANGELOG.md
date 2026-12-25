@@ -2,6 +2,10 @@
 
 All notable changes to this project. Each entry links to its full per-version file in [changelog/](changelog/).
 
+## [0.1.3](changelog/0.1.x/0.1.3.md) — 2026-12-24
+
+Fixes resolver edge cases for manifest ranges, package trees, client/server outputs, device attributes, and Repology IDs, adds absent-catalog and Apple hardware ID miss guidance, and keeps ended matched cycles in lifecycle_get_product.
+
 ## [0.1.2](changelog/0.1.x/0.1.2.md) — 2026-12-22
 
 A patched Exchange Server 2019 is no longer reported as supported. SharePoint and Windows NVIDIA builds match their release, version ranges and lists stand for every release they name, and an item that lists several products names the parts left over in notice.
