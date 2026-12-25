@@ -10,6 +10,7 @@ import {
   BUILD_NUMBERED,
   CPE_PRODUCTS,
   CYCLE_PREFIXES,
+  DEVICE_ATTRIBUTES,
   EDITION_WORDS,
   IMAGE_REPOSITORIES,
   JAVA_GROUP_NAMES,
@@ -17,7 +18,9 @@ import {
   LTSC_RELEASES,
   PRODUCT_ALIASES,
   PRODUCT_GROUPS,
+  PROGRAM_ALIASES,
   PURL_PACKAGES,
+  SEPARATE_LIFECYCLE_COMPONENTS,
   SEPARATE_MAC_EDITIONS,
   SEPARATE_PRODUCT_WORDS,
   WINDOWS_FAMILY,
@@ -46,6 +49,7 @@ const JAVA_DISTRIBUTIONS = [
 describe('server tables', () => {
   it.each<[string, Iterable<string>]>([
     ['aliases', PRODUCT_ALIASES.keys()],
+    ['installed-program aliases', PROGRAM_ALIASES.keys()],
     ['groups', [...PRODUCT_GROUPS.values()].flat()],
     ['CPEs', CPE_PRODUCTS.values()],
     ['packages', PURL_PACKAGES.keys()],
@@ -54,6 +58,7 @@ describe('server tables', () => {
     ['editions', EDITION_WORDS.keys()],
     ['editions of a year', YEAR_EDITIONS.keys()],
     ['separate products', SEPARATE_PRODUCT_WORDS.keys()],
+    ['separate lifecycle components', SEPARATE_LIFECYCLE_COMPONENTS.keys()],
     ['Mac editions', SEPARATE_MAC_EDITIONS],
     ['build numbers', BUILD_NUMBERED],
     ['the Windows family', WINDOWS_FAMILY],
@@ -72,12 +77,13 @@ describe('server tables', () => {
     }
   });
 
-  it.each([...PRODUCT_ALIASES].flatMap(([product, names]) => names.map((name) => [name, product])))(
-    'the alias "%s" is %s',
-    (alias, product) => {
-      expect(outline(alias)).toMatchObject({ outcome: 'version_needed', product });
-    },
-  );
+  it.each(
+    [...PRODUCT_ALIASES, ...PROGRAM_ALIASES].flatMap(([product, names]) =>
+      names.map((name) => [name, product]),
+    ),
+  )('the alias "%s" is %s', (alias, product) => {
+    expect(outline(alias)).toMatchObject({ outcome: 'version_needed', product });
+  });
 
   it('no alias is a name upstream uses for another product', () => {
     const upstream = new Map(
@@ -85,7 +91,7 @@ describe('server tables', () => {
         [name, label, ...aliases].map((spelling) => [spelling.toLowerCase(), name] as const),
       ),
     );
-    const taken = [...PRODUCT_ALIASES].flatMap(([product, names]) =>
+    const taken = [...PRODUCT_ALIASES, ...PROGRAM_ALIASES].flatMap(([product, names]) =>
       names.filter((name) => (upstream.get(name) ?? product) !== product),
     );
     expect(taken).toEqual([]);
@@ -136,5 +142,36 @@ describe('server tables', () => {
 
   it('vSphere is ESXi and vCenter', () => {
     expect(outline('vSphere 7').candidates).toEqual({ esxi: ['7.0'], vcenter: ['7.0'] });
+  });
+
+  it('DEVICE_ATTRIBUTES holds lowercase single-word device attributes with no unexpected device-vocabulary overlap', () => {
+    expect([...DEVICE_ATTRIBUTES].every((word) => /^[a-z]+$/.test(word))).toBe(true);
+    for (const required of [
+      'midnight',
+      'blue',
+      'black',
+      'obsidian',
+      'phantom',
+      'space',
+      'gray',
+      'aluminum',
+      'titanium',
+      'stainless',
+      'steel',
+      'gps',
+      'cellular',
+      'wi',
+      'fi',
+      'wifi',
+    ]) {
+      expect(DEVICE_ATTRIBUTES.has(required), required).toBe(true);
+    }
+    const devices = catalogIndex().products.filter((product) => product.category === 'device');
+    const overlaps = [...DEVICE_ATTRIBUTES].flatMap((word) =>
+      devices
+        .filter((device) => device.terms.vocabulary.has(word))
+        .map((device) => `${device.name}:${word}`),
+    );
+    expect(overlaps.toSorted()).toEqual(['surface:fi', 'surface:wi']);
   });
 });

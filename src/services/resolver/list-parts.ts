@@ -4,11 +4,56 @@
  * @module services/resolver/list-parts
  */
 
+import type { AppleHardwareFamily, HardwareIdentifier } from './resolver-types.js';
+
 /** One part of a text, as written. */
 export interface ListPart {
   /** The word or sign between this part and the one in front, when it can also stand inside a name. */
   readonly link?: string;
   readonly text: string;
+}
+
+/** Apple hardware identifier prefixes mapped to their guidance family. */
+const APPLE_HARDWARE_PREFIXES: ReadonlyMap<string, AppleHardwareFamily> = new Map([
+  ['appletv', 'appletv'],
+  ['audioaccessory', 'audioaccessory'],
+  ['imac', 'mac'],
+  ['imacpro', 'mac'],
+  ['ipad', 'ipad'],
+  ['iphone', 'iphone'],
+  ['ipod', 'ipod'],
+  ['mac', 'mac'],
+  ['macbook', 'mac'],
+  ['macbookair', 'mac'],
+  ['macbookpro', 'mac'],
+  ['macmini', 'mac'],
+  ['macpro', 'mac'],
+  ['realitydevice', 'realitydevice'],
+  ['watch', 'watch'],
+]);
+
+/** Longer prefixes come first so `MacBookPro` matches before `MacBook` and `Mac`. */
+const APPLE_HARDWARE_PATTERN = String.raw`(?<prefix>${[...APPLE_HARDWARE_PREFIXES.keys()].toSorted((a, b) => b.length - a.length).join('|')})\d+,\d+(?!\w|\.\d|,\d)`;
+
+const APPLE_HARDWARE_ID_GLOBAL = new RegExp(`(?<!\\w)${APPLE_HARDWARE_PATTERN}`, 'gi');
+const LEADING_APPLE_HARDWARE_LABEL =
+  /^(?:apple|model(?: identifier)?|hardware(?: model)?|hw\.model)(?::[ \t]*|[ \t]+)/i;
+const LEADING_APPLE_HARDWARE_ID = new RegExp(`^(?<token>${APPLE_HARDWARE_PATTERN})`, 'i');
+
+const EMPTY_SET: ReadonlySet<number> = new Set();
+
+/**
+ * Reads an Apple hardware identifier (`iPhone11,2`, `Mac14,2`) at the start of `text`, with an
+ * optional `Apple` or CLI label (`Model Identifier: Mac14,2`, `hw.model: Mac14,2`).
+ */
+export function findLeadingAppleHardwareId(text: string): HardwareIdentifier | undefined {
+  if (!text.includes(',')) return;
+  const stripped = text.trimStart().replace(LEADING_APPLE_HARDWARE_LABEL, '');
+  const match = LEADING_APPLE_HARDWARE_ID.exec(stripped);
+  const prefix = match?.groups?.prefix?.toLowerCase();
+  const token = match?.groups?.token;
+  const family = prefix ? APPLE_HARDWARE_PREFIXES.get(prefix) : undefined;
+  return family && token ? { family, token } : undefined;
 }
 
 /**
@@ -37,7 +82,8 @@ const BRACKETS: ReadonlyMap<string, string> = new Map([
 
 /**
  * The parts of a text, the empty ones left out. Separators inside brackets count for nothing, since
- * brackets hold details of what is in front of them.
+ * brackets hold details of what is in front of them, and commas inside Apple hardware identifiers
+ * (`Mac14,2`, `iPhone11,2`) stay joined.
  */
 export function splitList(text: string): ListPart[] {
   const [listed = ''] = text.split(LEGAL_TEXT, 1);
@@ -48,6 +94,7 @@ export function splitList(text: string): ListPart[] {
   // The entries of an object are no details of what is in front of it.
   const spaced = (OBJECT.exec(lines)?.[1] ?? lines).trim();
   const isInside = markBrackets(spaced);
+  const hardwareCommas = markHardwareCommas(spaced);
   const parts: ListPart[] = [];
   let start = 0;
   let link: string | undefined;
@@ -60,13 +107,23 @@ export function splitList(text: string): ListPart[] {
     if (part !== '') parts.push({ text: part, ...(link && { link }) });
   };
   for (const separator of spaced.matchAll(SEPARATOR)) {
-    if (isInside[separator.index]) continue;
+    if (isInside[separator.index] || hardwareCommas.has(separator.index)) continue;
     add(separator.index);
     start = separator.index + separator[0].length;
     link = separator.groups?.link;
   }
   add(spaced.length);
   return parts;
+}
+
+/** Offsets of the internal comma in every Apple hardware identifier (`Mac14,2`) in `text`. */
+function markHardwareCommas(text: string): ReadonlySet<number> {
+  if (!text.includes(',')) return EMPTY_SET;
+  const commas = new Set<number>();
+  for (const match of text.matchAll(APPLE_HARDWARE_ID_GLOBAL)) {
+    commas.add(match.index + match[0].indexOf(','));
+  }
+  return commas;
 }
 
 /** Whether each character stands inside a pair of brackets. One without a partner is no bracket. */

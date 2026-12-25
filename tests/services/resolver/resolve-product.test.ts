@@ -5,6 +5,9 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { findOthers } from '@/services/resolver/find-others.js';
+import { isKnownText } from '@/services/resolver/known-words.js';
+import { catalogIndex, productNamed } from '../../helpers/catalog.js';
 import { outline, resolveText } from '../../helpers/resolution.js';
 
 const cpe = (name: string) => `cpe:2.3:a:${name}:*:*:*:*:*:*:*`;
@@ -200,13 +203,40 @@ describe('purls of OCI images', () => {
 describe('a package as npm and Homebrew print it', () => {
   it.each([
     ['node@20.11.0', 'nodejs', '20'],
+    ['node@v20.11.0', 'nodejs', '20'],
+    ['node@18', 'nodejs', '18'],
     ['vue@2.7.14', 'vue', '2.7'],
+    ['react@18.2.0', 'react', '18'],
+    ['electron@28.0.0', 'electron', '28'],
+    ['angular@1.8.3', 'angularjs', '1.8'],
+    ['angular@1.5.8', 'angularjs', '1.5'],
     ['postgresql@14', 'postgresql', '14'],
     ['python@3.9', 'python', '3.9'],
+    ['redis@6.2', 'redis', '6.2'],
+    ['php@8.2', 'php', '8.2'],
+    ['mysql@8.0', 'mysql', '8.0'],
     ['next@13.4.1', 'nextjs', '13'],
     ['@angular/core@15.2.0', 'angular', '15'],
   ])('%s is a release', (text, product, cycle) => {
     expect(outline(text)).toMatchObject({ outcome: 'matched', product, cycle });
+  });
+
+  it('resolves coarse Homebrew formulas like openssl@3 across their minor cycles', () => {
+    expect(outline('openssl@3')).toMatchObject({ outcome: 'ambiguous_cycle', product: 'openssl' });
+  });
+
+  it.each([
+    ['mongodb@7.3.0', 'mongodb'],
+    ['mongodb@8.0.0', 'mongodb'],
+    ['redis@5.0.1', 'redis'],
+    ['couchbase@4.2.0', 'couchbase-server'],
+    ['gitlab@1.0.0', 'gitlab'],
+    ['consul@1.2.0', 'consul'],
+    ['elasticsearch@16.7.0', 'elasticsearch'],
+    ['mysql@2.18.1', 'mysql'],
+    ['postgres@3.4.5', 'postgresql'],
+  ])('unlisted npm client %s misses and suggests %s', (text, closest) => {
+    expect(outline(text)).toEqual({ outcome: 'product_not_found', closest: [closest] });
   });
 
   it.each(['@angular/fire@7', 'claude-3-5-sonnet@20240620', 'lodash@4.17.21', 'acme/vue@2.7.14'])(
@@ -221,6 +251,69 @@ describe('a package as npm and Homebrew print it', () => {
       outcome: 'version_needed',
       product: 'nginx',
     });
+  });
+});
+
+describe('Repology prefix:name identifiers', () => {
+  it.each([
+    ['python:django', '3.2.25', 'django', '3.2'],
+    ['Python:Django', '3.2.25', 'django', '3.2'],
+    ['php:symfony', '7.4.1', 'symfony', '7.4'],
+    ['go:gorilla-mux', '1.8.1', 'gorilla', '1'],
+    ['ruby:rails', '7.1.0', 'rails', '7.1'],
+    ['node:grunt', '1.6.1', 'grunt', '1.6'],
+    ['php:laravel-framework', '11.0', 'laravel', '11'],
+    ['js:express', '4.18.2', 'express', '4'],
+    ['fonts:fontawesome', '6.5.0', 'font-awesome', '6'],
+  ])('%s with %s resolves to %s %s', (text, version, product, cycle) => {
+    expect(outline(text, version)).toMatchObject({ outcome: 'matched', product, cycle });
+  });
+
+  it('without a version asks for one on the Repology product', () => {
+    expect(outline('python:django')).toEqual({ outcome: 'version_needed', product: 'django' });
+  });
+
+  it('keeps image reading for uncataloged prefix:name and standard image tags', () => {
+    expect(outline('python:flask', '3.0.0')).toMatchObject({
+      outcome: 'matched',
+      product: 'python',
+      cycle: '3.0',
+    });
+    expect(outline('python:alpine', '3.12')).toMatchObject({
+      outcome: 'matched',
+      product: 'python',
+      cycle: '3.12',
+    });
+    expect(outline('node:lts-alpine', '20.11.0')).toMatchObject({
+      outcome: 'matched',
+      product: 'nodejs',
+      cycle: '20',
+    });
+    expect(outline('php:apache', '8.2')).toMatchObject({
+      outcome: 'matched',
+      product: 'php',
+      cycle: '8.2',
+    });
+    for (const [image, expected] of [
+      ['maven:eclipse-temurin', { outcome: 'version_needed', product: 'apache-maven' }],
+      ['wordpress:php8.2', { outcome: 'version_needed', product: 'wordpress' }],
+      ['mysql:oracle', { outcome: 'version_needed', product: 'mysql' }],
+      ['openjdk:oraclelinux8', { outcome: 'ambiguous_product' }],
+      ['tomcat:jdk21-temurin', { outcome: 'version_needed', product: 'tomcat' }],
+      ['golang:tip', { outcome: 'version_needed', product: 'go' }],
+      ['traefik:ramequin', { outcome: 'version_needed', product: 'traefik' }],
+      ['python:myapp', { outcome: 'version_needed', product: 'python' }],
+    ] as const) {
+      expect(outline(image), image).toMatchObject(expected);
+    }
+  });
+
+  it.each([
+    ['graalvm', 'graalvm-ce'],
+    ['sonarqube', 'sonarqube-community'],
+    ['varnish', 'varnish'],
+  ])('bare Repology name %s keeps its single index.names product %s', (text, product) => {
+    expect(outline(text)).toEqual({ outcome: 'version_needed', product });
   });
 });
 
@@ -359,8 +452,133 @@ describe('names of other products', () => {
     expect(outline(text)).toMatchObject({ outcome: 'matched', product, cycle });
   });
 
+  it.each([
+    ['HAProxy', '2.8 Enterprise', 'haproxy'],
+    ['HAProxy 2.8', 'Enterprise', 'haproxy'],
+    ['Redis', '7.2 Enterprise', 'redis'],
+    ['Windows', '10 Mobile', 'windows'],
+    ['macOS', 'Server 5.12', 'macos'],
+  ])('split-field separate product %s + %s misses and suggests %s', (product, version, closest) => {
+    expect(outline(product, version)).toEqual({ outcome: 'product_not_found', closest: [closest] });
+  });
+
+  it('keeps valid split-field enterprise editions intact', () => {
+    expect(outline('SQL Server', '2019 Enterprise')).toMatchObject({
+      outcome: 'matched',
+      product: 'mssqlserver',
+      cycle: '15.0',
+    });
+    expect(outline('Windows', '10 Enterprise')).toMatchObject({
+      outcome: 'ambiguous_cycle',
+      product: 'windows',
+    });
+  });
+
   it('name every product a text mentions', () => {
     expect(outline('Python Django 3.2').closest).toEqual(['python', 'django']);
+  });
+});
+
+describe('separate-lifecycle components (VSTO Runtime)', () => {
+  it.each([
+    ['Microsoft Visual Studio 2010 Tools for Office Runtime (x64)', undefined],
+    ['Microsoft Visual Studio 2010 Tools for Office Runtime (x86)', undefined],
+    ['Visual Studio 2010 Tools for Office Runtime', undefined],
+    ['Microsoft Visual Studio 2010 Tools for Office Runtime Language Pack (x64) - DEU', undefined],
+    ['Visual Studio Tools for Office Runtime', undefined],
+    ['Microsoft Visual Studio', '2010 Tools for Office Runtime (x64)'],
+    ['Microsoft Visual Studio 2010', 'Tools for Office Runtime (x64)'],
+  ])('%s %s misses with separateLifecycle pointing to Microsoft Office', (product, version) => {
+    const found = resolveText(product, version);
+    expect(found).toEqual({
+      outcome: 'product_not_found',
+      closest: [],
+      separateLifecycle: { follows: 'Microsoft Office' },
+    });
+  });
+
+  it.each([
+    ['Microsoft SQL Server 2012 Native Client', 'mssqlserver'],
+    ['Microsoft SQL Server 2008 Setup Support Files', 'mssqlserver'],
+    ['Microsoft SQL Server 2014 Management Objects', 'mssqlserver'],
+    ['Office 2010 Primary Interop Assemblies', 'office'],
+    ['Microsoft Visual Studio 2010 Shell (Isolated)', 'visual-studio'],
+    ['Microsoft SQL Server 2016 LocalDB', 'mssqlserver'],
+    ['Visual Studio 2019 Build Tools', 'visual-studio'],
+    ['Visual Studio 2019 (x64)', 'visual-studio'],
+    ['Visual Studio 2022 (64-bit)', 'visual-studio'],
+  ])('keeps parts serviced with their release: %s', (text, product) => {
+    const found = outline(text);
+    expect(found.product).toBe(product);
+    expect(found.outcome).not.toBe('product_not_found');
+  });
+});
+
+describe('installed-program names, TrueNAS SCALE, and Oracle Java SE', () => {
+  it.each([
+    ['Mozilla Firefox (x64 en-US)', '115.0', 'firefox', '115'],
+    ['Mozilla Firefox ESR (x64 en-US)', '115.0', 'firefox', '115'],
+    ['Mozilla Firefox (x86 de)', '128.0', 'firefox', '128'],
+    ['Mozilla Firefox (arm64 fr-FR)', '128.0', 'firefox', '128'],
+    ['Microsoft .NET Runtime - 6.0.25 (x64)', undefined, 'dotnet', '6'],
+    ['Microsoft .NET Runtime - 6.0.25 (x64 en-US)', undefined, 'dotnet', '6'],
+    ['Microsoft .NET Core Runtime - 3.1.32 (x64)', undefined, 'dotnet', '3.1'],
+    ['Microsoft .NET SDK 8.0.100 (x64)', undefined, 'dotnet', '8'],
+    ['Microsoft .NET Core SDK 3.1.426 (x64)', undefined, 'dotnet', '3.1'],
+    ['Microsoft .NET Host FX Resolver - 8.0.0 (x64)', undefined, 'dotnet', '8'],
+    ['Microsoft .NET Host - 8.0.0 (x64)', undefined, 'dotnet', '8'],
+    ['Microsoft ASP.NET Core Runtime - 8.0.0 (x64)', undefined, 'dotnet', '8'],
+    ['Microsoft Windows Desktop Runtime - 6.0.36 (x64)', undefined, 'dotnet', '6'],
+    ['Microsoft ASP.NET Core 6.0.36 - Shared Framework (x64)', undefined, 'dotnet', '6'],
+    ['Eclipse Temurin JDK with Hotspot 11.0.21+9 (x64)', undefined, 'eclipse-temurin', '11'],
+    ['Eclipse Temurin JRE with Hotspot 17.0.9+9 (x64)', undefined, 'eclipse-temurin', '17'],
+    ['Eclipse Temurin JDK 17', undefined, 'eclipse-temurin', '17'],
+    ['Eclipse Temurin JRE 17', undefined, 'eclipse-temurin', '17'],
+    ['TrueNAS SCALE 24.10', undefined, 'truenas', '24.10'],
+    ['TrueNAS-SCALE-23.10.1', undefined, 'truenas', '23.10'],
+    ['Oracle Java SE 8', undefined, 'oracle-jdk', '8'],
+    ['Oracle Java SE Development Kit 17', undefined, 'oracle-jdk', '17'],
+    ['Oracle Java SE Development Kit 17 (x64 en-US)', undefined, 'oracle-jdk', '17'],
+    ['Oracle Java SE Runtime Environment 8', undefined, 'oracle-jdk', '8'],
+    ['Oracle Java Development Kit 17', undefined, 'oracle-jdk', '17'],
+  ])('%s (%s) resolves to %s %s', (text, version, product, cycle) => {
+    expect(outline(text, version)).toMatchObject({ outcome: 'matched', product, cycle });
+  });
+
+  it('emits no leftover notice on Eclipse Temurin with Hotspot', () => {
+    const index = catalogIndex();
+    for (const text of [
+      'Eclipse Temurin JDK with Hotspot 11.0.21+9 (x64)',
+      'Eclipse Temurin JDK with Hotspot 11.0.21 (x64)',
+      'Eclipse Temurin JRE with Hotspot 17.0.9+9 (x64)',
+    ]) {
+      const found = resolveText(text);
+      expect(found.outcome, text).toBe('matched');
+      expect(findOthers(index, text, found), text).toEqual([]);
+    }
+  });
+
+  it.each([
+    'TrueNAS CORE 13.0',
+    'Mozilla Thunderbird (x64 en-US)',
+    'Microsoft SQL Server Management Studio - 18.12.1',
+    'Microsoft .NET Standard Targeting Pack - 2.1.0 (x64)',
+  ])('negative control %s stays a miss', (text) => {
+    expect(outline(text).outcome).toBe('product_not_found');
+  });
+
+  it('keeps generic Java and Java SE ambiguous across vendors', () => {
+    expect(outline('Java 8 Update 391').outcome).toBe('ambiguous_product');
+    expect(outline('Java SE 8').outcome).toBe('ambiguous_product');
+  });
+
+  it('accepts arch+locale groups in isKnownText without admitting bare two-letter tokens', () => {
+    const firefox = productNamed('firefox');
+    expect(isKnownText('ESR (x64 en-US)', [firefox])).toBe(true);
+    expect(isKnownText('ESR (x86 de)', [firefox])).toBe(true);
+    expect(isKnownText('ESR (arm64 fr-FR)', [firefox])).toBe(true);
+    expect(isKnownText('(de)', [firefox])).toBe(false);
+    expect(isKnownText('de', [firefox])).toBe(false);
   });
 });
 
@@ -408,12 +626,13 @@ describe('a list that was read wrong as a whole', () => {
     ['Galaxy S21, Ultra', 'galaxy-s21-ultra-5g'],
     ['Galaxy S21, FE', 'galaxy-s21-fe-5g'],
     ['iPhone 12, mini', '12-mini'],
+    ['iPhone 12, mini, blue', '12-mini'],
     ['MySQL 5.7, upgraded to MySQL 8.0', '8.0'],
   ])('%s is one entry, which its last words belong to', (text, cycle) => {
     expect(outline(text)).toMatchObject({ outcome: 'matched', cycle });
   });
 
-  it.each(['Office 2016, Mac', 'iPhone 12, mini, blue'])('%s stays a miss', (text) => {
+  it.each(['Office 2016, Mac', 'iPhone 12, mini, Ultra'])('%s stays a miss', (text) => {
     expect(outline(text).outcome).toBe('cycle_not_found');
   });
 
@@ -638,4 +857,53 @@ describe('vendors and brands', () => {
       expect(outline(id)).toEqual({ outcome: 'product_not_found', closest: ['claude'] });
     },
   );
+});
+
+describe('Apple hardware identifiers', () => {
+  it.each<[string, string | undefined, string, string]>([
+    ['iPhone11,2', undefined, 'iphone', 'iphone'],
+    ['iPhone14,5', undefined, 'iphone', 'iphone'],
+    ['iPhone10,6', undefined, 'iphone', 'iphone'],
+    ['iphone11,2', undefined, 'iphone', 'iphone'],
+    ['iPhone', 'iPhone11,2', 'iphone', 'iphone'],
+    ['iPad11,3', undefined, 'ipad', 'ipad'],
+    ['Watch6,1', undefined, 'apple-watch', 'watch'],
+    ['macOS', 'Mac14,2', 'macos', 'mac'],
+  ])(
+    '%s (%s) returns cycle_not_found with hardwareId on %s',
+    (product, version, expectedProduct, family) => {
+      const found = resolveText(product, version);
+      expect(found).toMatchObject({
+        outcome: 'cycle_not_found',
+        product: { name: expectedProduct },
+        nearest: [],
+        hardwareId: { family },
+      });
+    },
+  );
+
+  it.each<[string, string]>([
+    ['Mac14,2', 'mac'],
+    ['Mac13,1', 'mac'],
+    ['Mac15,3', 'mac'],
+    ['MAC14,2', 'mac'],
+    ['MacBook10,1', 'mac'],
+    ['MacBookAir10,1', 'mac'],
+    ['MacBookPro18,1', 'mac'],
+    ['MacPro7,1', 'mac'],
+    ['Macmini9,1', 'mac'],
+    ['iMac21,1', 'mac'],
+    ['iMacPro1,1', 'mac'],
+    ['iPod9,1', 'ipod'],
+    ['AppleTV14,1', 'appletv'],
+    ['AudioAccessory5,1', 'audioaccessory'],
+    ['RealityDevice14,1', 'realitydevice'],
+  ])('%s returns product_not_found with hardwareId (%s) and no closest', (text, family) => {
+    const found = resolveText(text);
+    expect(found).toMatchObject({
+      outcome: 'product_not_found',
+      closest: [],
+      hardwareId: { family, token: text },
+    });
+  });
 });

@@ -20,7 +20,7 @@ export const PRODUCT_ALIASES: ReadonlyMap<string, readonly string[]> = new Map([
   ['bind-9', ['bind', 'isc bind', 'isc bind 9']],
   ['dependency-track', ['owasp dependency track']],
   ['docker-engine', ['docker', 'docker ce']],
-  ['dotnet', ['.net core', 'dot net', 'asp.net core']],
+  ['dotnet', ['.net core', 'asp.net core', 'dot net']],
   ['eclipse-temurin', ['adoptium temurin']],
   ['erlang', ['erlang/otp']],
   ['fortios', ['fortigate fortios']],
@@ -62,6 +62,7 @@ export const PRODUCT_ALIASES: ReadonlyMap<string, readonly string[]> = new Map([
   ['openai-api-models', ['openai']],
   ['opensuse', ['opensuse leap']],
   ['oracle-database', ['oracle db']],
+  ['oracle-jdk', ['oracle java se']],
   ['pangp', ['globalprotect']],
   ['panos', ['pan os']],
   ['proxmox-ve', ['proxmox virtual environment']],
@@ -72,9 +73,41 @@ export const PRODUCT_ALIASES: ReadonlyMap<string, readonly string[]> = new Map([
   ['rust', ['rustc']],
   ['sles', ['suse linux enterprise']],
   ['suse-linux-micro', ['sle micro', 'suse linux enterprise micro']],
+  ['truenas', ['truenas scale']],
   ['ubuntu', ['canonical ubuntu']],
   ['windows', ['win']],
   ['windows-server', ['windows nt server']],
+]);
+
+/**
+ * Installed-program display names that map to a product only as a full phrase. Kept out of
+ * `terms.nameWords` so words like `windows` or `runtime` do not pull `.NET` into a Windows search.
+ */
+export const PROGRAM_ALIASES: ReadonlyMap<string, readonly string[]> = new Map([
+  [
+    'dotnet',
+    [
+      '.net core runtime',
+      '.net core sdk',
+      '.net host',
+      '.net host fx resolver',
+      '.net runtime',
+      '.net sdk',
+      'asp.net core runtime',
+      'windows desktop runtime',
+    ],
+  ],
+  [
+    'eclipse-temurin',
+    [
+      'eclipse temurin jdk with hotspot',
+      'eclipse temurin jre with hotspot',
+      'temurin jdk',
+      'temurin jdk with hotspot',
+      'temurin jre',
+      'temurin jre with hotspot',
+    ],
+  ],
 ]);
 
 /** Words that name a Microsoft product only beside a year it has: `SQL 2019`, `Server 2022`. */
@@ -237,6 +270,7 @@ export const PURL_PACKAGES: ReadonlyMap<string, readonly string[]> = new Map([
   ['jekyll', ['pkg:gem/jekyll']],
   ['laravel', ['pkg:composer/illuminate/support']],
   ['log4j', ['pkg:maven/org.apache.logging.log4j/log4j-api']],
+  ['nodejs', ['pkg:npm/node']],
   ['plone', ['pkg:pypi/plone', 'pkg:pypi/Products.CMFPlone']],
   ['quarkus-framework', ['pkg:maven/io.quarkus/quarkus-core']],
   [
@@ -559,6 +593,24 @@ export const SEPARATE_PRODUCT_WORDS: ReadonlyMap<string, ReadonlySet<string>> = 
   ['windows', new Set(['mobile', 'phone', 'rt'])],
 ]);
 
+/**
+ * Multi-word components named after one product whose support lifecycle follows another product.
+ * Matched as consecutive folded words across `phrase` and `version` so single words like `tools`
+ * do not reject valid parts such as `Visual Studio 2019 Build Tools`.
+ */
+export const SEPARATE_LIFECYCLE_COMPONENTS: ReadonlyMap<
+  string,
+  readonly (readonly [phrase: string, follows: string])[]
+> = new Map([['visual-studio', [['tools for office runtime', 'Microsoft Office']]]]);
+
+/**
+ * Parenthesized architecture-and-locale suffix used by Windows Installed Programs: `(x64 en-US)`,
+ * `(x86 de)`, `(arm64 fr-FR)`. Requiring an architecture token beside the locale avoids dropping
+ * bare two-letter words (`(go)`, `(se)`) or hyphenated product terms (`(wi-fi)`).
+ */
+export const ARCH_LOCALE_GROUP =
+  /\((?:x64|x86(?:_64)?|amd64|arm64|aarch64|64-bit|32-bit)[ ,;-]{1,2}(?:[a-z]{2}(?:-[a-z]{4})?-(?:[a-z]{2}|\d{3})|[a-z]{2})\)/gi;
+
 /** Products whose Mac edition is a separate release line. */
 export const SEPARATE_MAC_EDITIONS: ReadonlySet<string> = new Set(['office', 'visual-studio']);
 
@@ -643,3 +695,92 @@ export const MODEL_NOISE: ReadonlySet<string> = new Set([
 
 /** Network words, which people leave out and which only break ties between models. */
 export const NETWORK_WORDS: ReadonlySet<string> = new Set(['4g', '5g', 'lte', 'wifi']);
+
+/**
+ * Device color, finish, case-material, and connection attributes ignored for `category === 'device'`
+ * products when the word does not appear in that product's own cycle vocabulary.
+ */
+export const DEVICE_ATTRIBUTES: ReadonlySet<string> = new Set([
+  'alpine',
+  'aluminium',
+  'aluminum',
+  'beige',
+  'black',
+  'blue',
+  'bronze',
+  'brown',
+  'burgundy',
+  'cellular',
+  'ceramic',
+  'champagne',
+  'charcoal',
+  'cobalt',
+  'copper',
+  'coral',
+  'cream',
+  'crimson',
+  'cyan',
+  'desert',
+  'emerald',
+  'fi',
+  'gold',
+  'gps',
+  'graphite',
+  'gray',
+  'green',
+  'grey',
+  'hazel',
+  'indigo',
+  'ivory',
+  'jade',
+  'jet',
+  'lavender',
+  'lemongrass',
+  'lilac',
+  'lime',
+  'magenta',
+  'maroon',
+  'matte',
+  'midnight',
+  'mint',
+  'natural',
+  'navy',
+  'obsidian',
+  'olive',
+  'orange',
+  'pacific',
+  'peach',
+  'peony',
+  'phantom',
+  'pink',
+  'platinum',
+  'plum',
+  'porcelain',
+  'purple',
+  'red',
+  'rose',
+  'sage',
+  'sand',
+  'sapphire',
+  'scarlet',
+  'sierra',
+  'silver',
+  'sky',
+  'slate',
+  'snow',
+  'space',
+  'stainless',
+  'starlight',
+  'steel',
+  'tan',
+  'teal',
+  'titanium',
+  'turquoise',
+  'ultramarine',
+  'violet',
+  'white',
+  'wi',
+  'wifi',
+  'wintergreen',
+  'yellow',
+]);

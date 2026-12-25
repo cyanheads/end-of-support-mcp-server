@@ -6,6 +6,8 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { splitList } from '@/services/resolver/list-parts.js';
+import { splitRange } from '@/services/resolver/version-range.js';
 import { outline, resolveText } from '../../helpers/resolution.js';
 
 /** The releases of Python 3 in the frozen catalog from one to another, newest first. */
@@ -83,6 +85,8 @@ describe('a version text that allows several releases', () => {
     ['kubernetes >=1.33 on EKS', 'amazon-eks', '1.33', '1.35'],
     ['"node": ">=18"', 'nodejs', '18', '26'],
     ['"node": ">=18",\n"npm": ">=6"', 'nodejs', '18', '26'],
+    ['Django = ">=3.2"', 'django', '3.2', '6.1'],
+    ["Django = '>=3.2,<5'", 'django', '3.2', '4.2'],
   ])('is read behind the name too: %s', (text, product, first, last) => {
     const found = outline(text);
     expect(found).toMatchObject({ outcome: 'ambiguous_cycle', product });
@@ -113,11 +117,61 @@ describe('a version text that allows several releases', () => {
       nearest: ['26'],
     });
   });
+
+  it.each<[string, string, string, string]>([
+    ['python', 'requires-python = ">=3.8"', '3.8', '3.15'],
+    ['python', 'python_requires=">=3.8"', '3.8', '3.15'],
+    ['python', "requires-python = '>=3.8,<3.12'", '3.8', '3.11'],
+    ['php', '"php": ">=7.4"', '7.4', '8.6'],
+    ['nodejs', '"node": ">=14"', '14', '26'],
+    ['nodejs', 'node: >=14', '14', '26'],
+    ['nodejs', '"node": ">=18",', '18', '26'],
+    ['nodejs', '"engines": { "node": ">=14" }', '14', '26'],
+    ['nodejs', '"engines": { "npm": ">=6", "node": ">=14" }', '14', '26'],
+    ['django', 'Django = ">=3.2"', '3.2', '6.1'],
+  ])('reads a manifest requirement line in version: %s %s', (product, version, first, last) => {
+    const found = outline(product, version);
+    expect(found).toMatchObject({ outcome: 'ambiguous_cycle', product });
+    expect(found.cycles).toEqual(expect.arrayContaining([first, last]));
+    expect(resolveText(product, version)).toMatchObject({ isRange: true });
+  });
+
+  it('does not read another key in a multi-key engines block as the product range', () => {
+    const found = outline('nodejs', '"engines": { "npm": ">=6", "node": ">=14" }');
+    expect(found.cycles).not.toContain('6');
+    expect(found.cycles).not.toContain('12');
+    expect(found.cycles).toContain('14');
+  });
+
+  it.each<[string, string | undefined, string]>([
+    ['python', 'requires-python = ">=3.8" # minimum supported', '3.8'],
+    ['nodejs', 'node: >=14 # LTS', '14'],
+    ['Django = ">=3.2" # LTS', undefined, '3.2'],
+  ])('ignores trailing inline comments on manifest ranges: %s %s', (product, version, expected) => {
+    const found = resolveText(product, version);
+    expect(found).toMatchObject({ outcome: 'ambiguous_cycle', isRange: true });
+    expect(outline(product, version).cycles).toContain(expected);
+  });
+
+  it.each<[string, string, string]>([
+    ['python', 'django = ">=3.2"', 'django'],
+    ['python', '"dependencies": { "django": ">=3.2" }', 'django'],
+  ])('never strips a manifest key naming another product: %s %s', (product, version, elsewhere) => {
+    expect(outline(product, version)).toEqual({
+      outcome: 'cycle_not_found',
+      product,
+      nearest: [],
+      elsewhere,
+    });
+  });
 });
 
 describe('a range within one release', () => {
   it.each([
     ['react', '^17.0.2', '17'],
+    ['react', '"react": "^17.0.2"', '17'],
+    ['nestjs', '"@nestjs/core": "^10.0.0"', '10'],
+    ['laravel', '"laravel/framework": "^10.0"', '10'],
     ['nodejs', '~18.12', '18'],
     ['nodejs', '>=18.12 <19', '18'],
     ['rails', '~> 6.1.4', '6.1'],
@@ -133,6 +187,21 @@ describe('a range within one release', () => {
       outcome: 'matched',
       cycle: '3.2',
       installed: '3.2.18',
+    });
+  });
+
+  it.each<[string, string, string, string]>([
+    ['nodejs', '"node": "18.16.0"', '18', '18.16.0'],
+    ['python', 'requires-python = "==3.11.4"', '3.11', '3.11.4'],
+    ['nodejs', 'version: 18.16.0', '18', '18.16.0'],
+    ['nodejs', "{ node: '18.16.0', acorn: '8.8.2', v8: '10.2.154.26-node.26' }", '18', '18.16.0'],
+    ['nodejs', '{"npm":"9.5.1","node":"18.16.0","v8":"10.2.154.26-node.26"}', '18', '18.16.0'],
+  ])('keeps exact manifest versions installed: %s %s', (product, version, cycle, installed) => {
+    expect(outline(product, version)).toMatchObject({
+      outcome: 'matched',
+      product,
+      cycle,
+      installed,
     });
   });
 });
@@ -206,6 +275,8 @@ describe('numbers that are no range', () => {
     ['Redis 6.2 / 6', '6.2', '6.2'],
     ['PostgreSQL 14.5, 14', '14', '14.5'],
     ['Windows 10, 19045', '10-22h2', '10'],
+    ['Windows 10, version 22H2', '10-22h2', '10'],
+    ['Windows 10, 22H2', '10-22h2', '10'],
     ['Visual Studio 2019, 16.11.3', '16.11', '16.11.3'],
     ['SQL Server 2019, 15.0.4316.3', '15.0', '15.0.4316.3'],
     ['Exchange 2016, 15.1.2507.6', '2016', '15.1.2507.6'],
@@ -249,5 +320,87 @@ describe('numbers that are no range', () => {
     ['RHEL 8.6, 4.8', ['8', '4']],
   ])('two releases are a list: %s', (text, cycles) => {
     expect(outline(text)).toMatchObject({ outcome: 'ambiguous_cycle', cycles });
+  });
+
+  it('narrows comma-separated Windows major and feature release instead of taking their union', () => {
+    expect(outline('windows', '10, version 22H2')).toMatchObject({
+      outcome: 'matched',
+      product: 'windows',
+      cycle: '10-22h2',
+    });
+    const win11 = outline('Windows 11, version 22H2');
+    expect(win11).toMatchObject({ outcome: 'ambiguous_cycle', product: 'windows' });
+    expect(win11.cycles?.toSorted()).toEqual(['11-22h2-e', '11-22h2-w']);
+    expect(resolveText('Windows 11, version 22H2')).not.toHaveProperty('isRange');
+
+    const win10 = outline('Windows 10, version 21H2');
+    expect(win10.cycles?.toSorted()).toEqual([
+      '10-21h2-e',
+      '10-21h2-e-lts',
+      '10-21h2-iot-lts',
+      '10-21h2-w',
+    ]);
+    expect(resolveText('Windows 10, version 21H2')).not.toHaveProperty('isRange');
+
+    // Genuine Windows lists still stay lists.
+    const both = outline('Windows 10, 11');
+    expect(both.outcome).toBe('ambiguous_cycle');
+    expect(both.cycles).toEqual(expect.arrayContaining(['10-22h2', '11-24h2-w']));
+    expect(resolveText('Windows 10, 11')).toMatchObject({ isRange: true });
+  });
+});
+
+describe('Apple hardware identifiers are never ranges or lists', () => {
+  it.each([
+    'iPhone11,2',
+    'iPhone14,5',
+    'iPad11,3',
+    'Watch6,1',
+    'Mac14,2',
+    'Mac13,1',
+    'Mac15,3',
+    'MacBook10,1',
+    'MacBookAir10,1',
+    'MacBookPro18,1',
+    'MacPro7,1',
+    'Macmini9,1',
+    'iMac21,1',
+    'iMacPro1,1',
+    'iPod9,1',
+    'AppleTV14,1',
+    'AudioAccessory5,1',
+    'RealityDevice14,1',
+    'iphone11,2',
+    'MAC14,2',
+  ])('splitRange refuses %s', (token) => {
+    expect(splitRange(token, 0)).toBeUndefined();
+  });
+
+  it('splitList keeps Apple hardware identifier commas intact', () => {
+    expect(splitList('Ubuntu 22.04, Mac14,2').map(({ text }) => text)).toEqual([
+      'Ubuntu 22.04',
+      'Mac14,2',
+    ]);
+    expect(splitList('iPhone11,2, iPhone14,5').map(({ text }) => text)).toEqual([
+      'iPhone11,2',
+      'iPhone14,5',
+    ]);
+    expect(splitList('iPhone11,2,iPhone14,5').map(({ text }) => text)).toEqual([
+      'iPhone11,2',
+      'iPhone14,5',
+    ]);
+  });
+
+  it('keeps negative controls on their existing readings', () => {
+    expect(outline('Mac 14')).toMatchObject({ outcome: 'matched', product: 'macos', cycle: '14' });
+    expect(outline('Mac14')).toMatchObject({ outcome: 'matched', product: 'macos', cycle: '14' });
+    for (const text of ['iPhone 12,13', 'iPhone12, 13', 'iPhone 12, 13', 'iPhone 12 and 13']) {
+      const found = outline(text);
+      expect(found, text).toMatchObject({ outcome: 'ambiguous_cycle', product: 'iphone' });
+      expect(found.cycles?.toSorted(), text).toEqual(['12', '13']);
+    }
+    expect(outline('iOS 17,18')).toMatchObject({ outcome: 'ambiguous_cycle', product: 'ios' });
+    expect(outline('Ubuntu20,22')).toMatchObject({ outcome: 'ambiguous_cycle', product: 'ubuntu' });
+    expect(outline('php7,8')).toMatchObject({ outcome: 'ambiguous_cycle', product: 'php' });
   });
 });

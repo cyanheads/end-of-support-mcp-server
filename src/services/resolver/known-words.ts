@@ -7,7 +7,13 @@
 import type { Product } from '@/services/snapshot/snapshot-types.js';
 import { LINK_WORDS } from './locate-services.js';
 import { fold, looksLikeVersion, words } from './normalize.js';
-import { EDITION_WORDS, FLOATING_WORDS, JAVA_WORDS, QUALIFIERS } from './resolver-tables.js';
+import {
+  ARCH_LOCALE_GROUP,
+  EDITION_WORDS,
+  FLOATING_WORDS,
+  JAVA_WORDS,
+  QUALIFIERS,
+} from './resolver-tables.js';
 
 /** Whether every word is a version, a detail of the install, or a word the products are named with. */
 export function isKnownText(
@@ -29,6 +35,7 @@ export function isKnownText(
         EDITION_WORDS.get(name)?.has(word) === true,
     );
   return fold(text)
+    .replace(ARCH_LOCALE_GROUP, ' ')
     .split(/[\s(),;:="'[\]@/]+/)
     .every((token) => isKnown(token) || words(token).every(isKnown));
 }

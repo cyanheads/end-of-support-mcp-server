@@ -14,8 +14,9 @@ import { splitList } from './list-parts.js';
 import { words } from './normalize.js';
 import { isOsRelease } from './os-release.js';
 import { resolve } from './resolve.js';
-import { MODEL_NOISE, NETWORK_WORDS } from './resolver-tables.js';
+import { DEVICE_ATTRIBUTES, MODEL_NOISE, NETWORK_WORDS } from './resolver-tables.js';
 import type { Resolution } from './resolver-types.js';
+import { isNpmTree } from './version-token.js';
 
 /** A version and nothing else: `22.04 LTS`, `v3.2`. */
 const VERSION = /^v?\d+(?:\.(?:\d+|x))*[a-z]?(?: (?:lts|r2|sp\d))*$/i;
@@ -23,16 +24,23 @@ const VERSION = /^v?\d+(?:\.(?:\d+|x))*[a-z]?(?: (?:lts|r2|sp\d))*$/i;
 /** A version within a part. A date or a time is none. */
 const DOTTED = /^(?:[a-z]+)?v?\d+(?:\.(?:\d+|x))*[a-z]?$/i;
 
-/** A part that says more of the first product begins with one of these: `build afdd53b`. */
-const DETAIL_START =
-  /^(?:build|by|chip|client|cu|edition|for|from|gdr|kb|memory|on|os build|patch|processor|rel|release|released|rev|revision|rtm|running|serial|service pack|sp|storage|update|using|ver|version|with)(?![a-z])/i;
+/** A banner clause that continues the entry in front of it: `for Linux`, `on linux`, `by Zend`. */
+const CLAUSE_START = /^(?:by|for|from|on|running|using|with)(?: |$)/i;
+
+/** A release, patch, or build detail: `build afdd53b`, `version 22H2`, `Release Candidate 1`, `CU18`. */
+const RELEASE_DETAIL =
+  /^(?:(?:service pack|os build|release candidate|update rollup|security update|cumulative update|patch (?:level|set|release)|released|rtm|gdr)(?: |$|-)|(?:cu|kb|sp)[ #-]?\d|(?:build|client|patch|rel|release|rev|revision|update|ver|version)(?:(?:: |[# ."-]?)v?\d|(?: |: )(?:(?=[a-f]{0,39}\d)[\da-f]{6,40}\b|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* \d)))/i;
+
+/** A hardware spec detail: `Memory 16 GB`, `Storage 128 GB`, `Serial Number ...`, `Chip Apple M2`. */
+const SPEC_DETAIL =
+  /^(?:(?:memory|storage)(?:: | )\d+(?:\.\d+)? ?-?(?:[kmgt]i?b|bit|ram|ssd|hdd|nvme)\b|serial(?:: | (?:number\b|no\.?|#|(?=[a-z\d-]{0,39}\d)[a-z\d-]{1,40}\b))|(?:processor|chip)(?:: | )(?:\d+(?:\.\d+)? ?-?(?:ghz|mhz|cores?)\b|(?:apple|intel|amd|qualcomm|snapdragon|arm|m\d)\b))/i;
 
 /** Words of a banner about how a program was built or may be used. */
 const BANNER =
   /\b(?:arguments|built|compiled|configure[ds]?|disabled|enabled|licensed?|warranty)\b|\bruntime environment\b|\b(?:client|j9|openj9|server) vm\b/i;
 
-/** A line with a name in front: `Redis: 6`, `Release: 22.04`. */
-const LINE = /^(?<key>[^:]{1,40}): (?<value>.*)$/;
+/** A line with a name in front: `Redis: 6`, `Release: 22.04`, `"serverVersion":{...}`. */
+const LINE = /^(?:"(?<quotedKey>[^":\n]{1,40})": ?|(?<plainKey>[^:]{1,40}): )(?<value>.*)$/;
 
 /** A value that begins with a number: `6.2`, `"^17.0.2"`. */
 const NUMBER_FIRST = /^["'<>=~^! ]*v?\d/i;
@@ -57,10 +65,13 @@ const DETAIL_KEYS: ReadonlySet<string> = new Set([
   'colour',
   'commit',
   'compiler',
+  'containers',
   'context',
+  'cpus',
   'date',
   'description',
   'distributor',
+  'driver',
   'encoding',
   'experience',
   'experimental',
@@ -69,15 +80,20 @@ const DETAIL_KEYS: ReadonlySet<string> = new Set([
   'features',
   'hostname',
   'id',
+  'image',
+  'images',
   'jvm',
   'kernel',
   'license',
   'locale',
   'manufacturer',
+  'memory',
+  'mode',
   'model',
   'name',
   'number',
   'os',
+  'paused',
   'platform',
   'product',
   'productname',
@@ -88,7 +104,10 @@ const DETAIL_KEYS: ReadonlySet<string> = new Set([
   'running',
   'serial',
   'sha',
+  'state',
   'status',
+  'stopped',
+  'tag',
   'type',
   'vendor',
   'version',
@@ -133,18 +152,12 @@ const FILLER: ReadonlySet<string> = new Set([
   'up',
 ]);
 
-const MODEL_WORDS: ReadonlySet<string> = new Set([
-  ...FILLER,
-  ...MODEL_NOISE,
-  ...NETWORK_WORDS,
-  'cellular',
-  'fi',
-  'gps',
-  'wi',
-]);
+const MODEL_WORDS: ReadonlySet<string> = new Set([...FILLER, ...MODEL_NOISE, ...NETWORK_WORDS]);
 
-/** A number that counts or measures something, and is no name as `7-Zip` is: `64-bit`, `128GB`. */
-const MEASURE = /^\d+-?(?:bit|cores?|gb|hz|inch|kb|mb|mhz|ghz|mm|nd|rd|st|tb|th|w)$/i;
+const DEVICE_WORDS: ReadonlySet<string> = new Set([...MODEL_WORDS, ...DEVICE_ATTRIBUTES]);
+
+/** A number that counts or measures something, and is no name as `7-Zip` is: `64-bit`, `128GB`, `7.7GiB`. */
+const MEASURE = /^\d+(?:\.\d+)?-?(?:bit|cores?|[kmgt]i?b|hz|inch|mhz|ghz|mm|nd|rd|st|th|w)$/i;
 
 /** A line of a system about its kernel is no other product. */
 const KERNEL = 'linux';
@@ -183,7 +196,7 @@ function listOthers(
 ): string[] {
   const trimmed = text.trim();
   if (isIdentifier(trimmed)) return [...new Set(splitIdentifiers(trimmed).slice(1))];
-  if (isOsRelease(trimmed)) return [];
+  if (isOsRelease(trimmed) || (isVersion && isNpmTree(trimmed))) return [];
 
   const answer = toEntry(found);
   const others: string[] = [];
@@ -200,7 +213,7 @@ function listOthers(
   const parts = splitList(text);
   const first = parts[0]?.text ?? '';
   // `Python version: 3.8` in front of `Django version: 3.2`, and not of a program's `Go version: 1.20`.
-  const isTable = /\bversion$/i.test(LINE.exec(first)?.groups?.key ?? '');
+  const isTable = /\bversion$/i.test(parseLine(first)?.key ?? '');
   let before = '';
   if (!(isVersion && namesOther(read(first), answer, found))) {
     parts.shift();
@@ -231,7 +244,10 @@ function listOthers(
     const { quoted, value } = line;
     const other = read(value);
     const isUnknown = other.outcome === 'product_not_found';
-    if (isDetail(value, about.products)) {
+    if (
+      !isOtherProductRelease(index, value, other, about, found) &&
+      isDetail(value, about.products)
+    ) {
       const isOwn = toEntry(other).products.some((product) => about.products.includes(product));
       const named = isOwn && /\d/.test(value) ? value : nameOtherRelease(index, value, about);
       if (named === undefined || (isOwn && isCovered(other, about, found))) continue;
@@ -254,6 +270,12 @@ interface Line {
   readonly value: string;
 }
 
+function parseLine(part: string): { readonly key: string; readonly value: string } | undefined {
+  const groups = LINE.exec(part)?.groups;
+  const key = groups?.quotedKey ?? groups?.plainKey;
+  return key !== undefined ? { key, value: groups?.value ?? '' } : undefined;
+}
+
 /**
  * Reads a part that can have the name of its line in front. The name is the product when only a number
  * follows it: `Redis: 6`. Undefined for a line about the system itself or about a product already
@@ -268,12 +290,19 @@ function readLine(
   if (BANNER.test(part) || /^(?:-|[A-Z][A-Z\d_]*=|[a-z]+:\/\/)/.test(part)) return;
   // The name of a line with nothing behind it.
   if (/^[^:]{1,40}:$/.test(part)) return;
-  const { key, value = '' } = LINE.exec(part)?.groups ?? {};
-  if (key === undefined) return { quoted: part, value: part };
+  const parsed = parseLine(part);
+  if (!parsed) return { quoted: part, value: part };
+  const { key, value } = parsed;
   if (NO_NAME.test(value)) return;
 
-  const names = words(key.replace(/[-_]/g, ' '));
-  const isDetail = names.some((word) => DETAIL_KEYS.has(word));
+  const names = words(
+    key
+      .replace(/([a-z])([A-Z])/g, '$1 $2')
+      .replace(/([A-Z]+)([A-Z][a-z]{2,})/g, '$1 $2')
+      .replace(/[-_]/g, ' '),
+  );
+  const isSection = names.length === 1 && (names[0] === 'client' || names[0] === 'server');
+  const isDetail = isSection || names.some((word) => DETAIL_KEYS.has(word));
   if (names.includes('version') && !(isTable && NUMBER_FIRST.test(value))) return;
   const isProduct = (text: string) => read(text).outcome !== 'product_not_found';
   if (NUMBER_FIRST.test(value)) {
@@ -298,10 +327,20 @@ function hasVersion(text: string): boolean {
 
 /** Whether a part goes on with what is in front of it, going by how it begins without its brackets. */
 function isAside(part: string, text: string): boolean {
-  const spoken = part.replace(/\([^()]*\)|\[[^[\]]*\]/g, ' ').trim();
+  const spoken = part
+    .replace(/\([^()]*\)|\[[^[\]]*\]/g, ' ')
+    .replace(/ +/g, ' ')
+    .trim();
   // `Cisco IOS Software, C2960 Software, Version 15.0`: the hardware the system is made for.
   const isPlatform = / software$/i.test(spoken) && /^cisco /i.test(text);
-  return spoken === '' || isPlatform || DETAIL_START.test(spoken) || DATE.test(spoken);
+  return (
+    spoken === '' ||
+    isPlatform ||
+    CLAUSE_START.test(spoken) ||
+    RELEASE_DETAIL.test(spoken) ||
+    SPEC_DETAIL.test(spoken) ||
+    DATE.test(spoken)
+  );
 }
 
 function isDetail(text: string, products: readonly Product[]): boolean {
@@ -310,26 +349,73 @@ function isDetail(text: string, products: readonly Product[]): boolean {
   if (/\bedge\b/i.test(text) && !products.some(({ terms }) => terms.vocabulary.has('edge'))) {
     return false;
   }
+  const isDevice = products.some((product) => product.category === 'device');
   const hasModels = products.some((product) => product.hasModels);
-  return isKnownText(text, products, hasModels ? MODEL_WORDS : FILLER);
+  const base = isDevice ? DEVICE_WORDS : hasModels ? MODEL_WORDS : FILLER;
+  const alsoKnown = new Set<string>(base);
+  for (const { terms } of products) {
+    for (const name of terms.names) alsoKnown.add(name);
+  }
+  return isKnownText(text, products, alsoKnown);
 }
 
 /**
- * The release that known words name beside the one answered: `22.04` behind `Ubuntu 20.04`. A finer or
- * looser form of the same release is none.
+ * The release that known words name beside the one answered: `22.04` behind `Ubuntu 20.04`, `24H2`
+ * behind `Windows 11 Pro 23H2`, `Ventura` behind `macOS Monterey`. A finer or looser form of the same
+ * release is none.
  */
 function nameOtherRelease(
   index: SnapshotIndex,
   text: string,
   { covered, products: [product, ...others] }: Entry,
 ): string | undefined {
-  const numbered = text.split(' ').filter((word) => /\d/.test(word));
   if (!product || others.length > 0 || covered.size === 0) return;
-  if (numbered.length === 0 || !numbered.every((word) => DOTTED.test(word))) return;
-  const named = [...toEntry(resolve(index, product.name, text)).covered];
+  if (MEASURE.test(text.replace(/ +/g, ''))) return;
+  if (product.hasModels && !/\d/.test(text)) return;
+  const resolved = resolve(index, product.name, text);
+  if (!('product' in resolved) || resolved.product !== product) return;
+  const named = [...toEntry(resolved).covered];
   const isAnswered = (cycle: Cycle) =>
     covered.has(cycle) || [...covered].some((own) => isSameRelease(own, cycle));
   return named.length === 0 || named.some(isAnswered) ? undefined : `${product.label} ${text}`;
+}
+
+/**
+ * Whether a part names a release of a different product, excluding the host, an OS kernel behind an
+ * OS, a cycle named directly by the answered product (as `nodejs18.x` is for `aws-lambda`), and an
+ * OS whose name selects the answered cycle's variant (as `Windows 11` does for `nvidia:r560-windows`).
+ */
+function isOtherProductRelease(
+  index: SnapshotIndex,
+  text: string,
+  other: Resolution,
+  about: Entry,
+  { host }: Resolution,
+): boolean {
+  const { covered, products } = toEntry(other);
+  if (covered.size === 0) return false;
+  const isOs = about.products.some((product) => product.category === 'os');
+  if (
+    products.some(
+      (product) =>
+        about.products.includes(product) ||
+        product === host?.product ||
+        (isOs && product.name === KERNEL) ||
+        (!isOs &&
+          product.category === 'os' &&
+          [...about.covered].some((cycle) => cycle.keys.words.has(product.name))),
+    )
+  ) {
+    return false;
+  }
+  const [own, ...rest] = about.products;
+  if (own && rest.length === 0) {
+    const direct = resolve(index, own.name, text);
+    if (direct.outcome === 'matched' && direct.product === own && direct.by === 'name') {
+      return false;
+    }
+  }
+  return true;
 }
 
 /** Whether a text begins with a name that begins with a number: `7-Zip 19`, and not `25 Mar 2021`. */

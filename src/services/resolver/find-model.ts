@@ -6,8 +6,9 @@
 
 import type { Cycle, Product, SnapshotIndex } from '@/services/snapshot/snapshot-types.js';
 import { matched } from './cycle-hit.js';
+import { findLeadingAppleHardwareId } from './list-parts.js';
 import { compact, joinedRuns, joinsNumbers, modelTokens } from './normalize.js';
-import { MODEL_NOISE, NETWORK_WORDS } from './resolver-tables.js';
+import { DEVICE_ATTRIBUTES, MODEL_NOISE, NETWORK_WORDS } from './resolver-tables.js';
 import type { CycleHit } from './resolver-types.js';
 
 /** With more unsaid words than this, a model is only a guess. */
@@ -72,15 +73,25 @@ interface ModelText {
 
 /** Finds the model a text means within one product. */
 export function findModel(product: Product, text: string): CycleHit {
+  const hardwareId = findLeadingAppleHardwareId(text);
+  if (hardwareId) return { kind: 'none', nearest: [], hardwareId };
   if (isCloudModelId(text)) return { kind: 'none', nearest: [] };
   const name = product.category === 'device' ? withoutSizes(text) : withoutLatest(product, text);
-  return matchModel(product, readModelText(name));
+  return matchModel(product, forProduct(product, readModelText(name)));
 }
 
 function readModelText(name: string): ModelText {
   const tokens = modelTokens(name);
-  const spoken = new Set(tokens);
   const wanted = tokens.filter((token) => !MODEL_NOISE.has(token) && !NETWORK_WORDS.has(token));
+  return buildModelText(name, tokens, wanted);
+}
+
+function buildModelText(
+  keySource: string,
+  tokens: readonly string[],
+  wanted: readonly string[],
+): ModelText {
+  const spoken = new Set(tokens);
   const runs: (readonly string[])[] = [];
   const shared = new Map<string, readonly string[]>();
   const runsAt = (at: number) => {
@@ -94,7 +105,22 @@ function readModelText(name: string): ModelText {
     return alike;
   };
   const networks = NETWORK_WORDS.intersection(spoken);
-  return { key: compact(name), networks, runsAt, spoken, tokens, wanted };
+  return { key: compact(keySource), networks, runsAt, spoken, tokens, wanted };
+}
+
+/**
+ * Drops device color, material, and connection words absent from the product's own vocabulary,
+ * keeping at least one non-family token so brand + color never turns into brand-only.
+ */
+function forProduct(product: Product, text: ModelText): ModelText {
+  if (product.category !== 'device') return text;
+  const isIgnored = (token: string) =>
+    DEVICE_ATTRIBUTES.has(token) && !product.terms.vocabulary.has(token);
+  if (!text.wanted.some(isIgnored)) return text;
+  const wanted = text.wanted.filter((token) => !isIgnored(token));
+  if (!wanted.some((token) => !product.terms.family.has(token))) return text;
+  const tokens = text.tokens.filter((token) => !isIgnored(token));
+  return buildModelText(tokens.join(' '), tokens, wanted);
 }
 
 function matchModel(product: Product, text: ModelText): CycleHit {
@@ -136,7 +162,8 @@ function matchModel(product: Product, text: ModelText): CycleHit {
  * the one whose model leaves the fewest words unsaid wins: `Galaxy S7` is the phone, not the Tab S7.
  */
 export function searchModels(index: SnapshotIndex, text: string): ModelSearch {
-  if (isCloudModelId(text)) return { kind: 'none', closest: [] };
+  if (findLeadingAppleHardwareId(text) || isCloudModelId(text))
+    return { kind: 'none', closest: [] };
   // Most products read the same name from the text, so each name is taken apart once.
   const readings = new Map<string, ModelText>();
   const read = (name: string) => {
@@ -148,11 +175,18 @@ export function searchModels(index: SnapshotIndex, text: string): ModelSearch {
   const isBranded = (product: Product) => !product.terms.family.isDisjointFrom(spoken);
 
   const device = withoutSizes(text);
+  const deviceReading = read(device);
+  const hasDeviceAttr = deviceReading.wanted.some((token) => DEVICE_ATTRIBUTES.has(token));
   const hits = index.products
     .filter((product) => product.hasModels && (product.category !== 'device' || isBranded(product)))
     .map((product) => {
-      const name = product.category === 'device' ? device : withoutLatest(product, text);
-      return { product, hit: matchModel(product, read(name)) };
+      const reading =
+        product.category === 'device'
+          ? hasDeviceAttr
+            ? forProduct(product, deviceReading)
+            : deviceReading
+          : read(withoutLatest(product, text));
+      return { product, hit: matchModel(product, reading) };
     });
   const branded = hits.filter(
     ({ product }) => isBranded(product) || findByFullName(product, key) !== undefined,

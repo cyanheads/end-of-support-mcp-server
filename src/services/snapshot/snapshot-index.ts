@@ -34,6 +34,7 @@ import {
   NAMED_PURL_TYPES,
   PRODUCT_ALIASES,
   PRODUCT_GROUPS,
+  PROGRAM_ALIASES,
   PURL_PACKAGES,
   VENDOR_SPELLINGS,
   YEAR_NAMES,
@@ -191,11 +192,27 @@ function toProduct(
       modelRuns: hasModels ? indexModelRuns(cycles) : new Map(),
       names: names.map(compact).toSorted((a, b) => b.length - a.length),
       nameWords: new Set(names.flatMap(words)),
+      npmPackages: listNpmPackages(source),
       family: findFamilyWords(source, cycles, vendorTags),
       vocabulary: new Set(cycles.flatMap((cycle) => [...cycle.keys.words])),
       namesYears: cycles.some((cycle) => cycle.keys.nameTokens.some(isYear)),
     },
   };
+}
+
+/** Lowercased npm package names (without `pkg:npm/`) from upstream identifiers and `PURL_PACKAGES`. */
+function listNpmPackages(source: UpstreamProduct): string[] {
+  const packages = new Set<string>();
+  const add = (id: string) => {
+    if (!isPurl(id)) return;
+    const parsed = parsePurl(id);
+    if (parsed.type === 'npm' && parsed.path !== '') packages.add(parsed.path);
+  };
+  for (const { id, type } of source.identifiers) {
+    if (type === 'purl') add(id);
+  }
+  for (const id of PURL_PACKAGES.get(source.name) ?? []) add(id);
+  return [...packages];
 }
 
 /** The codenames of each cycle, behind the server's own short names for it. */
@@ -296,6 +313,13 @@ function collectNames(
   for (const [product, aliases] of PRODUCT_ALIASES) {
     if (!byProduct.has(product)) continue;
     for (const alias of aliases) if (!owners.has(compact(alias))) add(alias, product);
+  }
+  for (const [product, aliases] of PROGRAM_ALIASES) {
+    if (!byProduct.has(product)) continue;
+    for (const alias of aliases) {
+      const key = compact(alias);
+      if (!owners.has(key)) owners.set(key, [product]);
+    }
   }
 
   const java = products.filter((product) => product.tags.includes(JAVA_TAG)).map((p) => p.name);
@@ -414,15 +438,17 @@ function longestOf(keys: Iterable<string>): number {
 function indexIdentifiers(
   products: readonly Product[],
   byName: ReadonlyMap<string, Product>,
-): Pick<SnapshotIndex, 'cpe' | 'image' | 'packages' | 'purl'> {
+): Pick<SnapshotIndex, 'cpe' | 'image' | 'packages' | 'purl' | 'repology'> {
   const cpe: MutableIndex = new Map();
   const image: MutableIndex = new Map();
   const packages: MutableIndex = new Map();
   const purl: MutableIndex = new Map();
+  const repology: MutableIndex = new Map();
 
   for (const product of products) {
     for (const { id, type } of product.identifiers) {
       if (type === 'cpe') addTo(cpe, cpeKey(parseCpe(id)), product);
+      if (type === 'repology' && id.includes(':')) addTo(repology, id.toLowerCase(), product);
       if (type !== 'purl' || !isPurl(id)) continue;
       const parsed = parsePurl(id);
       if (parsed.type === 'docker') addTo(image, parsed.path, product);
@@ -436,7 +462,7 @@ function indexIdentifiers(
     if (!product) continue;
     for (const { base } of listed.map(parsePurl)) if (!purl.has(base)) purl.set(base, [product]);
   }
-  return { cpe, image, packages, purl };
+  return { cpe, image, packages, purl, repology };
 }
 
 function addTo<T>(index: Map<string, T[]>, key: string, member: T): void {

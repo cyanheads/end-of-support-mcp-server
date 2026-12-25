@@ -9,8 +9,10 @@ import type { Cycle, Product } from '@/services/snapshot/snapshot-types.js';
 import { isSameRelease, newestPatch } from './build-number.js';
 import { cyclesOf } from './cycle-hit.js';
 import { nearestCycles, placeCycles, sharesScale } from './cycle-numbers.js';
-import { compareNumbers, fold, numericParts, startsWithNumbers } from './normalize.js';
-import { QUALIFIERS } from './resolver-tables.js';
+import { isPurl, parsePurl } from './identifiers.js';
+import { findLeadingAppleHardwareId } from './list-parts.js';
+import { compact, compareNumbers, fold, numericParts, startsWithNumbers } from './normalize.js';
+import { PURL_PACKAGES, QUALIFIERS } from './resolver-tables.js';
 import type { CycleHit } from './resolver-types.js';
 import { readVersionTokens } from './version-token.js';
 
@@ -73,8 +75,46 @@ const SPOKEN: readonly RegExp[] = [
 const BEGINNING =
   /[<>=~^!≥≤]|(?<![\w.])v?\d|(?<!\w)(?:above|at (?:least|most)|before|below|between|from|later than|minimum|newer than|older than|prior to|since|under|up to) v?\d/i;
 
-/** An entry of a `package.json`: `"node": ">=18"`. */
-const MANIFEST_ENTRY = /^"(?<name>[^"]+)": ?"(?<range>[^"]+)",?$/;
+/** An entry of a manifest file: `"node": ">=18"`, `Django = ">=3.2"`, `node: '>=14'`. */
+const MANIFEST_ENTRY =
+  /^(?:"(?<dqName>[^"]+)"|'(?<sqName>[^']+)'|(?<bareName>[^\s"'=:,#]+))\s*[:=]\s*(?:"(?<dqRange>[^"]+)"|'(?<sqRange>[^']+)')\s*,?(?:\s*#.*)?$/;
+
+/** Affix words around a product's name in manifest requirement keys (`requires-python`, `rust-version`). */
+const MANIFEST_AFFIXES: ReadonlySet<string> = new Set([
+  'constraint',
+  'engine',
+  'engines',
+  'min',
+  'minimum',
+  'range',
+  'release',
+  'require',
+  'required',
+  'requires',
+  'spec',
+  'target',
+  'ver',
+  'version',
+]);
+
+/** Generic requirement keys that name no product of their own, allowed only on a lone top-level line. */
+const GENERIC_VERSION_KEYS: ReadonlySet<string> = new Set([
+  'constraint',
+  'range',
+  'release',
+  'required',
+  'requires',
+  'ver',
+  'version',
+]);
+
+/** Purl types that do not identify registry packages for manifest keys. */
+const NON_PACKAGE_PURL_TYPES: ReadonlySet<string> = new Set(['docker', 'github', 'oci', 'swid']);
+
+/** Deepest brace nesting read in a manifest block (`{ "engines": { "node": ">=14" } }`). */
+const MAX_MANIFEST_DEPTH = 3;
+
+const productPackageCache = new WeakMap<Product, ReadonlySet<string>>();
 
 /** `12-15` or `3.8 - 3.11`. The words behind a number belong to its release: `2012 R2 - 2019`. */
 const DASHED =
@@ -91,9 +131,14 @@ export function splitRange(
   text: string,
   nameEnd: number,
 ): { name: string; range: string } | undefined {
+  if (findLeadingAppleHardwareId(text)) return;
   const entry = MANIFEST_ENTRY.exec(text)?.groups;
-  if (entry?.name && entry.range) {
-    return readAlternatives(plain(entry.range)) && { name: entry.name, range: entry.range };
+  const manifestName = entry?.dqName ?? entry?.sqName ?? entry?.bareName;
+  const manifestRange = entry?.dqRange ?? entry?.sqRange;
+  if (manifestName && manifestRange) {
+    const own = plain(manifestRange);
+    const isRange = readAlternatives(own) || (own.includes(' - ') && readDashed(own));
+    return isRange ? { name: manifestName, range: manifestRange } : undefined;
   }
   const joined = nameEnd === 0 ? /^[a-z.]{2,}(?=\d)/i.exec(text)?.[0].length : undefined;
   const behind = text.slice(nameEnd).search(BEGINNING);
@@ -127,8 +172,11 @@ export function findInRange(
   product: Product,
   text: string,
   read: (version: string) => CycleHit,
+  raw = text,
 ): CycleHit | undefined {
-  const own = plain(text, product.terms.nameWords);
+  if (findLeadingAppleHardwareId(raw) || (raw !== text && findLeadingAppleHardwareId(text))) return;
+  const source = readManifestRange(product, raw) ?? text;
+  const own = plain(source, product.terms.nameWords);
   const range = readAlternatives(own) ?? readDashedRange(product, own);
   if (!range || product.cycles.some(({ name }) => name === text)) return;
 
@@ -186,20 +234,196 @@ function isPastNewest({ cycles, numbers }: Entry): boolean {
 }
 
 /**
- * Whether the entries are one release in several forms: `8, 8.1.30`, `10, 19045`, `2019, 15.0.4316.3`.
- * Two patches of one release are not: `3.8.1, 3.8.10`.
+ * Whether the entries are one release in several forms: `8, 8.1.30`, `10, 19045`, `10, 22H2`,
+ * `2019, 15.0.4316.3`. Two patches of one release are not: `3.8.1, 3.8.10`.
  */
 function areOneRelease(entries: readonly Entry[]): boolean {
   if (entries.length < 2 || entries.length > MAX_FORMS) return false;
-  return entries.every((a, at) => entries.slice(at + 1).every((b) => areForms(a, b)));
+  if (!entries.every((a, at) => entries.slice(at + 1).every((b) => areForms(a, b)))) return false;
+  if (entries.length === 2) return true;
+  // With three entries, orthogonal facets (`10`, `22H2`, `19045`) must still meet on one cycle.
+  const hasPartialOverlap = entries.some((a, at) =>
+    entries.slice(at + 1).some((b) => isPartialOverlap(a, b)),
+  );
+  return (
+    !hasPartialOverlap ||
+    (entries[0]?.cycles.some((cycle) => entries.every((entry) => entry.cycles.includes(cycle))) ??
+      false)
+  );
 }
 
 function areForms(a: Entry, b: Entry): boolean {
   if (covers(a.numbers, b.numbers)) return true;
   if (a.cycles.some((cycle) => b.cycles.some((other) => isSameRelease(cycle, other)))) return true;
-  const [few, many] = a.cycles.length <= b.cycles.length ? [a, b] : [b, a];
-  if (!few.cycles.every((cycle) => many.cycles.includes(cycle))) return false;
-  return few.cycles.length < many.cycles.length || !sharesScale(a.numbers, b.numbers);
+  const shared = a.cycles.filter((cycle) => b.cycles.includes(cycle)).length;
+  if (shared === 0) return false;
+  const isSameSet = shared === a.cycles.length && shared === b.cycles.length;
+  return !isSameSet || !sharesScale(a.numbers, b.numbers);
+}
+
+function isPartialOverlap(a: Entry, b: Entry): boolean {
+  const shared = a.cycles.filter((cycle) => b.cycles.includes(cycle)).length;
+  return shared > 0 && shared < Math.min(a.cycles.length, b.cycles.length);
+}
+
+interface ManifestEntry {
+  readonly key: string;
+  readonly nested: boolean;
+  readonly value: string;
+}
+
+/**
+ * Extracts the requirement value from a manifest line or block in `version`, only when its key
+ * names `product` (or is a lone generic version key). A key naming another product is never cut.
+ */
+function readManifestRange(product: Product, text: string): string | undefined {
+  if (!text.includes(':') && !text.includes('=')) return;
+  const entries = parseManifestEntries(text);
+  if (!entries) return;
+  const own = entries.filter(({ key }) => matchesProductKey(product, key));
+  if (own.length > 0) {
+    const values = new Set(own.map(({ value }) => value));
+    return values.size === 1 ? own[0]?.value : undefined;
+  }
+  const [only, ...rest] = entries;
+  if (only && rest.length === 0 && !only.nested) {
+    return GENERIC_VERSION_KEYS.has(only.key.trim().toLowerCase()) ? only.value : undefined;
+  }
+  return;
+}
+
+/** Single-pass parser for JSON, TOML, YAML, and `setup.py` requirement lines or blocks. */
+function parseManifestEntries(text: string): ManifestEntry[] | undefined {
+  const trimmed = text.trim();
+  const len = trimmed.length;
+  const entries: ManifestEntry[] = [];
+  let i = 0;
+  let depth = 0;
+  const skipSpace = () => {
+    while (i < len) {
+      if (/\s/.test(trimmed[i] ?? '')) {
+        i++;
+      } else if (trimmed[i] === '#') {
+        while (i < len && trimmed[i] !== '\n') i++;
+      } else {
+        break;
+      }
+    }
+  };
+  const readQuoted = (): string | undefined => {
+    const quote = trimmed[i];
+    if (quote !== '"' && quote !== "'") return;
+    i++;
+    const start = i;
+    while (i < len && trimmed[i] !== quote) {
+      i += trimmed[i] === '\\' && i + 1 < len ? 2 : 1;
+    }
+    if (i >= len) return;
+    const value = trimmed.slice(start, i);
+    i++;
+    return value;
+  };
+
+  skipSpace();
+  while (i < len && trimmed[i] === '{') {
+    if (++depth > MAX_MANIFEST_DEPTH) return;
+    i++;
+    skipSpace();
+  }
+  while (i < len) {
+    skipSpace();
+    if (i >= len) break;
+    if (trimmed[i] === '}') {
+      if (depth === 0) return;
+      depth--;
+      i++;
+      skipSpace();
+      if (trimmed[i] === ',' || trimmed[i] === ';') i++;
+      continue;
+    }
+    let key: string | undefined;
+    if (trimmed[i] === '"' || trimmed[i] === "'") {
+      key = readQuoted();
+    } else {
+      const start = i;
+      while (i < len && !/[\s:=,{}"';#]/.test(trimmed[i] ?? '')) i++;
+      if (i > start) key = trimmed.slice(start, i);
+    }
+    if (!key) return;
+    skipSpace();
+    const sep = trimmed[i];
+    if (sep !== ':' && sep !== '=') return;
+    i++;
+    skipSpace();
+    if (i >= len) return;
+
+    if (trimmed[i] === '{') {
+      if (++depth > MAX_MANIFEST_DEPTH) return;
+      i++;
+      continue;
+    }
+
+    let value: string | undefined;
+    if (trimmed[i] === '"' || trimmed[i] === "'") {
+      value = readQuoted();
+      if (value === undefined) return;
+      skipSpace();
+      if (trimmed[i] === ',' || trimmed[i] === ';') i++;
+    } else if (depth === 0) {
+      const start = i;
+      while (i < len && trimmed[i] !== '\n' && trimmed[i] !== '\r' && trimmed[i] !== '#') i++;
+      const rest = trimmed.slice(start, i).trimEnd();
+      value = rest.endsWith(',') || rest.endsWith(';') ? rest.slice(0, -1).trimEnd() : rest;
+    } else {
+      const start = i;
+      while (
+        i < len &&
+        trimmed[i] !== ',' &&
+        trimmed[i] !== ';' &&
+        trimmed[i] !== '}' &&
+        trimmed[i] !== '#' &&
+        trimmed[i] !== '\n' &&
+        trimmed[i] !== '\r'
+      ) {
+        i++;
+      }
+      value = trimmed.slice(start, i).trim();
+      if (trimmed[i] === ',' || trimmed[i] === ';') i++;
+    }
+    if (!value) return;
+    entries.push({ key, value, nested: depth > 0 });
+  }
+  return depth === 0 && entries.length > 0 ? entries : undefined;
+}
+
+function productPackages(product: Product): ReadonlySet<string> {
+  const cached = productPackageCache.get(product);
+  if (cached) return cached;
+  const packages = new Set<string>();
+  const add = (id: string) => {
+    if (!isPurl(id)) return;
+    const { path, type } = parsePurl(id);
+    if (NON_PACKAGE_PURL_TYPES.has(type)) return;
+    packages.add(path);
+    if (type === 'maven' && path.includes('/')) packages.add(path.replaceAll('/', ':'));
+  };
+  for (const { id, type } of product.identifiers) if (type === 'purl') add(id);
+  for (const id of PURL_PACKAGES.get(product.name) ?? []) add(id);
+  productPackageCache.set(product, packages);
+  return packages;
+}
+
+function matchesProductKey(product: Product, key: string): boolean {
+  const normalized = key.trim().toLowerCase();
+  if (normalized === '') return false;
+  const packages = productPackages(product);
+  if (packages.has(normalized) || packages.has(normalized.replace(/[_.-]+/g, '-'))) return true;
+  if (normalized.includes('/') || normalized.startsWith('@')) return false;
+  if (product.terms.names.includes(compact(normalized))) return true;
+  const parts = normalized
+    .split(/[-_.\s]+/)
+    .filter((part) => part !== '' && !MANIFEST_AFFIXES.has(part));
+  return parts.length > 0 && product.terms.names.includes(compact(parts.join(' ')));
 }
 
 /** Folds the text, writes its words as signs, and drops the product's own name and its qualifiers. */

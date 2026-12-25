@@ -139,13 +139,16 @@ function resolveWhole(index: SnapshotIndex, product: string, version: string): R
   const details = host ? { host } : {};
 
   if (found.kind === 'none') {
-    const { closest, isUnlistedService } = found;
-    const isSilent = closest.length === 0 && !isUnlistedService && !isScanned;
+    const { closest, hardwareId, isUnlistedService, separateLifecycle } = found;
+    const isSilent =
+      closest.length === 0 && !isUnlistedService && !separateLifecycle && !hardwareId && !isScanned;
     return {
       outcome: 'product_not_found',
       closest: isSilent ? suggestName(index, text) : closest,
       ...details,
       ...(isUnlistedService && { isUnlistedService }),
+      ...(separateLifecycle && { separateLifecycle }),
+      ...(hardwareId && { hardwareId }),
     };
   }
   if (found.kind === 'products') return toCandidates(index, found, details);
@@ -262,8 +265,14 @@ function toCycle(
     case 'version_needed':
       return { outcome: 'version_needed', ...base };
     case 'none': {
-      const { elsewhere, nearest } = hit;
-      return { outcome: 'cycle_not_found', ...base, nearest, ...(elsewhere && { elsewhere }) };
+      const { elsewhere, hardwareId, nearest } = hit;
+      return {
+        outcome: 'cycle_not_found',
+        ...base,
+        nearest,
+        ...(elsewhere && { elsewhere }),
+        ...(hardwareId && { hardwareId }),
+      };
     }
     default:
       return hit satisfies never;

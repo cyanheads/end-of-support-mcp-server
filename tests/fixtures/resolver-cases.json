@@ -2668,7 +2668,7 @@
   },
   {
     "product": "iPhone 12 128GB blue",
-    "expect": { "outcome": "cycle_not_found", "product": "iphone" }
+    "expect": { "outcome": "matched", "product": "iphone", "cycle": "12" }
   },
   {
     "product": "iPhone 13 Pro Max 256GB",
@@ -4251,5 +4251,120 @@
     "product": "pkg:gem/jekyll@4.3.4",
     "expect": { "outcome": "matched", "product": "jekyll", "cycle": "4" }
   },
-  { "product": "pkg:gem/jekyll-feed@0.17.0", "expect": { "outcome": "product_not_found" } }
+  { "product": "pkg:gem/jekyll-feed@0.17.0", "expect": { "outcome": "product_not_found" } },
+  {
+    "product": "python",
+    "version": "requires-python = \">=3.8\"",
+    "expect": { "outcome": "ambiguous_cycle", "product": "python" }
+  },
+  {
+    "product": "Django = \">=3.2\"",
+    "expect": { "outcome": "ambiguous_cycle", "product": "django" }
+  },
+  {
+    "product": "Windows 10, version 22H2",
+    "expect": { "outcome": "matched", "product": "windows", "cycle": "10-22h2" }
+  },
+  {
+    "product": "mongodb@7.3.0",
+    "expect": { "outcome": "product_not_found" }
+  },
+  {
+    "product": "redis@5.0.1",
+    "expect": { "outcome": "product_not_found" }
+  },
+  {
+    "product": "angular@1.8.3",
+    "expect": { "outcome": "matched", "product": "angularjs", "cycle": "1.8" }
+  },
+  {
+    "product": "iPhone11,2",
+    "expect": { "outcome": "cycle_not_found", "product": "iphone" }
+  },
+  {
+    "product": "Mac14,2",
+    "expect": { "outcome": "product_not_found" }
+  },
+  {
+    "product": "nuxt",
+    "version": "shop@4.0.0 /srv/shop\n└── nuxt@2.17.0",
+    "expect": { "outcome": "matched", "product": "nuxt", "cycle": "2" }
+  },
+  {
+    "product": "nestjs",
+    "version": "api@1.0.0 /srv/api\n└── @nestjs/core@10.4.1",
+    "expect": { "outcome": "matched", "product": "nestjs", "cycle": "10" }
+  },
+  {
+    "product": "postgresql",
+    "version": "psql (17.2, server 12.17)",
+    "expect": { "outcome": "matched", "product": "postgresql", "cycle": "12" }
+  },
+  {
+    "product": "docker",
+    "version": "Client:\n Version: 29.1.0\n\nServer:\n Engine:\n  Version: 20.10.24",
+    "expect": { "outcome": "matched", "product": "docker-engine", "cycle": "20.10" }
+  },
+  {
+    "product": "cilium",
+    "version": "cilium-cli: v0.18.0\ncilium image (default): v1.18.0\ncilium image (stable): v1.18.0\ncilium image (running): 1.14.2",
+    "expect": { "outcome": "matched", "product": "cilium", "cycle": "1.14" }
+  },
+  {
+    "product": "python:django",
+    "version": "3.2.25",
+    "expect": { "outcome": "matched", "product": "django", "cycle": "3.2" }
+  },
+  {
+    "product": "php:symfony",
+    "version": "7.4.1",
+    "expect": { "outcome": "matched", "product": "symfony", "cycle": "7.4" }
+  },
+  {
+    "product": "go:gorilla-mux",
+    "version": "1.8.1",
+    "expect": { "outcome": "matched", "product": "gorilla", "cycle": "1" }
+  },
+  {
+    "product": "Microsoft Visual Studio 2010 Tools for Office Runtime (x64)",
+    "expect": { "outcome": "product_not_found" }
+  },
+  {
+    "product": "HAProxy",
+    "version": "2.8 Enterprise",
+    "expect": { "outcome": "product_not_found" }
+  },
+  {
+    "product": "iPhone 13 128GB Midnight",
+    "expect": { "outcome": "matched", "product": "iphone", "cycle": "13" }
+  },
+  {
+    "product": "Samsung Galaxy S21 5G 128GB Phantom Gray",
+    "expect": { "outcome": "matched", "product": "samsung-mobile", "cycle": "galaxy-s21-5g" }
+  },
+  {
+    "product": "Apple Watch Series 6 44mm Aluminum GPS",
+    "expect": { "outcome": "matched", "product": "apple-watch", "cycle": "series-6" }
+  },
+  {
+    "product": "Mozilla Firefox (x64 en-US)",
+    "version": "115.0",
+    "expect": { "outcome": "matched", "product": "firefox", "cycle": "115" }
+  },
+  {
+    "product": "Microsoft Windows Desktop Runtime - 6.0.36 (x64)",
+    "expect": { "outcome": "matched", "product": "dotnet", "cycle": "6" }
+  },
+  {
+    "product": "Eclipse Temurin JDK with Hotspot 11.0.21+9 (x64)",
+    "expect": { "outcome": "matched", "product": "eclipse-temurin", "cycle": "11" }
+  },
+  {
+    "product": "TrueNAS SCALE 24.10",
+    "expect": { "outcome": "matched", "product": "truenas", "cycle": "24.10" }
+  },
+  {
+    "product": "Oracle Java SE 8",
+    "expect": { "outcome": "matched", "product": "oracle-jdk", "cycle": "8" }
+  }
 ]

@@ -80,6 +80,33 @@ describe('identifier indexes', () => {
     );
     expect(shared).toHaveLength(5);
   });
+
+  it('indexes only prefix:name Repology identifiers (containing a colon)', () => {
+    expect(index.repology.size).toBe(30);
+    expect(namesAt(index.repology, 'python:django')).toEqual(['django']);
+    expect(namesAt(index.repology, 'php:symfony')).toEqual(['symfony']);
+    expect(namesAt(index.repology, 'go:gorilla-mux')).toEqual(['gorilla']);
+    expect(namesAt(index.repology, 'js:express')).toEqual(['express']);
+    expect(namesAt(index.repology, 'fonts:fontawesome')).toEqual(['font-awesome']);
+    for (const bare of ['graalvm', 'sonarqube', 'varnish', 'dhcp', 'maven-shared-utils']) {
+      expect(index.repology.has(bare)).toBe(false);
+    }
+    expect(
+      [...index.repology.keys()].every((key) => key.includes(':') && key === key.toLowerCase()),
+    ).toBe(true);
+  });
+
+  it('records lowercased npm package names on each product from upstream purls and PURL_PACKAGES', () => {
+    expect(productNamed('nestjs').terms.npmPackages).toEqual(['@nestjs/core']);
+    expect(productNamed('angularjs').terms.npmPackages).toEqual(['angular']);
+    expect(productNamed('nuxt').terms.npmPackages).toEqual(['nuxt']);
+    expect(productNamed('react').terms.npmPackages).toEqual(['react', 'react-dom']);
+    expect(productNamed('electron').terms.npmPackages).toEqual(['electron']);
+    expect(productNamed('nodejs').terms.npmPackages).toEqual(['node']);
+    expect(productNamed('angular').terms.npmPackages).toContain('@angular/core');
+    expect(productNamed('angular').terms.npmPackages).toContain('@angular/common');
+    expect(productNamed('postgresql').terms.npmPackages).toEqual([]);
+  });
 });
 
 describe('the name index', () => {

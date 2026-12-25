@@ -10,6 +10,21 @@ import type { Cycle, Product } from '@/services/snapshot/snapshot-types.js';
 export type MatchedBy =
   'build' | 'build_range' | 'codename' | 'edition' | 'model' | 'name' | 'version';
 
+/** Apple hardware identifier family, used to tailor miss guidance for tokens like `Mac14,2`. */
+export type AppleHardwareFamily =
+  'appletv' | 'audioaccessory' | 'ipad' | 'iphone' | 'ipod' | 'mac' | 'realitydevice' | 'watch';
+
+/** An Apple hardware identifier (`iPhone11,2`, `Mac14,2`) that cannot be mapped to one model. */
+export interface HardwareIdentifier {
+  readonly family: AppleHardwareFamily;
+  readonly token: string;
+}
+
+/** A component whose support lifecycle follows another product (e.g. VSTO Runtime -> Microsoft Office). */
+export interface SeparateLifecycle {
+  readonly follows: string;
+}
+
 /** A version number as read from the text, on the product's own scale. */
 export interface VersionToken {
   /** Numeric components, `[8, 0]` for Java's `1.8.0_392`. Zero padding is dropped. */
@@ -44,6 +59,8 @@ export type CycleHit =
       readonly kind: 'none';
       /** Another product the text names. */
       readonly elsewhere?: Product;
+      /** Set when the version text is an Apple hardware identifier such as `iPhone11,2`. */
+      readonly hardwareId?: HardwareIdentifier;
       /** The closest cycle above and below the number, when the text holds one. */
       readonly nearest: readonly Cycle[];
     };
@@ -82,8 +99,12 @@ export type ProductHit =
       readonly kind: 'none';
       /** Products the text may have meant, for the message only. */
       readonly closest: readonly Product[];
+      /** Set when the text is an Apple hardware identifier such as `Mac14,2`. */
+      readonly hardwareId?: HardwareIdentifier;
       /** Set when a managed service runs the software and the source records no dates for that. */
       readonly isUnlistedService?: true;
+      /** Set when a component follows a different product's lifecycle than its name suggests. */
+      readonly separateLifecycle?: SeparateLifecycle;
     };
 
 /** The operating system a text says the software runs on. */
@@ -124,6 +145,8 @@ export type Resolution =
   | (ProductResolution & {
       readonly outcome: 'cycle_not_found';
       readonly elsewhere?: Product;
+      /** Set when the version text is an Apple hardware identifier such as `iPhone11,2`. */
+      readonly hardwareId?: HardwareIdentifier;
       readonly nearest: readonly Cycle[];
     })
   | (ResolutionBase & {
@@ -135,6 +158,10 @@ export type Resolution =
   | (ResolutionBase & {
       readonly outcome: 'product_not_found';
       readonly closest: readonly Product[];
+      /** Set when the text is an Apple hardware identifier such as `Mac14,2`. */
+      readonly hardwareId?: HardwareIdentifier;
       /** Set when the text names a managed service whose dates the source does not record. */
       readonly isUnlistedService?: true;
+      /** Set when a component follows a different product's lifecycle than its name suggests. */
+      readonly separateLifecycle?: SeparateLifecycle;
     });

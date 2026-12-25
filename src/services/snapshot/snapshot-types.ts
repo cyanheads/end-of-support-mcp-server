@@ -94,6 +94,8 @@ export interface ProductTerms {
   readonly namesYears: boolean;
   /** Single words of the product's own names. */
   readonly nameWords: ReadonlySet<string>;
+  /** Lowercased npm package names (without `pkg:npm/`) from upstream purls and `PURL_PACKAGES`. */
+  readonly npmPackages: readonly string[];
   /** Every word of every cycle's name, label, and codename. */
   readonly vocabulary: ReadonlySet<string>;
 }
@@ -160,6 +162,8 @@ export interface SnapshotIndex {
   readonly products: readonly Product[];
   /** Keyed by lowercase decoded purl without version, qualifiers, or subpath. */
   readonly purl: ProductIndex;
+  /** Keyed by lowercase `prefix:name` Repology identifier (only those containing `:`). */
+  readonly repology: ProductIndex;
   /** Keyed by compact vendor name. */
   readonly vendors: ProductIndex;
 }

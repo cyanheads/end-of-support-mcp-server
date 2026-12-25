@@ -18,6 +18,7 @@ import {
   parseCpe,
   parsePurl,
 } from './identifiers.js';
+import { findLeadingAppleHardwareId } from './list-parts.js';
 import { nameKeysAt } from './name-keys.js';
 import {
   compact,
@@ -28,6 +29,7 @@ import {
   modelTokens,
   words,
 } from './normalize.js';
+import { findNamedProduct } from './other-product.js';
 import {
   type HitDetails,
   TEXT,
@@ -38,23 +40,32 @@ import {
 } from './product-hit.js';
 import { readCycle, readCycles } from './read-cycle.js';
 import {
+  ARCH_LOCALE_GROUP,
   CPE_PRODUCTS,
   CYCLE_ALIASES,
   CYCLE_PREFIXES,
+  DEVICE_ATTRIBUTES,
   EDITION_WORDS,
   FLOATING_WORDS,
   JAVA_GROUP_NAMES,
+  JAVA_TAG,
   JAVA_VENDOR_MARKERS,
   JAVA_WORDS,
   MODEL_NOISE,
   ORACLE_DATABASE,
   ORACLE_JDK_RUNTIME,
   QUALIFIERS,
+  SEPARATE_LIFECYCLE_COMPONENTS,
   SEPARATE_MAC_EDITIONS,
   SEPARATE_PRODUCT_WORDS,
   SYSTEM_PURL_TYPES,
 } from './resolver-tables.js';
-import type { InputForm, ProductHit } from './resolver-types.js';
+import type {
+  AppleHardwareFamily,
+  InputForm,
+  ProductHit,
+  SeparateLifecycle,
+} from './resolver-types.js';
 import { splitRange } from './version-range.js';
 import { findByYear, isYearName, needsYear, orServer, suggestByYear } from './year-names.js';
 
@@ -68,12 +79,30 @@ const NAME_PIECE = /[^\s,;:/()<>=~^!|&–—-]+/g;
 
 const IMAGE_TAG = /^\w[\w.-]*$/;
 
+/** Homebrew formula version: one or two numeric parts (`node@18`, `postgresql@14`, `python@3.9`). */
+const HOMEBREW_VERSION = /^\d+(?:\.\d+)?$/;
+
 const MISS: ProductHit = { kind: 'none', closest: [] };
+
+/** Apple hardware identifier families whose device products are tracked in the catalog. */
+const TRACKED_HARDWARE_PRODUCTS: ReadonlyMap<AppleHardwareFamily, string> = new Map([
+  ['ipad', 'ipad'],
+  ['iphone', 'iphone'],
+  ['watch', 'apple-watch'],
+]);
 
 /** Finds the product `text` names. `version` is the caller's separate version text. */
 export function findProduct(index: SnapshotIndex, text: string, version: string): ProductHit {
   if (isCpe(text)) return findCpe(index, text, version);
   if (isPurl(text)) return findPurl(index, text, version);
+  const hardwareId = findLeadingAppleHardwareId(text);
+  if (hardwareId) {
+    const trackedName = TRACKED_HARDWARE_PRODUCTS.get(hardwareId.family);
+    const tracked = trackedName ? index.byName.get(trackedName) : undefined;
+    return tracked
+      ? toProductHit([tracked], { phrase: text, source: TEXT, version })
+      : { kind: 'none', closest: [], hardwareId };
+  }
   const listed = findPackageVersion(index, text, version);
   if (listed) return listed;
   // The rules for phrases take the text apart at the signs that make a range of it.
@@ -82,8 +111,18 @@ export function findProduct(index: SnapshotIndex, text: string, version: string)
   const exact = index.names.get(compact(text));
   if (exact) {
     const products = exact.map((product) => orServer(index, product, version));
+    const [product, ...others] = products;
+    if (product && others.length === 0) {
+      const separateLifecycle = findSeparateLifecycle(product, version);
+      if (separateLifecycle) return { kind: 'none', closest: [], separateLifecycle };
+      if (isSeparateProduct(index, product, '', version)) {
+        return { kind: 'none', closest: [product] };
+      }
+    }
     return toNamedHit(index, products, text, { phrase: '', source: TEXT, version });
   }
+  const repology = index.repology.get(text.toLowerCase());
+  if (repology) return toIdentifierHit(index, repology, { phrase: '', source: TEXT, version });
   const database = index.byName.get('oracle-database');
   if (database && ORACLE_DATABASE.test(contract(joinText(text, version)))) {
     const phrase = text.slice('oracle'.length).trim();
@@ -104,8 +143,11 @@ function findNameEnd(index: SnapshotIndex, text: string): number {
 /* ---------- identifiers ---------- */
 
 /**
- * `node@20.11.0` and `@angular/core@15.2.0`, as npm and Homebrew print an installed package. The name is
- * the product's own or that of its npm package. Undefined for any other name before the sign.
+ * `node@20.11.0` and `@angular/core@15.2.0`, as npm and Homebrew print an installed package. Checks
+ * `pkg:npm/<name>` in `index.purl` first at any version; falls back to `index.names` only for
+ * 1- or 2-part Homebrew formula versions (`postgresql@14`, `python@3.9`). Any other name in
+ * `index.names` returns a miss suggesting that product so npm client libraries (`mongodb@7.3.0`,
+ * `redis@5.0.1`) never match the server product.
  */
 function findPackageVersion(
   index: SnapshotIndex,
@@ -114,9 +156,13 @@ function findPackageVersion(
 ): ProductHit | undefined {
   const parts = /^(?<name>(?:@[^@/\s]+\/)?[^@/:\s]+)@(?<number>v?\d[^@\s]*)$/.exec(text)?.groups;
   if (!parts?.name || !parts.number) return;
-  const products =
-    index.names.get(compact(parts.name)) ?? index.purl.get(`pkg:npm/${parts.name.toLowerCase()}`);
-  return products && toProductHit(products, { phrase: parts.number, source: TEXT, version });
+  const details: HitDetails = { phrase: parts.number, source: TEXT, version };
+  const npm = index.purl.get(`pkg:npm/${parts.name.toLowerCase()}`);
+  if (npm) return toIdentifierHit(index, npm, details);
+  const named = index.names.get(compact(parts.name));
+  if (!named) return;
+  if (HOMEBREW_VERSION.test(parts.number)) return toProductHit(named, details);
+  return { kind: 'none', closest: named.length === 1 ? named : [] };
 }
 
 function findCpe(index: SnapshotIndex, text: string, version: string): ProductHit {
@@ -248,6 +294,12 @@ function findPhrase(index: SnapshotIndex, text: string, version: string): Produc
     const phrase = withoutLinux(product, rest);
     const details: HitDetails = { phrase, source: TEXT, version };
 
+    if (others.length === 0) {
+      const separateLifecycle = findSeparateLifecycle(product, joinText(phrase, version));
+      if (separateLifecycle) return { kind: 'none', closest: [], separateLifecycle };
+    }
+    const javaWords = product.tags.includes(JAVA_TAG) ? JAVA_WORDS : undefined;
+
     if (others.length > 0) {
       const hit = toNamedHit(index, products, text, details);
       const isVendor = hit.kind === 'product';
@@ -261,7 +313,10 @@ function findPhrase(index: SnapshotIndex, text: string, version: string): Produc
     } else if (turnedDown.has(product)) {
       // `BIND 9 Exporter 0.7` is no BIND 9, so it is no release 9 of `BIND` either.
       continue;
-    } else if (isExplained(product, phrase) && !isSeparateProduct(product, phrase)) {
+    } else if (
+      isExplained(product, phrase, javaWords) &&
+      !isSeparateProduct(index, product, phrase, version)
+    ) {
       if (!findsCycle(readCycle(index, product, phrase, version))) {
         const models = findDevices();
         const [model, ...otherModels] = models.kind === 'products' ? models.products : [];
@@ -335,6 +390,7 @@ function splitPieces(index: SnapshotIndex, text: string): string[] {
   const isName = (part: string) => index.names.has(compact(part));
   return text
     .replace(/\((?:tm|r)\)/gi, '')
+    .replace(ARCH_LOCALE_GROUP, ' ')
     .replace(/[(),;:="]/g, ' ')
     .split(/\s+/)
     .filter((piece) => compact(piece) !== '')
@@ -415,12 +471,34 @@ function namesCycle(product: Product, text: string): boolean {
 }
 
 /**
+ * Whether `text` names a component whose support lifecycle follows another product rather than the
+ * matched one: `Microsoft Visual Studio 2010 Tools for Office Runtime` follows Microsoft Office.
+ */
+function findSeparateLifecycle(product: Product, text: string): SeparateLifecycle | undefined {
+  const entries = SEPARATE_LIFECYCLE_COMPONENTS.get(product.name);
+  if (!entries || text === '') return;
+  const spoken = ` ${words(text).join(' ')} `;
+  const hit = entries.find(([phrase]) => spoken.includes(` ${phrase} `));
+  return hit ? { follows: hit[1] } : undefined;
+}
+
+/**
  * Whether a word after the version still makes it another product: `Windows 10 Mobile`, `HAProxy 2.8
  * Enterprise`. Words in front of the version are {@link isExplained}'s to judge.
  */
-function isSeparateProduct(product: Product, phrase: string): boolean {
+function isSeparateProduct(
+  index: SnapshotIndex,
+  product: Product,
+  phrase: string,
+  version: string,
+): boolean {
+  const text =
+    version !== '' && findNamedProduct(index, product, words(version), 'start')
+      ? phrase
+      : joinText(phrase, version);
+  if (text === '') return false;
   const separate = SEPARATE_PRODUCT_WORDS.get(product.name);
-  return words(phrase).some(
+  return words(text).some(
     (word) =>
       separate?.has(word) ||
       (word === 'enterprise' &&
@@ -433,7 +511,11 @@ function isSeparateProduct(product: Product, phrase: string): boolean {
 /** Whether the phrase can only be a model of this product that the catalog lacks: `iPhone 20`. */
 function namesUnknownModel(product: Product, phrase: string): boolean {
   return modelTokens(phrase).every(
-    (token) => /\d/.test(token) || MODEL_NOISE.has(token) || product.terms.vocabulary.has(token),
+    (token) =>
+      /\d/.test(token) ||
+      MODEL_NOISE.has(token) ||
+      product.terms.vocabulary.has(token) ||
+      (product.category === 'device' && DEVICE_ATTRIBUTES.has(token)),
   );
 }
 

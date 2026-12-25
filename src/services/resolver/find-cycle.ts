@@ -16,13 +16,14 @@ import { cyclesOf, elsewhere, findsCycle, fromCandidates, matched, oneOf } from 
 import { nearestCycles, placeCycles } from './cycle-numbers.js';
 import { findModel } from './find-model.js';
 import { findRuntime } from './find-runtime.js';
+import { findLeadingAppleHardwareId } from './list-parts.js';
 import { startsWithNumbers, words } from './normalize.js';
 import { findDistribution, findNamedProduct, orOtherProduct } from './other-product.js';
 import { FLOATING_WORDS, QUALIFIERS, WINDOWS_FAMILY } from './resolver-tables.js';
 import type { CycleHit } from './resolver-types.js';
 import { SpelledText, VersionText } from './spelled-text.js';
 import { findInRange } from './version-range.js';
-import { type LocatedToken, readVersionTokens } from './version-token.js';
+import { type LocatedToken, readVersionTokens, scanNpmPackages } from './version-token.js';
 import { findWindowsCycle } from './windows-cycles.js';
 
 /** Longest product name looked for in front of a version, in words. */
@@ -40,10 +41,14 @@ export function findCycleIn(
   version: VersionText,
 ): CycleHit {
   if (version.text.trim() === '') return onlyCycle(product);
+  const hardwareId = findLeadingAppleHardwareId(version.text);
+  if (hardwareId) return { kind: 'none', nearest: [], hardwareId };
+  const npm = findNpmPackageCycle(index, product, version.text);
+  if (npm) return npm;
   const { readable } = version;
   const { text } = readable;
   // The signs of a range are lost on every later rule, which would read one of its ends.
-  const allowed = findInRange(product, text, (one) => findCycle(index, product, one));
+  const allowed = findInRange(product, text, (one) => findCycle(index, product, one), version.text);
   if (allowed) return allowed;
   if (product.hasModels)
     return orOtherProduct(index, product, version, findModel(product, version.text));
@@ -99,6 +104,32 @@ function onlyCycle(product: Product): CycleHit {
   return first && rest.length === 0 && !first.keys.numbers
     ? matched(first, 'name')
     : { kind: 'version_needed' };
+}
+
+/** Resolves `npm list`, `yarn list`, or standalone `<pkg>@<version>` entries via `product.terms.npmPackages`. */
+function findNpmPackageCycle(
+  index: SnapshotIndex,
+  product: Product,
+  text: string,
+): CycleHit | undefined {
+  const scanned = scanNpmPackages(product, text);
+  if (!scanned) return;
+  if (scanned.kind === 'standalone') {
+    if (scanned.matched) return findCycle(index, product, scanned.version);
+    const [other, ...extra] = index.purl.get(`pkg:npm/${scanned.pkg}`) ?? [];
+    return elsewhere(other && extra.length === 0 && other !== product ? other : undefined);
+  }
+  const [first, ...more] = scanned.versions;
+  if (!first) return { kind: 'version_needed' };
+  if (more.length === 0) return findCycle(index, product, first);
+  const hits = scanned.versions.map((ver) => findCycle(index, product, ver));
+  const allowed = new Set(hits.flatMap(cyclesOf));
+  const cycles = product.cycles.filter((cycle) => allowed.has(cycle));
+  if (cycles.length === 0) return hits[0] ?? { kind: 'version_needed' };
+  const [only, ...rest] = cycles;
+  return rest.length === 0 && only && hits.every(findsCycle)
+    ? matched(only, 'version')
+    : { kind: 'ambiguous', cycles };
 }
 
 /* ---------- names ---------- */

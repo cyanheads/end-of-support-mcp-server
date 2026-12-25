@@ -893,3 +893,383 @@ describe('a miss', () => {
     expect(outline('nodejs', version)).toEqual({ outcome: 'version_needed', product: 'nodejs' });
   });
 });
+
+describe('client version printed before server version', () => {
+  it.each<[string, string, string, string, string]>([
+    ['postgresql', 'psql (17.2, server 12.17)', 'postgresql', '12', '12.17'],
+    [
+      'postgresql',
+      'psql (16.4 (Ubuntu 16.4-0ubuntu0.24.04.2), server 12.17)',
+      'postgresql',
+      '12',
+      '12.17',
+    ],
+    [
+      'postgresql',
+      'psql (17.2 (Ubuntu 17.2-1.pgdg22.04+1), server 12.17 (Debian 12.17-1.pgdg110+1))',
+      'postgresql',
+      '12',
+      '12.17',
+    ],
+    [
+      'docker',
+      'Client:\n Version: 29.1.0\n\nServer:\n Engine:\n  Version: 20.10.24',
+      'docker-engine',
+      '20.10',
+      '20.10.24',
+    ],
+    [
+      'docker',
+      'Client:\n Version: 27.1.1\n\nServer: Docker Desktop 4.32.0 (157355)\n Engine:\n  Version: 20.10.24\n containerd:\n  Version: 1.7.18\n runc:\n  Version: 1.1.12',
+      'docker-engine',
+      '20.10',
+      '20.10.24',
+    ],
+    [
+      'docker',
+      'Server: Docker Desktop 4.32.0 (157355)\n Engine:\n  Version: 20.10.24\n containerd:\n  Version: 1.7.18',
+      'docker-engine',
+      '20.10',
+      '20.10.24',
+    ],
+    [
+      'docker',
+      'Client:\n Version: 29.1.0\n Context: default\n\nServer:\n Containers: 5\n Images: 12\n Server Version: 20.10.24\n Storage Driver: overlay2',
+      'docker-engine',
+      '20.10',
+      '20.10.24',
+    ],
+    [
+      'podman',
+      'Client: Podman Engine\nVersion: 5.2.0\nAPI Version: 5.2.0\n\nServer: Podman Engine\nVersion: 5.0.3\nAPI Version: 5.0.3',
+      'podman',
+      '5.0',
+      '5.0.3',
+    ],
+    ['istio', 'client version: 1.32.0\ncontrol plane version: 1.27.1', 'istio', '1.27', '1.27.1'],
+    [
+      'argo-cd',
+      'argocd: v3.6.0+af54ef8\nargocd-server: v2.14.3+3f344d5',
+      'argo-cd',
+      '2.14',
+      '2.14.3',
+    ],
+    [
+      'argo-cd',
+      'argocd: v3.6.0+af54ef8\n  BuildDate: 2026-01-15T12:00:00Z\n  GoVersion: go1.23.4\n  Compiler: gc\nargocd-server: v2.14.3+3f344d5\n  BuildDate: 2025-02-10T12:00:00Z',
+      'argo-cd',
+      '2.14',
+      '2.14.3',
+    ],
+    ['argo-workflows', 'argo: v3.7.0\nargo-server: v3.4.1', 'argo-workflows', '3.4', '3.4.1'],
+    [
+      'argo-workflows',
+      'argo: v3.7.0\n  BuildDate: 2026-02-01T12:00:00Z\n  GoVersion: go1.23.4\nargo-server: v3.4.1\n  BuildDate: 2023-09-01T12:00:00Z',
+      'argo-workflows',
+      '3.4',
+      '3.4.1',
+    ],
+    ['calico', 'Client Version: v3.32.0\nCluster Version: v3.26.1', 'calico', '3.26', '3.26.1'],
+    [
+      'mongodb',
+      'MongoDB shell version v5.0.3\nMongoDB server version: 4.2.1',
+      'mongodb',
+      '4.2',
+      '4.2.1',
+    ],
+    [
+      'cilium',
+      'cilium-cli: v0.18.0\ncilium image (default): v1.18.0\ncilium image (stable): v1.18.0\ncilium image (running): 1.14.2',
+      'cilium',
+      '1.14',
+      '1.14.2',
+    ],
+    ['mysql', 'mysql  Ver 8.4.0 for Linux\nServer version:\t\t5.7.44', 'mysql', '5.7', '5.7.44'],
+    [
+      'mariadb',
+      'mariadb from 11.4.2-MariaDB, client 15.2 for Linux\nServer version:\t\t10.6.16-MariaDB',
+      'mariadb',
+      '10.6',
+      '10.6.16',
+    ],
+    ['dapr', 'CLI version: 1.14.0\nRuntime version: 1.12.5', 'dapr', '1.12', '1.12.5'],
+    [
+      'kubernetes',
+      '{"clientVersion":{"gitVersion":"v1.31.0"},"serverVersion":{"gitVersion":"v1.28.3"}}',
+      'kubernetes',
+      '1.28',
+      '1.28.3',
+    ],
+    [
+      'kubernetes',
+      '{"clientVersion":{"gitVersion":"v1.31.0"},"serverVersion":{"gitVersion":"v1.29.3-eks-adc7111"}}',
+      'amazon-eks',
+      '1.29',
+      '1.29.3',
+    ],
+    [
+      'cert-manager',
+      'Client Version: v1.16.0\nServer Version: v1.15.3',
+      'cert-manager',
+      '1.15',
+      '1.15.3',
+    ],
+    [
+      'red-hat-openshift',
+      'Client Version: 4.16.0\nServer Version: 4.14.20',
+      'red-hat-openshift',
+      '4.14',
+      '4.14.20',
+    ],
+  ])('reads the server version from %s output', (input, version, product, cycle, installed) => {
+    expect(outline(input, version)).toMatchObject({
+      outcome: 'matched',
+      product,
+      cycle,
+      installed,
+    });
+  });
+
+  it('never falls back to default or stable when cilium running version is unknown', () => {
+    const unknown =
+      'cilium-cli: v0.18.0\ncilium image (default): v1.18.0\ncilium image (stable): v1.18.0\ncilium image (running): unknown';
+    expect(outline('cilium', unknown).outcome).toBe('cycle_not_found');
+
+    const noRunning = 'cilium image (default): v1.18.0\ncilium image (stable): v1.18.0';
+    expect(outline('cilium', noRunning).outcome).toBe('version_needed');
+  });
+
+  it('keeps client-only, server-only, and cross-product outputs unchanged', () => {
+    expect(outline('docker', 'Docker version 29.1.0, build abc')).toMatchObject({
+      outcome: 'matched',
+      product: 'docker-engine',
+      cycle: '29',
+    });
+    expect(
+      outline('docker', 'Client:\n Version: 29.1.0\nCannot connect to the Docker daemon'),
+    ).toMatchObject({ outcome: 'matched', product: 'docker-engine', cycle: '29' });
+    expect(outline('postgresql', 'psql (PostgreSQL) 17.2')).toMatchObject({
+      outcome: 'matched',
+      product: 'postgresql',
+      cycle: '17',
+    });
+    expect(outline('mysql', 'mysql  Ver 14.14 Distrib 5.7.42, for Linux (x86_64)')).toMatchObject({
+      outcome: 'matched',
+      product: 'mysql',
+      cycle: '5.7',
+    });
+    expect(outline('apache-http-server', 'Server version: Apache/2.4.6 (CentOS)')).toMatchObject({
+      outcome: 'matched',
+      product: 'apache-http-server',
+      cycle: '2.4',
+    });
+    expect(outline('mysql', 'Server version: 8.0.36')).toMatchObject({
+      outcome: 'matched',
+      product: 'mysql',
+      cycle: '8.0',
+    });
+    expect(
+      outline('mysql', 'mysql  Ver 8.4.0 for Linux\nServer version:\t\t10.6.16-MariaDB'),
+    ).toEqual({
+      outcome: 'cycle_not_found',
+      product: 'mysql',
+      nearest: [],
+      elsewhere: 'mariadb',
+    });
+    expect(
+      outline('kubernetes', '{"clientVersion":{"gitVersion":"v1.29.3-eks-ae9a62a"}}'),
+    ).toMatchObject({ outcome: 'matched', product: 'kubernetes', cycle: '1.29' });
+    expect(outline('mongodb', 'Using MongoDB: 4.2.1\nUsing Mongosh: 2.3.1')).toMatchObject({
+      outcome: 'matched',
+      product: 'mongodb',
+      cycle: '4.2',
+    });
+  });
+});
+
+describe('npm list and yarn list output', () => {
+  it.each<[string, string, string, string, string]>([
+    ['nuxt', 'shop@4.0.0 /srv/shop\n└── nuxt@2.17.0', 'nuxt', '2', '2.17.0'],
+    ['nestjs', 'api@1.0.0 /srv/api\n└── @nestjs/core@10.4.1', 'nestjs', '10', '10.4.1'],
+    ['nuxt', 'shop@4.0.0 /srv/shop\n└─┬ nuxt@2.17.0', 'nuxt', '2', '2.17.0'],
+    ['nuxt', 'shop@4.0.0 /srv/shop\n`-- nuxt@2.17.0', 'nuxt', '2', '2.17.0'],
+    [
+      'nuxt',
+      'shop@4.0.0 /srv/shop\n├─┬ plugin@1.0.0\n│ └── nuxt@2.17.0 deduped\n└── nuxt@2.17.0',
+      'nuxt',
+      '2',
+      '2.17.0',
+    ],
+    ['nuxt', 'shop@4.0.0 /srv/shop\n└── nuxt@2.17.0 extraneous', 'nuxt', '2', '2.17.0'],
+    ['nuxt', 'shop@4.0.0 /srv/shop\n└── nuxt@2.17.0 -> ./local', 'nuxt', '2', '2.17.0'],
+    ['angularjs', 'legacy@2.0.0 /srv/legacy\n└── angular@1.5.8', 'angularjs', '1.5', '1.5.8'],
+    ['adonisjs', 'api@1.0.0 /srv/api\n└── @adonisjs/core@6.2.0', 'adonisjs', '6', '6.2.0'],
+    ['nuxt', '@acme/shop@4.0.0 /srv/shop\n└── nuxt@2.17.0', 'nuxt', '2', '2.17.0'],
+    ['nuxt', '/srv/shop\n└── nuxt@2.17.0', 'nuxt', '2', '2.17.0'],
+    ['nuxt', 'yarn list v1.22.19\n└─ nuxt@2.17.0\nDone in 0.45s.', 'nuxt', '2', '2.17.0'],
+    ['nuxt', 'shop@2.99.99.9 /srv/shop\n└── nuxt@2.17.0', 'nuxt', '2', '2.17.0'],
+  ])('reads %s package version from tree output', (input, version, product, cycle, installed) => {
+    expect(outline(input, version)).toMatchObject({
+      outcome: 'matched',
+      product,
+      cycle,
+      installed,
+    });
+  });
+
+  it('keeps several distinct matching copies open as ambiguous_cycle', () => {
+    const found = outline(
+      'vue',
+      'app@1.0.0 /srv/app\n├─┬ some-lib@1.0.0\n│ └── vue@2.7.16\n└── vue@3.4.0',
+    );
+    expect(found).toMatchObject({ outcome: 'ambiguous_cycle', product: 'vue' });
+    expect(sorted(found.cycles)).toEqual(['2.7', '3.4']);
+  });
+
+  it.each<[string, string]>([
+    ['nuxt', 'shop@4.0.0 /srv/shop\n└── (empty)'],
+    ['nuxt', 'shop@4.0.0 /srv/shop\n(empty)'],
+    ['nuxt', 'nuxt@4.0.0 /srv/nuxt\n└── (empty)'],
+    ['nuxt', 'nuxt@4.0.0 /srv/nuxt\n(empty)'],
+    ['nuxt', 'yarn list v1.22.19\nDone in 0.12s.'],
+    ['vue', 'app@1.0.0 /srv/app\n└── vue-router@3.6.5'],
+    ['nuxt', 'app@1.0.0 /srv/app\n└── my-nuxt@3.12.0'],
+    ['vue', 'app@1.0.0 /srv/app\n└── @vue/cli@3.12.1'],
+  ])('returns version_needed when tree has no matching package for %s', (product, version) => {
+    expect(outline(product, version)).toEqual({ outcome: 'version_needed', product });
+  });
+
+  it.each<[string, string]>([
+    ['vue', 'vue-router@3.6.5'],
+    ['nuxt', 'my-nuxt@4.0.0'],
+    ['vue', '@vue/cli@3.12.1'],
+    ['nodejs', 'nodejs@18.19.0'],
+  ])('never matches standalone other-package %s %s', (product, version) => {
+    expect(outline(product, version).outcome).not.toBe('matched');
+  });
+
+  it('keeps standalone package, pnpm, and Homebrew version lines unchanged', () => {
+    expect(outline('nuxt@2.17.0')).toMatchObject({
+      outcome: 'matched',
+      product: 'nuxt',
+      cycle: '2',
+      installed: '2.17.0',
+    });
+    expect(outline('nuxt', 'nuxt@2.17.0')).toMatchObject({
+      outcome: 'matched',
+      product: 'nuxt',
+      cycle: '2',
+      installed: '2.17.0',
+    });
+    expect(outline('nuxt', 'nuxt 2.17.0')).toMatchObject({
+      outcome: 'matched',
+      product: 'nuxt',
+      cycle: '2',
+      installed: '2.17.0',
+    });
+    expect(outline('nodejs', 'nodejs@18')).toMatchObject({
+      outcome: 'matched',
+      product: 'nodejs',
+      cycle: '18',
+    });
+    expect(outline('vue', 'vuejs@3.4')).toMatchObject({
+      outcome: 'matched',
+      product: 'vue',
+      cycle: '3.4',
+    });
+    expect(outline('postgresql', 'postgresql@14 14.9')).toMatchObject({
+      outcome: 'matched',
+      product: 'postgresql',
+      cycle: '14',
+      installed: '14.9',
+    });
+    expect(outline('openssl', 'openssl@3 3.2.0')).toMatchObject({
+      outcome: 'matched',
+      product: 'openssl',
+      cycle: '3.2',
+      installed: '3.2.0',
+    });
+    expect(outline('nodejs', 'node@18 18.19.0')).toMatchObject({
+      outcome: 'matched',
+      product: 'nodejs',
+      cycle: '18',
+      installed: '18.19.0',
+    });
+  });
+});
+
+describe('device color, case, and connection words', () => {
+  it.each<[string, string, string, string]>([
+    ['iPhone 13 128GB Midnight', 'iPhone', '13 128GB Midnight', 'iphone:13'],
+    ['iPhone 13, blue', 'iPhone', '13, blue', 'iphone:13'],
+    ['iPhone 12 128GB blue', 'iPhone', '12 128GB blue', 'iphone:12'],
+    [
+      'iPad (9th generation) Wi-Fi 64GB - Space Gray',
+      'iPad',
+      '(9th generation) Wi-Fi 64GB - Space Gray',
+      'ipad:9',
+    ],
+    [
+      'Samsung Galaxy S21 5G 128GB Phantom Gray',
+      'samsung-mobile',
+      'Galaxy S21 5G 128GB Phantom Gray',
+      'samsung-mobile:galaxy-s21-5g',
+    ],
+    [
+      'Galaxy A14 5G, black',
+      'samsung-mobile',
+      'Galaxy A14 5G, black',
+      'samsung-mobile:galaxy-a14-5g',
+    ],
+    ['Google Pixel 7 128GB Obsidian', 'pixel', '7 128GB Obsidian', 'pixel:7'],
+    [
+      'Apple Watch Series 6 44mm Aluminum GPS',
+      'apple-watch',
+      'Series 6 44mm Aluminum GPS',
+      'apple-watch:series-6',
+    ],
+  ])('ignores device attributes in %s', (single, product, version, target) => {
+    const [expectedProduct, expectedCycle] = target.split(':');
+    expect(outline(single)).toMatchObject({
+      outcome: 'matched',
+      product: expectedProduct,
+      cycle: expectedCycle,
+    });
+    expect(outline(product, version)).toMatchObject({
+      outcome: 'matched',
+      product: expectedProduct,
+      cycle: expectedCycle,
+    });
+  });
+
+  it('preserves product vocabulary words, numbered-sibling ambiguity, and non-device products', () => {
+    expect(outline('Surface Pro X Wi-Fi')).toMatchObject({
+      outcome: 'matched',
+      product: 'surface',
+      cycle: 'pro-x-wi-fi',
+    });
+    expect(outline('Surface Pro X Wi-Fi Platinum')).toMatchObject({
+      outcome: 'matched',
+      product: 'surface',
+      cycle: 'pro-x-wi-fi',
+    });
+    const surfaceProX = outline('Surface Pro X');
+    expect(surfaceProX).toMatchObject({ outcome: 'ambiguous_cycle', product: 'surface' });
+    expect(sorted(surfaceProX.cycles)).toEqual(['pro-x-sq1', 'pro-x-sq2', 'pro-x-wi-fi']);
+
+    const surfaceGoPlatinum = outline('Surface Go Platinum');
+    expect(surfaceGoPlatinum).toMatchObject({ outcome: 'ambiguous_cycle', product: 'surface' });
+    expect(sorted(surfaceGoPlatinum.cycles)).toEqual(['go', 'go-2', 'go-3', 'go-4']);
+
+    expect(outline('iPhone 13 Ultra')).toMatchObject({
+      outcome: 'cycle_not_found',
+      product: 'iphone',
+    });
+    expect(outline('Microsoft Silver').outcome).toBe('product_not_found');
+    expect(outline('Google Coral').outcome).toBe('product_not_found');
+    expect(outline('claude', 'claude-opus-4-6 blue')).toMatchObject({
+      outcome: 'cycle_not_found',
+      product: 'claude',
+    });
+  });
+});

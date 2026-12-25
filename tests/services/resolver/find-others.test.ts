@@ -92,6 +92,37 @@ describe('a list of products', () => {
     ['nginx 1.18 with PgBouncer 1.17', ['PgBouncer 1.17']],
     ['PHP 7.4/MySQL 5.7', ['MySQL 5.7']],
     ['Windows 10 22H2, Edge 110, Microsoft Edge', ['Edge 110', 'Microsoft Edge']],
+    ['Windows 10, Storage Explorer 1.2', ['Storage Explorer 1.2']],
+    ['Jenkins 2.440, Release Manager 4', ['Release Manager 4']],
+    ['Tomcat 9.0.58, Memory Analyzer 1.12', ['Memory Analyzer 1.12']],
+    ['Windows 10, Build Tools 2022', ['Build Tools 2022']],
+    ['Ubuntu 22.04, Update Manager 7', ['Update Manager 7']],
+    ['nginx 1.18, Client Access 5', ['Client Access 5']],
+    ['Tomcat 9, Patch Manager 3', ['Patch Manager 3']],
+    ['Windows 10, Edition Manager 2', ['Edition Manager 2']],
+    ['nginx 1.18, On-Premises Server 2', ['On-Premises Server 2']],
+    ['Windows Server 2019, Windows 10', ['Windows 10']],
+    [
+      'Windows 10, Windows Server 2016, SQL Server 2016',
+      ['Windows Server 2016', 'SQL Server 2016'],
+    ],
+    ['Windows 10 22H2, Windows Server 2016', ['Windows Server 2016']],
+    ['Ruby on Rails 6.1, Ruby 2.7', ['Ruby 2.7']],
+    ['Apache Tomcat 9.0.58, Apache 2.4.41', ['Apache 2.4.41']],
+    ['CentOS Stream 8, CentOS 7', ['CentOS 7']],
+    ['Ubuntu 20.04, Alpine Linux 3.18', ['Alpine Linux 3.18']],
+    ['Ubuntu 20.04, Amazon Linux 2', ['Amazon Linux 2']],
+    ['Amazon Aurora MySQL 3, MySQL 8.0', ['MySQL 8.0']],
+    [
+      'Windows 10 22H2, Windows Server 2016, Storage Explorer 1.2',
+      ['Windows Server 2016', 'Storage Explorer 1.2'],
+    ],
+    ['Ubuntu 22.04, Blue', ['Blue']],
+    ['nginx 1.24, Space 2.0', ['Space 2.0']],
+    ['iPhone 13, Ultra', ['Ultra']],
+    ['iPhone 13, Office 2016', ['Office 2016']],
+    ['iPhone 13, blue, Storage Explorer 1.2', ['Storage Explorer 1.2']],
+    ['Claude 3.5 Sonnet, Midnight', ['Midnight']],
   ])('%j has those behind other words and signs', (text, expected) => {
     expect(others(text)).toEqual(expected);
   });
@@ -113,6 +144,11 @@ describe('a list of products', () => {
     ['Python\n3.8\nDjango\n3.2', ['Django 3.2']],
     ['AWS Lambda python3.8, nodejs18.x', ['AWS Lambda nodejs18.x']],
     ['Galaxy S21, S22 Ultra, Redis 6', ['S22 Ultra', 'Redis 6']],
+    ['Windows 11 Pro 23H2, 24H2', ['Microsoft Windows 24H2']],
+    ['Windows 10 21H2, 22H2', ['Microsoft Windows 22H2']],
+    ['macOS Monterey, Ventura', ['Apple macOS Ventura']],
+    ['Ubuntu 22.04, Mac14,2', ['Mac14,2']],
+    ['iPhone11,2, iPhone14,5', ['iPhone14,5']],
   ])('%j names the product a version alone belongs to', (text, expected) => {
     expect(others(text)).toEqual(expected);
   });
@@ -151,6 +187,24 @@ describe('a list of products', () => {
     'Ubuntu 20.04\nHostname: web01\nMemory: 16 GB\nInstalled: 2021-03-04',
     'SQL Server 2019 with Windows authentication',
     'pkg:deb/debian/nginx@1.22.1?a=1,redis 6',
+    'Windows 10, Release Candidate 1',
+    'Exchange 2019, Update Rollup 5',
+    'Windows 10, Service Pack 3',
+    'Ubuntu 20.04, Storage: 128 GB',
+    'Ubuntu 20.04, Memory 16 GB',
+    'SQL Server 2019, Express',
+    'Windows 11 Pro 23H2, Enterprise',
+    'Windows 11 Pro 23H2, LTSC',
+    'Mule Runtime 4.9 LTS, Edge',
+    'Ubuntu 22.04, Linux 5.15.0-91-generic',
+    'iPhone 13, blue',
+    'iPhone 12, Blue',
+    'Galaxy A14 5G, black',
+    'Samsung Galaxy A14 5G, black',
+    'Apple Watch Series 6, 44mm, Aluminum, GPS',
+    'iPad (9th generation), Wi-Fi, 64GB, Space Gray',
+    'Eclipse Temurin JDK with Hotspot 11.0.21+9 (x64)',
+    'Eclipse Temurin JRE with Hotspot 17.0.9+9 (x64)',
   ])('%s has none', (text) => {
     expect(others(text)).toEqual([]);
   });
@@ -210,6 +264,24 @@ describe('a list in the version field', () => {
     ['Node.js', 'v18.16.0, npm 9.5.1', ['npm 9.5.1']],
     ['Ubuntu', '22.04\nnginx 1.18\nredis 6', ['nginx 1.18', 'redis 6']],
     ['Zoom', '5, Redis 6', ['Redis 6']],
+    ['Windows 10', '22H2, Storage Explorer 1.2', ['Storage Explorer 1.2']],
+    ['Jenkins', '2.440, Release Manager 4', ['Release Manager 4']],
+    ['Tomcat', '9.0.58, Memory Analyzer 1.12', ['Memory Analyzer 1.12']],
+    ['Windows 10', '22H2, Build Tools 2022', ['Build Tools 2022']],
+    ['Ubuntu', '22.04, Update Manager 7', ['Update Manager 7']],
+    ['Windows Server', '2019, Windows 10', ['Windows 10']],
+    [
+      'Windows',
+      '10, Windows Server 2016, SQL Server 2016',
+      ['Windows Server 2016', 'SQL Server 2016'],
+    ],
+    ['Windows 10', '22H2, Windows Server 2016', ['Windows Server 2016']],
+    ['Ruby on Rails', '6.1, Ruby 2.7', ['Ruby 2.7']],
+    ['Apache Tomcat', '9.0.58, Apache 2.4.41', ['Apache 2.4.41']],
+    ['CentOS Stream', '8, CentOS 7', ['CentOS 7']],
+    ['Ubuntu', '20.04, Alpine Linux 3.18', ['Alpine Linux 3.18']],
+    ['Windows 11 Pro', '23H2, 24H2', ['Microsoft Windows 24H2']],
+    ['macOS', 'Monterey, Ventura', ['Apple macOS Ventura']],
   ])('%s with %j has those behind the version', (product, version, expected) => {
     expect(othersInVersion(product, version)).toEqual(expected);
   });
@@ -242,6 +314,61 @@ describe('a list in the version field', () => {
       'Docker',
       'Client: Docker Engine - Community\n Version: 24.0.7\n API version: 1.43\n Go version: go1.20.10\n GitCommit: 61f9fd88f79f081d64d6fa3bb1a0dc71ec870523\n OS/Arch: linux/amd64',
     ],
+    ['iPhone 13', '128GB, Midnight'],
+    ['eclipse-temurin', '11.0.21 (x64)'],
+    ['nuxt', 'shop@4.0.0 /srv/shop\n└── nuxt@2.17.0'],
+    ['nestjs', 'api@1.0.0 /srv/api\n└── @nestjs/core@10.4.1'],
+    ['nuxt', 'shop@4.0.0 /srv/shop\n└── (empty)'],
+    ['nuxt', 'yarn list v1.22.19\n└─ nuxt@2.17.0\nDone in 0.12s.'],
+    ['nuxt', 'yarn list v1.22.19\nDone in 0.12s.'],
+    ['vue', 'app@1.0.0 /srv/app\n├─┬ legacy@1.0.0\n│ └── vue@2.7.16\n└── vue@3.4.0'],
+    ['nuxt', '@acme/shop@4.0.0 /srv/shop\n+-- nuxt@2.17.0 deduped\n`-- redis@4.6.0'],
+    ['nuxt', '/srv/shop\n└── nuxt@2.17.0'],
+    [
+      'cilium',
+      'cilium-cli: v0.18.0\ncilium image (default): v1.18.0\ncilium image (stable): v1.18.0\ncilium image (running): 1.14.2',
+    ],
+    [
+      'cilium',
+      'cilium-cli: v0.18.0\ncilium image (default): v1.18.0\ncilium image (stable): v1.18.0\ncilium image (running): unknown',
+    ],
+    ['cilium', 'cilium image (default): v1.18.0\ncilium image (stable): v1.18.0'],
+    ['docker', 'Client:\n Version: 29.1.0\n\nServer:\n Engine:\n  Version: 20.10.24'],
+    [
+      'docker',
+      'Client:\n Version: 29.1.0\n API version: 1.47\n\nServer: Docker Desktop 4.32.0 (157355)\n Engine:\n  Version: 20.10.24\n  API version: 1.41\n containerd:\n  Version: 1.6.28\n runc:\n  Version: 1.1.12',
+    ],
+    [
+      'docker',
+      'Client:\n Version: 29.1.0\n Context: default\n Debug Mode: false\nServer:\n Containers: 5\n Running: 2\n Paused: 0\n Stopped: 3\n Images: 12\n Server Version: 20.10.24\n Storage Driver: overlay2\n Logging Driver: json-file\n Cgroup Driver: systemd\n Cgroup Version: 2\n OSType: linux\n Architecture: x86_64\n CPUs: 4\n Total Memory: 7.7GiB',
+    ],
+    [
+      'podman',
+      'Client:       Podman Engine\nVersion:      5.2.0\nAPI Version:  5.2.0\n\nServer:       Podman Engine\nVersion:      4.9.3\nAPI Version:  4.9.3',
+    ],
+    ['istio', 'client version: 1.32.0\ncontrol plane version: 1.27.1\ndata plane version: 1.27.1'],
+    [
+      'argo-cd',
+      'argocd: v3.6.0+af54ef8\n  BuildDate: 2026-01-01T00:00:00Z\n  GitTreeState: clean\n  GoVersion: go1.23.0\nargocd-server: v2.14.3+3f344d5\n  BuildDate: 2025-01-01T00:00:00Z\n  GoVersion: go1.22.0',
+    ],
+    [
+      'argo-workflows',
+      'argo: v3.7.0\n  BuildDate: 2026-01-01T00:00:00Z\n  GitTag: v3.7.0\n  GoVersion: go1.23.0\nargo-server: v3.4.1\n  BuildDate: 2023-01-01T00:00:00Z',
+    ],
+    ['calico', 'Client Version: v3.32.0\nCluster Version: v3.26.1'],
+    ['mongodb', 'MongoDB shell version v5.0.3\nMongoDB server version: 4.2.1'],
+    ['mysql', 'mysql  Ver 8.4.0 for Linux\nServer version:\t\t5.7.44'],
+    [
+      'mariadb',
+      'mariadb from 11.4.2-MariaDB, client 15.2 for Linux (x86_64)\nServer version:\t\t10.6.16-MariaDB',
+    ],
+    ['dapr', 'CLI version: 1.14.0\nRuntime version: 1.12.0'],
+    [
+      'kubernetes',
+      '{"clientVersion":{"gitVersion":"v1.31.0"},"serverVersion":{"gitVersion":"v1.28.3"}}',
+    ],
+    ['postgresql', 'psql (17.2, server 12.17)'],
+    ['nuxt', 'shop@4.0.0 /srv/shop\n(empty)'],
   ])('%s with %j has none', (product, version) => {
     expect(othersInVersion(product, version)).toEqual([]);
   });
