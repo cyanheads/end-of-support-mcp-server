@@ -29,68 +29,99 @@
 
 ## Overview
 
-Support end dates for devices, operating systems, software, cloud services, and hosted AI models, from [endoflife.date](https://endoflife.date), a community-maintained catalog of about 490 products. Ask whether something is still supported, until when, and what to move to, in the words you already have. Use it to check one phone or PC, or to audit an inventory, a container stack, or an SBOM. Runs as a stdio process, a local Streamable HTTP server, or the public hosted endpoint above, with no API key. Ships the `end-of-support-guide` agent skill (`skill://end-of-support-guide/SKILL.md`), which covers when a result does not mean what it seems to.
-
-Answers from `lifecycle_check_versions` on 2026-12-22:
-
-| Sent as `product` | Answer |
-|:---|:---|
-| `Galaxy S21` | Galaxy S21 5G, `ended`: security updates stopped on 2026-02-21 |
-| `Windows 10 Home` | `ambiguous_cycle`, but all 14 releases it can mean have lost standard support, so the exact version is not needed to say so. Move to Windows 11 26H2 |
-| `node:20-alpine` | Node.js 20, `extended_only`: security support ended on 2026-04-30, and only commercial support remains. Move to Node.js 26. Alpine Linux is reported as the base image |
-| `pkg:deb/debian/postgresql-15@15.5-0+deb12u1?distro=debian-12` (an SBOM line) | PostgreSQL 15, `supported` until 2027-11-11 upstream, but packaged by Debian 12, whose own dates decide (standard support until 2028-06-30) |
-
-The dates are the endoflife.date community's reading of vendor pages, and the server checks for a new copy once a day. The vendor's own policy page, linked for most products, is the authority. A release without a published end date is reported that way, never as supported forever. The catalog holds support dates only, not vulnerabilities or prices, and tracks computers by operating system rather than model (Microsoft Surface is the exception).
+End-of-support dates for phones, operating systems, databases, cloud services, and AI models, from [endoflife.date](https://endoflife.date). Ask if an old phone still gets security updates, or send up to 500 inventory or SBOM lines and see which need an upgrade, and to what. No API key needed.
 
 ### Tools
 
 | Tool | Description |
 |:---|:---|
-| `lifecycle_check_versions` | Check support status, end dates, latest patch, and what to move to for up to 500 devices, systems, or packages in one call |
-| `lifecycle_get_product` | Get one product and its release cycles |
+| `lifecycle_check_versions` | Check whether up to 500 devices, systems, or packages are still supported, until when, and what to move to |
+| `lifecycle_get_product` | Get one product's releases or models, with support status, dates, and latest patch |
 | `lifecycle_search_products` | Find products by words, category, tag, CPE, or purl |
-| `lifecycle_list_expiring` | List support phases that end in a date window, soonest first |
-| `lifecycle_list_reference` | Look up statuses, matching rules, where to find a version, categories, tags, coverage, and data freshness |
+| `lifecycle_list_expiring` | List what loses support in a period, across the catalog or only the products and versions you run |
+| `lifecycle_list_reference` | Look up what a status means, where to find a version number, and what the catalog covers |
+
+Ships the [`end-of-support-guide`](./skills/end-of-support-guide/SKILL.md) agent skill (`skill://end-of-support-guide/SKILL.md`): checks to make before calling something safe, unsupported, or due for replacement.
+
+### What you can send
+
+`lifecycle_check_versions` reads names and versions the way you have them:
+
+| Sent as `product` | What comes back |
+|:---|:---|
+| `Galaxy S21` | Security updates ended on 2026-02-21 |
+| `Windows 10 Home` | Standard support is over, whichever release it is. Move to Windows 11 |
+| `node:20-alpine` | Free security fixes for Node.js 20 ended on 2026-04-30. Alpine Linux is named as the base image, to check separately |
+| `PostgreSQL 14 on RDS` | Amazon's dates for RDS: standard support until 2027-02-28, extended support until 2030-02-28 |
+| `pkg:deb/debian/postgresql-15@15.5-0+deb12u1?distro=debian-12` | PostgreSQL 15 is supported upstream until 2027-11-11, but Debian 12 built this package, so its date decides: 2028-06-30 |
+| `claude-opus-4-20250514` | Ended on 2026-06-15. Anthropic recommends `claude-opus-4-8` |
+
+### What it covers
+
+About 490 products, with more than 9,000 releases and models between them. Some of them:
+
+| Kind | Examples |
+|:---|:---|
+| Phones, tablets, and watches | Samsung Galaxy, iPhone, iPad, Apple Watch, Google Pixel, Motorola, Nokia, OnePlus, Sony Xperia |
+| Operating systems | Windows, Windows Server, macOS, iOS, Android, Ubuntu, Debian, Red Hat Enterprise Linux, VMware ESXi, FortiOS |
+| Languages and frameworks | Python, Node.js, Java, PHP, .NET, Go, Ruby on Rails, Django, Angular, Spring Boot |
+| Databases and server software | PostgreSQL, MySQL, SQL Server, Oracle Database, MongoDB, Redis, Kubernetes, nginx, Exchange, WordPress |
+| Cloud services | Amazon EKS, RDS, Aurora, and Lambda; Azure Kubernetes Service; Google Kubernetes Engine |
+| AI models | Anthropic Claude and OpenAI API models |
+
+- Not in the catalog: Huawei and Xiaomi phones, Chromebooks, Synology, most home routers, Gemini models, and most libraries. `product_not_found` means support is unknown, not that it has ended
+- Laptops and desktops are checked by operating system, not by model. Microsoft Surface is the exception
+- The dates are the endoflife.date contributors' reading of vendor pages. The vendor's own policy, linked for most products, is the authority
+- Support dates only: a supported release can still have open vulnerabilities
 
 ## Capability reference
 
 ### `lifecycle_check_versions` <sub>tool</sub>
 
-- `items` takes 1–500 of `{ product, version? }`, answered in order. `product` (up to 300 characters) is a name, alias, device model, whole phrase, container image, CPE, or purl; `version` (up to 1,000) is a version, codename, build, edition, model, or pasted version-command output
-- Each result has an `outcome` (`matched`, `ambiguous_cycle`, `version_needed`, `cycle_not_found`, `ambiguous_product`, `product_not_found`); a match adds `status` (`supported`, `maintenance`, `extended_only`, `ended`), per-phase dates, `latest`, `behind_latest`, and `move_to`. A miss is a result, not an error
-- An ambiguous answer lists up to 20 `candidates` and sets `standard_support` when they all agree; `related` names the distribution, base image, or host system the input shows, and the newest system an iPhone, iPad, or Apple Watch runs
-- A range (`>=18`, `^3.9`) or a list of versions returns every release it allows, never one of its ends as the installed version. Each item is one product: in `PostgreSQL 14, Redis 6, Adobe Reader` only the first is checked, and `notice` names the parts left over, whether or not the catalog has them
+- `items` takes 1 to 500 entries, each a `product` (up to 300 characters) and an optional `version` (up to 1,000): a number, codename, build, edition, or pasted version-command output
+- `outcome` is `matched`, `ambiguous_cycle`, `version_needed`, `cycle_not_found`, `ambiguous_product`, or `product_not_found`. A miss is a result with `guidance`, not an error
+- `status` is `supported`, `maintenance` (usually security fixes only), `extended_only` (what remains usually has to be bought), or `ended`
+- A match also has the end date of each support phase, the `latest` patch with `behind_latest`, and `move_to` where there is a release to upgrade to
+- When several releases fit, `candidates` lists up to 20, and `standard_support` is set if they all agree. A range such as `>=18` is answered the same way
+- `related` names the Linux distribution, base image, or host system in the text, and the newest system an iPhone, iPad, or Apple Watch runs
+- Send one product per item. In `PostgreSQL 14, Redis 6` only the first is checked, and `notice` names the rest
+- A phone, an image, and a build number in one call: `{ "items": [{ "product": "Galaxy S21" }, { "product": "node:20-alpine" }, { "product": "SQL Server", "version": "15.0.4335.1" }] }`
 
 ---
 
 ### `lifecycle_get_product` <sub>tool</sub>
 
-- `product` in any form `lifecycle_check_versions` accepts, where a version (`python 3.8`) lists only the cycles it means; `cycle_filter` narrows long lists such as phone models; ended cycles are left out unless `include_ended` is `true`, and `include_identifiers` adds CPE, purl, and Repology identifiers
-- 25 cycles per page by default, up to 500, continued with `next_offset`
-- `outcome` is `found`, `ambiguous_product`, or `product_not_found`. A found product has its own phase names, release policy and iCalendar links, `cycle_counts` by status, and each cycle's dates, latest patch, and source-specific `custom` fields
+- `product` in any form `lifecycle_check_versions` accepts. A version in it, as in `python 3.8`, lists only the releases it means
+- `cycle_filter` narrows long lists such as phone models. Ended releases are left out unless `include_ended` is `true`, and `include_identifiers` adds CPE, purl, and Repology identifiers
+- 25 releases per page by default, `limit` up to 500; `next_offset` continues
+- `outcome` is `found`, `ambiguous_product`, or `product_not_found`. A found product comes with `cycle_counts` by status, the vendor's `release_policy_url`, and `calendar_url`, an iCalendar feed of its end dates
+- Galaxy S24 models: `{ "product": "Samsung Mobile", "cycle_filter": "s24" }`
 
 ---
 
 ### `lifecycle_search_products` <sub>tool</sub>
 
-- `text`, `category`, `tag`, and `identifier` (CPE or purl) combine with AND; no filters lists the whole catalog. `text` also searches release names, so a phone model or codename finds its product
-- 25 products per page by default, up to 500
-- Each row has the number of releases with standard support and the newest of them, plus `matched_cycles` when the words were found in releases
+- `text`, `category`, `tag`, and `identifier` (a CPE or purl) combine with AND; with none, it lists the whole catalog. `text` also searches release names, so a phone model or codename finds its product
+- 25 products per page by default, `limit` up to 500
+- Each row has `supported_cycle_count`, `newest_supported`, and, when the words were found in releases, `matched_cycles`
 
 ---
 
 ### `lifecycle_list_expiring` <sub>tool</sub>
 
-- `from` and `to` (`YYYY-MM-DD`) default to today and 90 days after `from`; `phases` (`active`, `standard`, `extended`) defaults to `standard`. Narrow with `category`, `tag`, or up to 500 `products`, where a version limits an entry to the releases it means. A malformed or reversed window fails as `invalid_window`
-- 25 events per page by default, up to 2,500. Each has the phase, its `date` and `date_status`, `extended_until`, and the `move_to` release to plan for, when there is one
-- Releases with no published end date cannot appear: they are counted in `undated_count`, and named in `undated` when `products` is sent. `scope` shows how each entry was read, and `unresolved_products` what was not found
+- `from` and `to` (`YYYY-MM-DD`) default to today and 90 days after `from`. Past windows work too; a malformed or reversed one fails as `invalid_window`
+- `phases` takes `active`, `standard` (default), and `extended`. Narrow with `category`, `tag`, or up to 500 `products`, with or without a version
+- 25 events per page by default, `limit` up to 2,500. Each has `date`, `days_from_today`, `extended_until`, and `move_to`
+- Releases with no published end date can't appear. `undated_count` counts them, and `undated` names them when `products` is sent
+- What ended before the window isn't listed, so check installed versions with `lifecycle_check_versions` as well
+- What to renew in 2027: `{ "products": ["Windows Server 2016", "Ubuntu 22.04", "EKS 1.33"], "from": "2027-01-01", "to": "2027-12-31", "phases": ["standard", "extended"] }`
 
 ---
 
 ### `lifecycle_list_reference` <sub>tool</sub>
 
 - One `topic` per call: `status`, `matching`, `find_version`, `product_notes`, `categories`, `tags`, `identifiers`, `coverage`, or `data`
-- `coverage` lists the device and AI model products and known gaps; `data` reports load state, build time, last failure, and the data license
+- `find_version` says where to read a version or model on each system, `coverage` lists the device brands, AI models, and known gaps, and `data` reports how fresh the catalog is
 
 ## Features
 
@@ -98,17 +129,18 @@ Built on [`@cyanheads/mcp-ts-core`](https://github.com/cyanheads/mcp-ts-core): s
 
 endoflife.date-specific:
 
-- One in-memory copy of the catalog answers every call, revalidated daily. If a refresh fails, the last copy keeps serving and responses say how old it is. Before a first copy loads, calls that need it fail with the retryable `snapshot_unavailable`
-- Reads phone models, Windows builds and editions, SQL Server, Exchange, and SharePoint builds, container images, CPEs, purls, `os-release` lines, and pasted version-command output
-- Tells upstream software from a Linux distribution's backported package, and a managed service such as Amazon EKS or RDS from the community release it runs
-- Text it cannot fully explain is a miss that can name the closest product, rather than a guess
+- Names are matched on the server, against a copy of the whole catalog held in memory. What you check is never sent to endoflife.date
+- The copy is checked for changes once a day. If that fails, the last one keeps serving and `notice` says when it was built. Until a first copy has loaded, tools that need it fail with the retryable `snapshot_unavailable`
+- Reads Windows builds and editions; SQL Server, Exchange, and SharePoint builds; `os-release` lines; and the output of commands such as `java -version`
+- Keeps apart what has its own dates: a package that a Linux distribution patches itself, and a managed service such as Amazon EKS or RDS
+- Text it can't fully explain is a miss that can name the closest product, never a guess
 
 Agent-friendly output:
 
-- Provenance on every response: `checked_on`, `data_generated_at`, and `attribution`, with a `product_url` for each product
-- Uncertainty stays visible: `date_status` separates published dates, lower bounds (`earliest`), and missing ones
-- Typed `outcome` values with `guidance` naming the next call, so callers branch on data
-- A `limit` above a tool's cap is lowered with a `notice` (or rejected, see `LIFECYCLE_CLAMP_LIMITS`)
+- Provenance: `checked_on`, `data_generated_at`, and `attribution` on every response, and a `product_url` for each product
+- Uncertainty: `date_status` tells a published date from a lower bound (`earliest`) and a missing one. A release without an end date is never reported as supported forever
+- Next steps: when nothing matches exactly, `guidance` says what to send instead
+- A `limit` above a tool's cap is lowered with a `notice`, or rejected with `LIFECYCLE_CLAMP_LIMITS=false`
 
 ## Getting started
 
@@ -212,7 +244,7 @@ The image defaults to HTTP transport, stateless session mode, and logs to `/var/
 | `src/services/lifecycle` | Status, dates, upgrade targets, related systems, and notes. |
 | `src/config` | Server-specific environment variable parsing and validation with Zod. |
 | `tests/` | Unit and integration tests, mirroring the `src/` structure. |
-| `skills/` | The published `end-of-support-guide` agent skill, served over MCP and shipped in the package, the `.mcpb` bundle, and the Docker image. |
+| `skills/` | The published `end-of-support-guide` agent skill. |
 
 ## Development guide
 
@@ -220,7 +252,7 @@ See [`CLAUDE.md`](./CLAUDE.md) for development guidelines and architectural rule
 
 - Handlers throw, framework catches — no `try/catch` in tool logic
 - Use `ctx.log` for logging
-- Register new tools in the `createApp()` arrays in `src/index.ts`
+- Register new tools in the `tools` array of `createApp()` in `src/index.ts`
 - Wrap external API calls: validate raw → normalize to domain type → return output schema; never fabricate missing fields
 
 ## Contributing

@@ -4,7 +4,7 @@ description: Gates for answering "is this still supported" with the lifecycle_* 
 license: Apache-2.0
 metadata:
   author: cyanheads
-  version: "1.1"
+  version: "1.2"
 ---
 
 ## Scope
@@ -51,7 +51,7 @@ Support dates for devices, operating systems, software, cloud services, and AI m
 
 ## Workflows
 
-**Inventory or SBOM.** Send everything in one `lifecycle_check_versions` call and group the results by `outcome` and `status`. Read `notice` too: an item that lists several products is checked for the first only, and `notice` quotes the parts left over. Resend the ones that are products, and leave out a color or a size. A range from a manifest (`>=18`) says what is allowed, not what is installed, so take versions from the lockfile or the running system. The catalog lists few package URLs per product, so a sub-package often misses while its product is there. Resend it by the product's name only when the two share version numbers: `symfony/yaml` 5.4 is Symfony 5.4, but `@angular/fire` 7 is not Angular 7. Report what is left as unknown, never as unsupported.
+**Inventory or SBOM.** Send everything in one `lifecycle_check_versions` call and group the results by `outcome` and `status`. Read `notice` too: an item that lists several products is checked for the first only, and `notice` quotes the parts left over. Resend the ones that are products. A range from a manifest (`>=18`) says what is allowed, not what is installed, so take versions from the lockfile or the running system. The catalog lists few package URLs per product, so a sub-package often misses while its product is there. Resend it by the product's name only when the two share version numbers: `symfony/yaml` 5.4 is Symfony 5.4, but `@angular/fire` 7 is not Angular 7. Report what is left as unknown, never as unsupported.
 
 **Renewal calendar.** Send the installed versions to `lifecycle_list_expiring` as `products`, so the list holds only what is in use, and ask for the `standard` and `extended` phases together: charges or upgrades start when the first ends, and extended support runs out with the second. An entry whose `scope` row reads `extended_only` with no events is already on extended support, and `lifecycle_check_versions` says until when. Read `undated` ("Cycles without a published end date" in the text) before calling a month empty.
 
