@@ -96,6 +96,8 @@ export interface ProductTerms {
   readonly nameWords: ReadonlySet<string>;
   /** Lowercased npm package names (without `pkg:npm/`) from upstream purls and `PURL_PACKAGES`. */
   readonly npmPackages: readonly string[];
+  /** PEP 503 normalized distribution names from PyPI purls. */
+  readonly pypiPackages: readonly string[];
   /** Every word of every cycle's name, label, and codename. */
   readonly vocabulary: ReadonlySet<string>;
 }

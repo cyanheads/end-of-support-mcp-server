@@ -479,6 +479,87 @@ describe('names of other products', () => {
   });
 });
 
+describe('edition words in version output', () => {
+  it.each([
+    [
+      'httpd',
+      'Server version: Apache/2.4.37 (Red Hat Enterprise Linux)',
+      'apache-http-server',
+      '2.4',
+    ],
+    [
+      'apache-http-server',
+      'Server version: Apache/2.4.37 (SUSE Linux Enterprise Server)',
+      'apache-http-server',
+      '2.4',
+    ],
+    ['postgresql', '14.9 (Red Hat Enterprise Linux 8.8)', 'postgresql', '14'],
+    ['postgresql', 'psql (17.2, server 12.17 (Red Hat Enterprise Linux 8.8))', 'postgresql', '12'],
+    ['postgresql 14.9 (RedHat Enterprise Linux)', undefined, 'postgresql', '14'],
+    ['HAProxy 2.8 (Red Hat® Enterprise Linux®)', undefined, 'haproxy', '2.8'],
+    ['nginx 1.24.0 (SUSE Enterprise Server)', undefined, 'nginx', '1.24'],
+    ['nginx', '1.24.0 (SUSE Linux Enterprise)', 'nginx', '1.24'],
+    ['nginx 1.24.0 (SUSE Linux Enterprise Desktop)', undefined, 'nginx', '1.24'],
+    ['macOS', '14.1 (SUSE Linux Enterprise Server)', 'macos', '14'],
+    ['macOS', '14.1 (Red Hat Enterprise Linux Server)', 'macos', '14'],
+    ['Redis', '7.2 (SUSE Linux Enterprise Micro)', 'redis', '7.2'],
+    [
+      'mattermost',
+      'Version: 7.8.0\nBuild Number: 7.8.0\nBuild Enterprise Ready: true',
+      'mattermost',
+      '7.8',
+    ],
+    [
+      'mattermost',
+      'Version: 7.8.0 (RED HAT ENTERPRISE LINUX)\nBuild Enterprise Ready: false',
+      'mattermost',
+      '7.8',
+    ],
+    ['Exchange Server', '2016 Enterprise', 'msexchange', '2016'],
+    ['Exchange Server Enterprise Edition 2016', undefined, 'msexchange', '2016'],
+    ['Exchange Standard 2019', undefined, 'msexchange', '2019'],
+  ])('recognizes %s %s', (text, version, product, cycle) => {
+    expect(outline(text, version)).toMatchObject({ outcome: 'matched', product, cycle });
+  });
+
+  it.each([
+    '2.8 Enterprise (Red Hat Enterprise Linux)',
+    '2.8 (SUSE Linux Enterprise Server) Enterprise',
+    '2.8\nEdition: Enterprise',
+    '2.8\nBuild Enterprise Ready: false\nEdition: Enterprise',
+    '2.8 Enterprise Linux',
+    '2.8 (SUSE Linux) Enterprise',
+    '2.8 (SUSE Linux) Enterprise Edition',
+    '2.8 Red Hat Enterprise Edition',
+    '2.8 Build Enterprise',
+  ])('keeps a distinct HAProxy Enterprise signal in %s', (version) => {
+    expect(outline('HAProxy', version)).toEqual({
+      outcome: 'product_not_found',
+      closest: ['haproxy'],
+    });
+  });
+
+  it('keeps the server version ahead of the client version', () => {
+    expect(
+      outline('postgresql', 'psql (17.2 (Red Hat Enterprise Linux), server 12.17)'),
+    ).toMatchObject({
+      outcome: 'matched',
+      product: 'postgresql',
+      cycle: '12',
+    });
+  });
+
+  it('keeps macOS Server separate even beside a distribution label', () => {
+    expect(outline('macOS', 'Server 5.12 (SUSE Linux Enterprise Server)')).toMatchObject({
+      outcome: 'product_not_found',
+    });
+  });
+
+  it('keeps an edition outside a parenthesized system name in one field', () => {
+    expect(outline('HAProxy 2.8 (SUSE Linux) Enterprise').outcome).toBe('product_not_found');
+  });
+});
+
 describe('separate-lifecycle components (VSTO Runtime)', () => {
   it.each([
     ['Microsoft Visual Studio 2010 Tools for Office Runtime (x64)', undefined],

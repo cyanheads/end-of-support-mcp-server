@@ -266,6 +266,9 @@ function isPartialOverlap(a: Entry, b: Entry): boolean {
   return shared > 0 && shared < Math.min(a.cycles.length, b.cycles.length);
 }
 
+/** Assignment or the start of a comparison immediately after a requirement name. */
+const REQUIREMENT_SEPARATOR = /[:=<>~^!≥≤]/;
+
 interface ManifestEntry {
   readonly key: string;
   readonly nested: boolean;
@@ -277,7 +280,7 @@ interface ManifestEntry {
  * names `product` (or is a lone generic version key). A key naming another product is never cut.
  */
 function readManifestRange(product: Product, text: string): string | undefined {
-  if (!text.includes(':') && !text.includes('=')) return;
+  if (!REQUIREMENT_SEPARATOR.test(text)) return;
   const entries = parseManifestEntries(text);
   if (!entries) return;
   const own = entries.filter(({ key }) => matchesProductKey(product, key));
@@ -346,15 +349,18 @@ function parseManifestEntries(text: string): ManifestEntry[] | undefined {
       key = readQuoted();
     } else {
       const start = i;
-      while (i < len && !/[\s:=,{}"';#]/.test(trimmed[i] ?? '')) i++;
+      while (i < len && !/[\s:=<>~^!≥≤,{}"';#]/.test(trimmed[i] ?? '')) i++;
       if (i > start) key = trimmed.slice(start, i);
     }
     if (!key) return;
     skipSpace();
     const sep = trimmed[i];
-    if (sep !== ':' && sep !== '=') return;
-    i++;
-    skipSpace();
+    if (!sep || !REQUIREMENT_SEPARATOR.test(sep)) return;
+    // An assignment introduces the value. A comparison belongs to it, including both signs in >=.
+    if (sep === ':' || sep === '=') {
+      i++;
+      skipSpace();
+    }
     if (i >= len) return;
 
     if (trimmed[i] === '{') {

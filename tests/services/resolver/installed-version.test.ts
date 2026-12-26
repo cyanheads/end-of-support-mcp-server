@@ -50,6 +50,45 @@ describe('two fields that name the same cycle', () => {
   });
 });
 
+describe('Exchange display versions', () => {
+  it('does not borrow the build of another product', () => {
+    expect(outline('msexchange', 'SQL Server 15.2 (Build 1748.10)')).toMatchObject({
+      outcome: 'cycle_not_found',
+      elsewhere: 'mssqlserver',
+    });
+  });
+
+  it.each([
+    ['Version 15.1 (Build 2507.6)', '2016'],
+    [
+      'Name : MBX01\nEdition : Enterprise\nAdminDisplayVersion : Version 15.2 (Build 1748.10)',
+      '2019',
+    ],
+    ['15.02 (Build 2562.017)', 'subscription'],
+  ])('places %s without inferring an installed security update', (version, cycle) => {
+    expect(outline('msexchange', version)).toMatchObject({
+      outcome: 'matched',
+      cycle,
+      by: 'build_range',
+    });
+    expect(behindLatest('msexchange', version)).toBe('unknown');
+  });
+
+  it('still compares an explicit file version and rejects an unknown update', () => {
+    expect(behindLatest('msexchange', '15.01.2507.006')).toBe('yes');
+    expect(outline('msexchange', 'Version 15.2 (Build 9999.1)').outcome).toBe('cycle_not_found');
+  });
+});
+
+describe('installed packages', () => {
+  it('does not compare an arbitrary patch when two installs share a cycle', () => {
+    const tree = 'project v1.0.0\n├── django v3.2.24\n└── django v3.2.25';
+    expect(outline('django', tree)).toMatchObject({ outcome: 'matched', cycle: '3.2' });
+    expect(outline('django', tree)).not.toHaveProperty('installed');
+    expect(behindLatest('django', tree)).toBe('unknown');
+  });
+});
+
 describe('Java before 5', () => {
   it.each([
     ['1.4.2_42', '1.4.2'],

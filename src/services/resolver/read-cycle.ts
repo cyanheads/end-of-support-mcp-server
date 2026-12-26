@@ -73,12 +73,14 @@ function readFields(index: SnapshotIndex, product: Product, fields: Fields): Cyc
     if (edition) return edition;
   }
   const together = findCycleIn(index, product, both);
+  if (together.kind === 'none' && together.unmatchedVersions) return together;
   // A model has to hold every word of both fields: `iPhone 12` with `Pro`.
   const isSettled = product.hasModels && together.kind === 'matched';
   if (phrase === '' || version === '' || isSettled) return together;
 
   const fromPhrase = findCycleIn(index, product, fields.phrase);
   const fromVersion = findCycleIn(index, product, fields.version);
+  if (fromVersion.kind === 'none' && fromVersion.unmatchedVersions) return fromVersion;
   const named = cyclesOf(fromPhrase);
   const sent = cyclesOf(fromVersion);
   const either = [...new Set([...named, ...sent])];

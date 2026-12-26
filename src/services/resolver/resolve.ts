@@ -11,8 +11,9 @@ import { type HostSplit, splitHost } from './find-host.js';
 import { findProduct } from './find-product.js';
 import { type FindProduct, findManaged } from './find-service.js';
 import { isIdentifier, splitIdentifiers } from './identifiers.js';
-import { type ListPart, splitList } from './list-parts.js';
+import { firstRequirement, type ListPart, splitList } from './list-parts.js';
 import { joinText, words } from './normalize.js';
+import { packageRows } from './package-tree.js';
 import { withSystem } from './product-hit.js';
 import { readCycle, readCycles } from './read-cycle.js';
 import { LINUX_TAG, SEPARATE_MAC_EDITIONS, WINDOWS_FAMILY } from './resolver-tables.js';
@@ -113,11 +114,11 @@ function releasesOf(found: Resolution): readonly Cycle[] {
 }
 
 function resolveWhole(index: SnapshotIndex, product: string, version: string): Resolution {
-  const whole = tidy(product);
+  const whole = tidy(firstRequirement(product));
   const isScanned = isIdentifier(whole);
   const [productText = whole] = isScanned ? splitIdentifiers(whole) : [whole];
   const named: HostSplit = isScanned ? { text: productText } : splitHost(index, productText);
-  const versionText = tidy(version);
+  const versionText = tidy(packageRows(version)?.tree ?? firstRequirement(version));
   const sent = splitHost(index, versionText);
 
   const text = named.text || productText;
@@ -265,11 +266,12 @@ function toCycle(
     case 'version_needed':
       return { outcome: 'version_needed', ...base };
     case 'none': {
-      const { elsewhere, hardwareId, nearest } = hit;
+      const { elsewhere, hardwareId, nearest, unmatchedVersions } = hit;
       return {
         outcome: 'cycle_not_found',
         ...base,
         nearest,
+        ...(unmatchedVersions && { unmatchedVersions }),
         ...(elsewhere && { elsewhere }),
         ...(hardwareId && { hardwareId }),
       };

@@ -136,6 +136,38 @@ describe('a version text that allows several releases', () => {
     expect(resolveText(product, version)).toMatchObject({ isRange: true });
   });
 
+  it('keeps exact package pins and foreign comparisons distinct from ranges', () => {
+    expect(outline('django', 'Django==3.2.25')).toMatchObject({
+      outcome: 'matched',
+      cycle: '3.2',
+      installed: '3.2.25',
+    });
+    expect(outline('python', 'Django>=3.2')).toMatchObject({
+      outcome: 'cycle_not_found',
+      elsewhere: 'django',
+    });
+    expect(outline('python', 'python>3.8').cycles).toEqual(python(9, 15));
+  });
+
+  it.each<[string, string, string[]]>([
+    ['python', 'python>=3.8', python(8, 15)],
+    ['python', 'PYTHON<=3.13,>=3.11', python(11, 13)],
+    ['python', 'python~=3.12', python(12, 15)],
+    ['python', 'python!=3.9.*,>=3.8,<3.12', ['3.11', '3.10', '3.8']],
+    ['python', 'python>=3.11,<3.13 # supported', python(11, 12)],
+    ['typo3', 'typo3>=13', ['14', '13']],
+    ['nestjs', '@nestjs/core>=10,<12', ['11', '10']],
+  ])('preserves the operator after the name in %s %s', (product, version, cycles) => {
+    expect(outline(product, version)).toEqual({ outcome: 'ambiguous_cycle', product, cycles });
+    expect(resolveText(product, version)).toMatchObject({ isRange: true });
+  });
+
+  it('keeps other patches in the cycle of an excluded version', () => {
+    const found = outline('django', 'Django!=3.2');
+    expect(found.outcome).toBe('ambiguous_cycle');
+    expect(found.cycles).toEqual(expect.arrayContaining(['3.2', '4.0', '6.1']));
+  });
+
   it('does not read another key in a multi-key engines block as the product range', () => {
     const found = outline('nodejs', '"engines": { "npm": ">=6", "node": ">=14" }');
     expect(found.cycles).not.toContain('6');
@@ -169,6 +201,11 @@ describe('a version text that allows several releases', () => {
 describe('a range within one release', () => {
   it.each([
     ['react', '^17.0.2', '17'],
+    ['django', 'Django>=3.2,<4.0', '3.2'],
+    ['django', 'Django[tz]>=3.2.1,<4', '3.2'],
+    ['django', 'Django>=3.2.1,<4; python_version >= "3.8"', '3.2'],
+    ['django', 'Django>=3.2.1,<4\nnumpy>=1.26', '3.2'],
+    ['python', 'python~=3.8.1', '3.8'],
     ['react', '"react": "^17.0.2"', '17'],
     ['nestjs', '"@nestjs/core": "^10.0.0"', '10'],
     ['laravel', '"laravel/framework": "^10.0"', '10'],

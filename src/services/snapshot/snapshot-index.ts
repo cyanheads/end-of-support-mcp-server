@@ -192,7 +192,7 @@ function toProduct(
       modelRuns: hasModels ? indexModelRuns(cycles) : new Map(),
       names: names.map(compact).toSorted((a, b) => b.length - a.length),
       nameWords: new Set(names.flatMap(words)),
-      npmPackages: listNpmPackages(source),
+      ...listPackages(source),
       family: findFamilyWords(source, cycles, vendorTags),
       vocabulary: new Set(cycles.flatMap((cycle) => [...cycle.keys.words])),
       namesYears: cycles.some((cycle) => cycle.keys.nameTokens.some(isYear)),
@@ -200,19 +200,22 @@ function toProduct(
   };
 }
 
-/** Lowercased npm package names (without `pkg:npm/`) from upstream identifiers and `PURL_PACKAGES`. */
-function listNpmPackages(source: UpstreamProduct): string[] {
-  const packages = new Set<string>();
+/** Exact distribution names for dependency trees, normalized just like the purl index. */
+function listPackages(source: UpstreamProduct) {
+  const npm = new Set<string>();
+  const pypi = new Set<string>();
   const add = (id: string) => {
     if (!isPurl(id)) return;
-    const parsed = parsePurl(id);
-    if (parsed.type === 'npm' && parsed.path !== '') packages.add(parsed.path);
+    const { type, path } = parsePurl(id);
+    if (!path) return;
+    if (type === 'npm') npm.add(path);
+    if (type === 'pypi') pypi.add(path);
   };
   for (const { id, type } of source.identifiers) {
     if (type === 'purl') add(id);
   }
   for (const id of PURL_PACKAGES.get(source.name) ?? []) add(id);
-  return [...packages];
+  return { npmPackages: [...npm], pypiPackages: [...pypi] };
 }
 
 /** The codenames of each cycle, behind the server's own short names for it. */

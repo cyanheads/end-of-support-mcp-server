@@ -1087,7 +1087,100 @@ describe('client version printed before server version', () => {
   });
 });
 
+describe('installed packages in dependency trees', () => {
+  it.each([
+    'Django==3.2.25\n├── asgiref [required: >=3.3.2,<4, installed: 3.8.1]\n└── sqlparse [required: >=0.2.2, installed: 0.5.1]',
+    'django v3.2.25\n├── asgiref v3.8.1\n└── sqlparse v0.5.1',
+    'project v4.0.0\n└── addon v1.2.0\n    └── django[argon2] v3.2.25 (latest: v5.1.0) (*)',
+    'addon==4.2.1\n└── Django [required: >=4.1,<5, installed: 3.2.25, extra: tests]',
+    'addon==4.2.1\n└── Django [required: >=3.0, <4, installed: 3.2.25]',
+    'addon==4.2.1\n  - Django [required: >=3.1, installed: 3.2.25]',
+    'addon==4.2.1\n┗━━ ⚠ ⭐ Django required: >=4.1 installed: 3.2.25',
+    'sqlparse==0.5.1\n└── Django==3.2.25 [requires: sqlparse>=0.2.2]',
+    'addon==4.2.1\n  Django==3.2.25',
+    'Django==3.2.25\n└── addon==1 [requires: Django[argon2]==4.2.1 ; python_version < "3.12"]',
+    'addon==1\n  - Django[argon2] [required: >=3, installed: 3.2.25]\nDjango==4.2.1',
+  ])('reads Django from %j', (version) => {
+    expect(outline('django', version)).toMatchObject({
+      outcome: 'matched',
+      cycle: '3.2',
+      installed: '3.2.25',
+    });
+  });
+
+  it.each([
+    ['ansible-core', 'project v3.0.0\n└── Ansible_Core v2.16.3', '2.16.3'],
+    ['django', 'Django==4.2.1\n└── plugin==4.0 [requires: Django==3.2.25]', '4.2.1'],
+    ['react', '└─ react@npm:17.0.2\n   ├─ Version: 17.0.2', '17.0.2'],
+    ['react', 'react@npm:17.0.2\n   └─ Version: 17.0.2', '17.0.2'],
+    [
+      'react',
+      '└─ app@workspace:.\n   └─ Dependencies\n      └─ react@npm:^17.0.0 → npm:17.0.2',
+      '17.0.2',
+    ],
+    ['nestjs', '└─ @nestjs/core@npm:10.4.1 [abcde]\n   └─ Version: 10.4.1', '10.4.1'],
+    ['angularjs', '└─ angular@npm:1.5.8', '1.5.8'],
+  ])('reads only the resolved release of %s from %j', (product, version, installed) => {
+    expect(outline(product, version)).toMatchObject({ outcome: 'matched', installed });
+  });
+
+  it.each([
+    ['django', 'project v3.2.25\n└── django-debug-toolbar v3.2.25'],
+    ['django', 'Django==?\n└── plugin [required: >=3.2, installed: 3.2.25]'],
+    ['django', 'Django==?\n└── plugin==4.0 [requires: Django==3.2.25]'],
+    [
+      'django',
+      'project==1\n└── addon==1 [requires: Django[argon2]==4.2.1 ; python_version < "3.12"]',
+    ],
+    ['django', 'project==1\n  - addon==1 [requires: Django[argon2,bcrypt]==4.2.1, extra: dev]'],
+    ['django', 'project==1\n└── addon==1 [requires: Django[argon2]==4.2.1'],
+    ['django', 'project v1.0\n└── addon v2.0.0\nDjango v4.2.1'],
+    ['django', 'plugin==4.2.1\n└── Django [required: >=3.2, installed: ?]'],
+    ['django', 'plugin==4.2.1\n└── Django [required: >=3.2, candidate: 3.2.25]'],
+    ['django', 'shop@4.0.0 /srv/shop\n└── django@3.2.25'],
+    ['mongodb', 'mongodb v4.0.0\n└── pymongo v3.2.25'],
+    ['python', 'Django==3.2.25\n└── sqlparse [required: >=0.2.2, installed: 0.5.1]'],
+    ['react', '└─ preact@npm:17.0.2\n   ├─ Version: 17.0.2'],
+    ['react', '└─ react@npm:17.0.2 → ✘'],
+    ['react', '└─ react@npm:17.0.2 →'],
+    ['react', '└─ addon@npm:1.0.0\n   └─ Peer dependencies\n      └─ react@npm:18.2.0'],
+    ['react', '└─ addon@npm:1.0.0\n   └─ Dependencies\n      └─ react@npm:18.2.0'],
+    ['react', '└─ react@npm:^17.0.0 → preact@npm:17.0.2'],
+    ['react', '└─ react@npm:^17.0.0\n   └─ Version: 17.0.2'],
+    ['mongodb', '└─ mongodb@npm:7.3.0'],
+  ])('leaves %s open without an owned release in %j', (product, version) => {
+    expect(outline(product, version)).toEqual({ outcome: 'version_needed', product });
+  });
+
+  it.each([
+    ['django', 'django v3.2.25\n└── django v4.2.1', ['3.2', '4.2']],
+    ['react', '├─ react@npm:17.0.2\n└─ react-dom@npm:18.2.0', ['17', '18']],
+  ] as const)('keeps the distinct releases of %s', (product, version, cycles) => {
+    const found = outline(product, version);
+    expect(found.outcome).toBe('ambiguous_cycle');
+    expect(sorted(found.cycles)).toEqual(cycles);
+  });
+
+  it('requires a resolved locator for Yarn peer descriptors, but not sibling packages', () => {
+    const tree = '└─ react@npm:17.0.2\n   └── Peer dependencies\n      └── react-dom@npm:18.2.0';
+    expect(outline('react', tree)).toMatchObject({ outcome: 'matched', installed: '17.0.2' });
+    expect(outline('react', `${tree} → npm:18.2.0`).outcome).toBe('ambiguous_cycle');
+    expect(outline('react', `${tree}\n└─ react@npm:18.2.0`).outcome).toBe('ambiguous_cycle');
+  });
+});
+
 describe('npm list and yarn list output', () => {
+  it('never uses a workspace or driver release as a server version', () => {
+    expect(outline('mongodb', 'shop@4.0.0 /srv/shop\n└── mongodb@7.3.0')).toEqual({
+      outcome: 'version_needed',
+      product: 'mongodb',
+    });
+    expect(outline('react', '└─ react@workspace:.\n   └─ Version: 17.0.2')).toEqual({
+      outcome: 'version_needed',
+      product: 'react',
+    });
+  });
+
   it.each<[string, string, string, string, string]>([
     ['nuxt', 'shop@4.0.0 /srv/shop\n└── nuxt@2.17.0', 'nuxt', '2', '2.17.0'],
     ['nestjs', 'api@1.0.0 /srv/api\n└── @nestjs/core@10.4.1', 'nestjs', '10', '10.4.1'],

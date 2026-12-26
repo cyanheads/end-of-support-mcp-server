@@ -482,6 +482,7 @@ export const EDITION_WORDS: ReadonlyMap<string, ReadonlySet<string>> = new Map(
       ['jira-software', DATA_CENTER],
       ['mariadb', PAID_EDITIONS],
       ['mongodb', PAID_EDITIONS],
+      ['msexchange', ['enterprise', 'standard']],
       ['mssqlserver', PAID_EDITIONS],
       ['mysql', PAID_EDITIONS],
       ['neo4j', PAID_EDITIONS],

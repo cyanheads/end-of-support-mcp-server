@@ -315,7 +315,8 @@ function findPhrase(index: SnapshotIndex, text: string, version: string): Produc
       continue;
     } else if (
       isExplained(product, phrase, javaWords) &&
-      !isSeparateProduct(index, product, phrase, version)
+      // Keep the parentheses that separate a distribution from an edition outside it.
+      !isSeparateProduct(index, product, text, version)
     ) {
       if (!findsCycle(readCycle(index, product, phrase, version))) {
         const models = findDevices();
@@ -498,7 +499,15 @@ function isSeparateProduct(
       : joinText(phrase, version);
   if (text === '') return false;
   const separate = SEPARATE_PRODUCT_WORDS.get(product.name);
-  return words(text).some(
+  // A distribution label can contain both Enterprise and Server. Leave any other occurrence intact.
+  const editionText = /enterprise/i.test(text)
+    ? fold(text)
+        .replace(/\bred[ _-]?hat[ _-]enterprise[ _-]linux(?:[ _-]server)?\b/g, ' ')
+        .replace(/\bsuse[ _-]linux[ _-]enterprise\b(?![ _-]edition\b)(?:[ _-]server\b)?/g, ' ')
+        .replace(/\bsuse[ _-]enterprise[ _-]server\b/g, ' ')
+        .replace(/\bbuild[ _-]enterprise[ _-]ready\b/g, ' ')
+    : text;
+  return words(editionText).some(
     (word) =>
       separate?.has(word) ||
       (word === 'enterprise' &&

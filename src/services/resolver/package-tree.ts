@@ -1,0 +1,109 @@
+/**
+ * @fileoverview Installed versions in npm, Yarn, pipdeptree and uv dependency trees.
+ * @module services/resolver/package-tree
+ */
+
+import type { Product } from '@/services/snapshot/snapshot-types.js';
+import { parsePurl } from './identifiers.js';
+
+const BRANCH = /(?:[└├]─+┬?|[┗┣]━━|[`+]--)\s+/;
+const CONNECTOR = new RegExp(`(?:^|[\\s│┃|])${BRANCH.source}`);
+const TREE_ROW = new RegExp(`^([\\s│┃|]*)${BRANCH.source}`);
+const NPM_HEADER = /^(?:@[a-z0-9._-]+\/)?[a-z0-9._-]+@v?\d\S*(?:\s|$)/i;
+const YARN_LOCATOR = /^(?:@[a-z0-9._-]+\/)?[a-z0-9._-]+@npm:/i;
+const PIP_PIN = /^[\w.-]+==[\d?]/;
+const PIP_CHILD = /^-\s+[\w.-]+(?:\[[\w.,-]+\])?(?:==\S+\s+\[requires:|\s+\[required:)/i;
+const YARN_HEADER = /^yarn list v\d/i;
+
+/**
+ * Separate tree rows before whitespace folding loses indentation. Frozen pipdeptree output
+ * uses indentation alone, so preserve that relationship with a branch marker.
+ */
+export function packageRows(text: string): { tree: string; others: string } | undefined {
+  if (!/[\r\n]/.test(text)) return;
+  const [first = '', ...lines] = text.trim().split(/[\r\n]+/);
+  const pip = PIP_PIN.test(first);
+  const yarn = YARN_HEADER.test(first);
+  const npm = NPM_HEADER.test(first);
+  const tree = [first];
+  const others: string[] = [];
+  let dependenciesAt: number | undefined;
+  for (const line of lines) {
+    const row = line.trim();
+    if (!row) continue;
+    const branch = TREE_ROW.exec(line);
+    if (branch) {
+      const depth = branch[1]?.length ?? 0;
+      const entry = line.slice(branch[0].length);
+      // Yarn lists requested descriptors under both headings. Only their resolutions count.
+      if (dependenciesAt !== undefined && depth <= dependenciesAt) dependenciesAt = undefined;
+      if (/^(?:Peer )?dependencies:?$/i.test(entry.trim())) dependenciesAt = depth;
+      else if (dependenciesAt !== undefined && !entry.includes(' → ')) continue;
+      tree.push(row);
+    } else if (npm && row === '(empty)') {
+      tree.push(row);
+    } else if (pip && (PIP_CHILD.test(row) || (/^\s/.test(line) && PIP_PIN.test(row)))) {
+      tree.push(`└── ${row.replace(/^-\s+/, '')}`);
+    } else if (
+      !(yarn && /^Done in [\d.]+s\.$/i.test(row)) &&
+      row !== '(*) Package tree already displayed'
+    ) {
+      others.push(line);
+    }
+  }
+  const joined = tree.join(' ');
+  if (!isPackageTree(joined)) return;
+  return { tree: joined, others: others.join('\n') };
+}
+
+/** Shared by cycle matching and leftover detection, including empty and unrelated trees. */
+export function isPackageTree(text: string): boolean {
+  return (
+    CONNECTOR.test(text) ||
+    YARN_HEADER.test(text) ||
+    YARN_LOCATOR.test(text) ||
+    (text.endsWith('(empty)') && NPM_HEADER.test(text))
+  );
+}
+
+const NPM_ENTRY = /^(?<pkg>(?:@[a-z0-9._-]+\/)?[a-z0-9._-]+)@(?<ref>\S+)/i;
+const NPM_VERSION = /^(?:npm:)?(v?\d[\w.+-]*)(?=\s|$)/i;
+
+/** Yarn prints requested descriptors before an arrow and resolved references after it. */
+function npmVersion(entry: string, own: readonly string[]): string | undefined {
+  const spec = NPM_ENTRY.exec(entry)?.groups;
+  if (!spec?.pkg || !spec.ref) return;
+  const arrow = entry.indexOf(' →');
+  const target = arrow < 0 ? spec.ref : entry.slice(arrow + 2).trimStart();
+  const alias = NPM_ENTRY.exec(target)?.groups;
+  const pkg = (alias?.pkg ?? spec.pkg).toLowerCase();
+  return own.includes(pkg) ? NPM_VERSION.exec(alias?.ref ?? target)?.[1] : undefined;
+}
+
+/** Only the leading package is installed. A reverse dependency may quote pins for
+ * other packages, including extras and markers, anywhere inside its requirement.
+ */
+const PYTHON_ENTRY =
+  /^(?:[✓⚠✗v!x] (?:[⭐*] )?)?(?<pkg>[\w.-]+)(?:\[[\w.,-]+\])?(?:==| v| \[required: [^\]]*?, installed: | required: \S+ installed: )(?<version>\d[\w.+-]*)(?=[\s,\]]|$)/i;
+
+/** Exact distribution names only. A plain npm root is the user's project. */
+export function treeVersions({ terms }: Product, text: string): string[] {
+  const versions = new Set<string>();
+  if (!terms.npmPackages.length && !terms.pypiPackages.length) return [];
+  const [header = '', ...entries] = text.split(CONNECTOR);
+  if (terms.npmPackages.length) {
+    for (const entry of YARN_LOCATOR.test(header) ? [header, ...entries] : entries) {
+      const version = npmVersion(entry, terms.npmPackages);
+      if (version) versions.add(version);
+    }
+  }
+  if (terms.pypiPackages.length) {
+    for (const entry of [header, ...entries]) {
+      const groups = PYTHON_ENTRY.exec(entry)?.groups;
+      if (!groups?.pkg || !groups.version) continue;
+      const { path } = parsePurl(`pkg:pypi/${groups.pkg}`);
+      if (terms.pypiPackages.includes(path)) versions.add(groups.version);
+    }
+  }
+  return [...versions];
+}

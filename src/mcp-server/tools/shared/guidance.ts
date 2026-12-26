@@ -94,6 +94,8 @@ export function explainUnresolved(
   }
   if (resolution.outcome === 'cycle_not_found') {
     const { elsewhere, hardwareId, product, version } = resolution;
+    if (resolution.unmatchedVersions)
+      return explainMissingVersions(product, resolution.unmatchedVersions);
     if (hardwareId) return explainHardwareId(hardwareId);
     return elsewhere
       ? `${namesOther(elsewhere, product)} If it is one, start the entry with "${elsewhere.name}".`
@@ -185,13 +187,19 @@ function explainVersionNeeded(
     : `${askForVersion(product)} ${listed}`;
 }
 
+function explainMissingVersions(product: Product, versions: readonly string[]): string {
+  return `Support is unknown for the full list. The catalog could not match ${versions.join(', ')} for ${product.label}. Check each version separately with lifecycle_check_versions.`;
+}
+
 function explainCycleNotFound({
   elsewhere,
   hardwareId,
   nearest,
   product,
+  unmatchedVersions,
   version,
 }: Outcome<'cycle_not_found'>): string {
+  if (unmatchedVersions) return explainMissingVersions(product, unmatchedVersions);
   if (hardwareId) return explainHardwareId(hardwareId);
   if (elsewhere) {
     return `${namesOther(elsewhere, product)} If it is one, send product "${elsewhere.name}". Otherwise, ${lowerFirst(askForVersion(product))}`;

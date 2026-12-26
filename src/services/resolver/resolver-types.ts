@@ -63,6 +63,8 @@ export type CycleHit =
       readonly hardwareId?: HardwareIdentifier;
       /** The closest cycle above and below the number, when the text holds one. */
       readonly nearest: readonly Cycle[];
+      /** Releases a multi-install inventory could not place in the catalog. */
+      readonly unmatchedVersions?: readonly string[];
     };
 
 /** The form a product was named in. Image tags and purl qualifiers can name the system beneath. */
@@ -144,6 +146,7 @@ export type Resolution =
   | (ProductResolution & { readonly outcome: 'version_needed' })
   | (ProductResolution & {
       readonly outcome: 'cycle_not_found';
+      readonly unmatchedVersions?: readonly string[];
       readonly elsewhere?: Product;
       /** Set when the version text is an Apple hardware identifier such as `iPhone11,2`. */
       readonly hardwareId?: HardwareIdentifier;

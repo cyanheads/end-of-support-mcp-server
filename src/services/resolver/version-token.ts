@@ -7,6 +7,7 @@
 import type { Cycle, Product } from '@/services/snapshot/snapshot-types.js';
 import { newestPatch } from './build-number.js';
 import { compact, contract, numericParts, startsWithNumbers } from './normalize.js';
+import { isPackageTree, treeVersions } from './package-tree.js';
 import { BRANCH_NUMBERED, CYCLE_PREFIXES, JAVA_TAG } from './resolver-tables.js';
 import type { VersionToken } from './resolver-types.js';
 
@@ -15,8 +16,8 @@ export interface LocatedToken extends VersionToken {
   readonly start: number;
 }
 
-/** Result of scanning `npm list`, `yarn list`, or a standalone `<pkg>@<version>` token. */
-export type NpmPackageScan =
+/** A dependency tree or one npm package with its installed release. */
+type PackageScan =
   | { readonly kind: 'tree'; readonly versions: readonly string[] }
   | {
       readonly kind: 'standalone';
@@ -25,45 +26,14 @@ export type NpmPackageScan =
       readonly version: string;
     };
 
-/** Tree connectors printed by `npm list` and `yarn list` (Unicode and ASCII). */
-const NPM_TREE_CONNECTOR = /(?:^|[\s│|])(?:[└├]─+┬?|[`+]--)(?=\s)/;
-/** Header line of `yarn list` output. */
-const YARN_LIST_HEADER = /^yarn list v\d/i;
-/** Project header line printed by `npm list` (e.g. `shop@4.0.0 /srv/shop`). */
-const NPM_LIST_HEADER = /^(?:@[a-z0-9._-]+\/)?[a-z0-9._-]+@v?\d\S*(?:\s|$)/i;
-const NPM_TREE_ENTRY =
-  /(?:^|[\s│|])(?:[└├]─+┬?|[`+]--)\s+(?<pkg>(?:@[a-z0-9._-]+\/)?[a-z0-9._-]+)@(?<ver>v?\d\S*)/gi;
 const STANDALONE_NPM_SPEC = /^(?<pkg>(?:@[a-z0-9._-]+\/)?[a-z0-9._-]+)@(?<ver>v?\d\S*)$/i;
 const HOMEBREW_VERSION = /^\d+(?:\.\d+)?$/;
 const NPM_LIST_FLAGS: ReadonlySet<string> = new Set(['deduped', 'extraneous', 'overridden']);
 
-/** Whether a version text is the tree printed by `npm list` or `yarn list`. */
-export function isNpmTree(text: string): boolean {
+/** Package ownership takes precedence over a number in the project header or another entry. */
+export function scanPackages(product: Product, text: string): PackageScan | undefined {
   const trimmed = text.trim();
-  if (YARN_LIST_HEADER.test(trimmed) || NPM_TREE_CONNECTOR.test(trimmed)) return true;
-  return NPM_LIST_HEADER.test(trimmed) && /\s\(empty\)$/.test(trimmed);
-}
-
-/**
- * Scans `npm list` / `yarn list` output or a standalone `<pkg>@<version>` token against
- * `product.terms.npmPackages`. Returns undefined for unrelated version formats (including Homebrew
- * `<formula>@<slot> <installed>` lines).
- */
-export function scanNpmPackages(product: Product, text: string): NpmPackageScan | undefined {
-  const trimmed = text.trim();
-  if (trimmed === '') return;
-  if (isNpmTree(trimmed)) {
-    const own = new Set(product.terms.npmPackages);
-    const versions = new Set<string>();
-    if (own.size > 0) {
-      for (const match of trimmed.matchAll(NPM_TREE_ENTRY)) {
-        const pkg = match.groups?.pkg?.toLowerCase();
-        const ver = match.groups?.ver;
-        if (pkg && ver && own.has(pkg)) versions.add(ver);
-      }
-    }
-    return { kind: 'tree', versions: [...versions] };
-  }
+  if (isPackageTree(trimmed)) return { kind: 'tree', versions: treeVersions(product, trimmed) };
   if (!trimmed.includes('@')) return;
   const [first = '', ...rest] = trimmed.split(/\s+/);
   const spec = STANDALONE_NPM_SPEC.exec(first)?.groups;
@@ -127,15 +97,12 @@ const compiledPatterns = new WeakMap<Product, NamePatterns>();
  */
 export function readVersionTokens(product: Product, text: string): LocatedToken[] {
   if (!/\d/.test(text)) return [];
-  const npm = scanNpmPackages(product, text);
-  if (npm) {
-    if (npm.kind === 'tree') {
-      return npm.versions.length === 1 && npm.versions[0]
-        ? readVersionTokens(product, npm.versions[0])
-        : [];
-    }
-    return npm.matched ? readVersionTokens(product, npm.version) : [];
+  const packages = scanPackages(product, text);
+  if (packages?.kind === 'tree') {
+    const [first, ...others] = packages.versions;
+    return first && !others.length ? readVersionTokens(product, first) : [];
   }
+  if (packages) return packages.matched ? readVersionTokens(product, packages.version) : [];
   const plain = blankOut(product, text);
   const read = (pattern: RegExp) => toToken(product, plain, pattern.exec(plain));
 

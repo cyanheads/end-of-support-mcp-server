@@ -8,15 +8,16 @@
 import type { Cycle, Product, SnapshotIndex } from '@/services/snapshot/snapshot-types.js';
 import { isSameRelease } from './build-number.js';
 import { cyclesOf } from './cycle-hit.js';
+import { findCycle } from './find-cycle.js';
 import { isIdentifier, splitIdentifiers } from './identifiers.js';
 import { isKnownText } from './known-words.js';
 import { splitList } from './list-parts.js';
 import { words } from './normalize.js';
 import { isOsRelease } from './os-release.js';
+import { packageRows } from './package-tree.js';
 import { resolve } from './resolve.js';
 import { DEVICE_ATTRIBUTES, MODEL_NOISE, NETWORK_WORDS } from './resolver-tables.js';
 import type { Resolution } from './resolver-types.js';
-import { isNpmTree } from './version-token.js';
 
 /** A version and nothing else: `22.04 LTS`, `v3.2`. */
 const VERSION = /^v?\d+(?:\.(?:\d+|x))*[a-z]?(?: (?:lts|r2|sp\d))*$/i;
@@ -30,6 +31,10 @@ const CLAUSE_START = /^(?:by|for|from|on|running|using|with)(?: |$)/i;
 /** A release, patch, or build detail: `build afdd53b`, `version 22H2`, `Release Candidate 1`, `CU18`. */
 const RELEASE_DETAIL =
   /^(?:(?:service pack|os build|release candidate|update rollup|security update|cumulative update|patch (?:level|set|release)|released|rtm|gdr)(?: |$|-)|(?:cu|kb|sp)[ #-]?\d|(?:build|client|patch|rel|release|rev|revision|update|ver|version)(?:(?:: |[# ."-]?)v?\d|(?: |: )(?:(?=[a-f]{0,39}\d)[\da-f]{6,40}\b|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* \d)))/i;
+
+/** Android build IDs (including pre-Oreo IDs) and Windows KB references as whole details. */
+const UPDATE_ID =
+  /^(?:build(?: id)?:? (?:[a-z][a-z\d]{3}\.\d{6}\.\d{3}(?:\.[a-z]\d)?|[a-z][a-z\d][a-z]\d{2}[a-z]?)|update:? kb[ #-]?\d+)$/i;
 
 /** A hardware spec detail: `Memory 16 GB`, `Storage 128 GB`, `Serial Number ...`, `Chip Apple M2`. */
 const SPEC_DETAIL =
@@ -196,7 +201,9 @@ function listOthers(
 ): string[] {
   const trimmed = text.trim();
   if (isIdentifier(trimmed)) return [...new Set(splitIdentifiers(trimmed).slice(1))];
-  if (isOsRelease(trimmed) || (isVersion && isNpmTree(trimmed))) return [];
+  if (isOsRelease(trimmed)) return [];
+  const rows = isVersion ? packageRows(trimmed) : undefined;
+  if (rows?.others === '') return [];
 
   const answer = toEntry(found);
   const others: string[] = [];
@@ -210,12 +217,12 @@ function listOthers(
   let about = answer;
   // A miss names the system that the lines describe: `Description: Ubuntu 22.04.3 LTS`.
   const known = new Set(found.outcome === 'product_not_found' ? found.closest : answer.products);
-  const parts = splitList(text);
+  const parts = splitList(rows?.others ?? text);
   const first = parts[0]?.text ?? '';
   // `Python version: 3.8` in front of `Django version: 3.2`, and not of a program's `Go version: 1.20`.
   const isTable = /\bversion$/i.test(parseLine(first)?.key ?? '');
   let before = '';
-  if (!(isVersion && namesOther(read(first), answer, found))) {
+  if (!rows && !(isVersion && namesOther(index, first, read(first), answer, found))) {
     parts.shift();
     before = first;
   }
@@ -288,6 +295,8 @@ function readLine(
   read: (text: string) => Resolution,
 ): Line | undefined {
   if (BANNER.test(part) || /^(?:-|[A-Z][A-Z\d_]*=|[a-z]+:\/\/)/.test(part)) return;
+  // mongod prints an indented object, kept intact by splitList.
+  if (/^build info:\s*\{[\s\S]*\}$/i.test(part)) return;
   // The name of a line with nothing behind it.
   if (/^[^:]{1,40}:$/.test(part)) return;
   const parsed = parseLine(part);
@@ -337,6 +346,7 @@ function isAside(part: string, text: string): boolean {
     spoken === '' ||
     isPlatform ||
     CLAUSE_START.test(spoken) ||
+    UPDATE_ID.test(spoken) ||
     RELEASE_DETAIL.test(spoken) ||
     SPEC_DETAIL.test(spoken) ||
     DATE.test(spoken)
@@ -437,13 +447,29 @@ function isCovered(other: Resolution, answer: Entry, { host }: Resolution): bool
 }
 
 /** Whether a text beside an answered product names a release of something else, and not of its host. */
-function namesOther(other: Resolution, answer: Entry, { host }: Resolution): boolean {
+function namesOther(
+  index: SnapshotIndex,
+  text: string,
+  other: Resolution,
+  answer: Entry,
+  { host }: Resolution,
+): boolean {
   const { covered, products } = toEntry(other);
   if (answer.covered.size === 0 || covered.size === 0) return false;
-  return !products.some(
-    (product) =>
-      answer.products.includes(product) || product === host?.product || product.name === KERNEL,
-  );
+  if (
+    products.some(
+      (product) =>
+        answer.products.includes(product) || product === host?.product || product.name === KERNEL,
+    )
+  ) {
+    return false;
+  }
+  // A Lambda runtime or package requirement can also name a standalone catalog product.
+  const [own, ...rest] = answer.products;
+  if (!own || rest.length) return true;
+  const hit = findCycle(index, own, text);
+  if (own.name !== 'aws-lambda' && !('isRange' in hit && hit.isRange)) return true;
+  return !cyclesOf(hit).some((cycle) => answer.covered.has(cycle));
 }
 
 function namesRelease(found: Resolution): boolean {

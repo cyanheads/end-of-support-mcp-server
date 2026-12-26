@@ -256,7 +256,101 @@ describe('a list of products', () => {
   });
 });
 
+describe('metadata beside a release', () => {
+  it.each([
+    [
+      'MongoDB',
+      '4.4.6',
+      'Build Info: {\n "version": "4.4.6",\n "environment": {"distarch":"x86_64"}\n}',
+    ],
+    ['Windows 10 Pro', '22H2', 'Update KB5034122'],
+    ['Windows 10 Pro', '22H2', 'Update KB 5034122'],
+    ['Android', '13', 'Build TQ3A.230805.001'],
+    ['Android', '13', 'Build TQ3A.230805.001.S2'],
+    ['Android', '7', 'Build N2G48H'],
+    ['Android', '2.2', 'Build FRF85B'],
+  ])('leaves only the next product after %s %s and %j', (product, release, detail) => {
+    const version = `${release}, ${detail}\nStorage Explorer 1.2`;
+    expect(others(`${product} ${version}`)).toEqual(['Storage Explorer 1.2']);
+    expect(othersInVersion(product, version)).toEqual(['Storage Explorer 1.2']);
+  });
+
+  it('keeps products with names that resemble build and patch identifiers', () => {
+    const entries = [
+      'Build Info Manager 1.2',
+      'Update KB5034122 Manager 7',
+      'Build TQ3A.230805.001 Tools',
+    ];
+    expect(others(`Android 13, ${entries.join(', ')}`)).toEqual(entries);
+  });
+});
+
 describe('a list in the version field', () => {
+  it.each([
+    ['aws-lambda', 'nodejs26.x (Red Hat Enterprise Linux)'],
+    ['aws-lambda', 'python3.9 (Red Hat Enterprise Linux)'],
+    ['aws-lambda', 'ruby3.2 (Red Hat Enterprise Linux)'],
+    ['angularjs', 'angular>=1.8.3'],
+    ['angularjs', 'angular>=1.5'],
+  ])('recognizes the primary %s release in %j', (product, version) => {
+    expect(othersInVersion(product, version)).toEqual([]);
+    expect(othersInVersion(product, `${version}\nRedis 7.2`)).toEqual(['Redis 7.2']);
+  });
+
+  it('retains a second runtime or a distinct Angular release', () => {
+    expect(othersInVersion('aws-lambda', 'nodejs18.x, Python 3.9')).toEqual([
+      'AWS Lambda Python 3.9',
+    ]);
+    expect(othersInVersion('angularjs', '1.8.3, Angular 17')).toEqual(['Angular 17']);
+  });
+
+  it.each([
+    ['django', 'project==2.1\n- Django [required: >=3.2, installed: 3.2.25]'],
+    ['django', 'project==2.1\n  Django==3.2.25'],
+    ['django', 'project==2.1\n└── addon==1 [requires: Django[argon2]==4.2.1, extra: dev]'],
+    ['django', 'project v1.0\n└── django v3.2.25 (*)\n(*) Package tree already displayed'],
+    ['nuxt', 'shop@4.0.0 /srv/shop\n└── nuxt@2.17.0'],
+    ['nuxt', '@acme/shop@4.0.0 /srv/shop\n+-- nuxt@2.17.0 deduped\n`-- redis@4.6.0'],
+    ['nuxt', 'shop@4.0.0 /srv/shop\n(empty)'],
+    ['nuxt', 'yarn list v1.22.19\n└─ nuxt@2.17.0\nDone in 0.12s.'],
+    ['react', '└─ preact@npm:17.0.2\n   ├─ Version: 17.0.2'],
+  ])('reports independent lines after a %s tree in %j', (product, tree) => {
+    expect(othersInVersion(product, `${tree}\nnginx 1.18\r\nRedis 7.2`)).toEqual([
+      'nginx 1.18',
+      'Redis 7.2',
+    ]);
+  });
+
+  it('keeps flat pins and unconnected lines separate from a tree', () => {
+    expect(othersInVersion('django', 'Django==3.2.25\nnumpy==1.26.4')).toEqual(['numpy==1.26.4']);
+    expect(othersInVersion('django', 'Django==3.2.25\n- numpy==1.26.4')).toEqual(['numpy==1.26.4']);
+    expect(othersInVersion('django', 'project v1.0\n└── django v3.2.25\nnumpy v1.26.4')).toEqual([
+      'numpy v1.26.4',
+    ]);
+  });
+
+  it('keeps uv repetition markers and Yarn list footers with the tree', () => {
+    expect(
+      othersInVersion(
+        'django',
+        'project v1.0\n└── django v3.2.25 (*)\n(*) Package tree already displayed',
+      ),
+    ).toEqual([]);
+    expect(othersInVersion('react', 'yarn list v1.22.19\n└─ react@17.0.2\nDone in 0.03s.')).toEqual(
+      [],
+    );
+  });
+
+  it('keeps an inline build record separate from the next product', () => {
+    expect(
+      othersInVersion(
+        'mongodb',
+        'db version v4.4.6\nBuild Info: {"version":"4.4.6","modules":[]}\nStorage Explorer 1.2',
+      ),
+    ).toEqual(['Storage Explorer 1.2']);
+    expect(others('Windows 10, Build Info Manager 1.2')).toEqual(['Build Info Manager 1.2']);
+  });
+
   it.each([
     ['Windows 10', '22H2, Office 2016', ['Office 2016']],
     ['Windows 10', '22H2, Adobe Reader', ['Adobe Reader']],
@@ -315,6 +409,10 @@ describe('a list in the version field', () => {
       'Client: Docker Engine - Community\n Version: 24.0.7\n API version: 1.43\n Go version: go1.20.10\n GitCommit: 61f9fd88f79f081d64d6fa3bb1a0dc71ec870523\n OS/Arch: linux/amd64',
     ],
     ['iPhone 13', '128GB, Midnight'],
+    ['django', 'Django==3.2.25\n└── asgiref [required: >=3.3.2,<4, installed: 3.8.1]'],
+    ['django', 'project==4.0.0\n  - Django [required: >=3.2, installed: 3.2.25]'],
+    ['django', 'django v3.2.25\n└── sqlparse v0.5.1'],
+    ['react', '└─ react@npm:17.0.2\n   ├─ Version: 17.0.2'],
     ['eclipse-temurin', '11.0.21 (x64)'],
     ['nuxt', 'shop@4.0.0 /srv/shop\n└── nuxt@2.17.0'],
     ['nestjs', 'api@1.0.0 /srv/api\n└── @nestjs/core@10.4.1'],

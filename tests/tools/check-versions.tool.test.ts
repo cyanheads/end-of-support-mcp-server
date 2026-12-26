@@ -38,6 +38,22 @@ async function checkOne(item: Item) {
 const names = (refs: readonly { name: string }[] | undefined) => refs?.map(({ name }) => name);
 
 describe('a matched item', () => {
+  it('reads the Exchange edition and cumulative update from PowerShell output', async () => {
+    const version =
+      'Name : MBX01\nEdition : Enterprise\nAdminDisplayVersion : Version 15.2 (Build 1748.10)';
+    const { data, text } = await callTool(checkVersionsTool, {
+      items: [{ product: 'Exchange Server', version }],
+    });
+    expect(data.results[0]).toMatchObject({
+      outcome: 'matched',
+      cycle: { name: '2019' },
+      behind_latest: 'unknown',
+    });
+    expect(text).toContain('**Cycle:** `2019`');
+    expect(text).toContain('**Behind latest:** unknown');
+    expect(data.notice).toBeUndefined();
+  });
+
   it('has the whole answer', async () => {
     expect(await checkOne({ product: 'node', version: 'v20.11.1' })).toEqual({
       index: 0,
@@ -247,6 +263,80 @@ describe('a matched item', () => {
 });
 
 describe('several cycles fit', () => {
+  it('preserves text that merely resembles a comparison in miss guidance', async () => {
+    const version = '99 <b>x</b> &copy; <!-- y --> <script>';
+    const result = await checkOne({ product: 'postgresql', version });
+    expect(result.guidance).toContain(`"${version}"`);
+  });
+
+  it('considers every Exchange server returned by Get-ExchangeServer', async () => {
+    const version =
+      'Name : EX01\nEdition : Enterprise\nAdminDisplayVersion : Version 15.2 (Build 2562.17)\n\nName : EX02\nEdition : Standard\nAdminDisplayVersion : Version 15.2 (Build 1748.10)';
+    const { data, text } = await callTool(checkVersionsTool, {
+      items: [{ product: 'Exchange Server', version }],
+    });
+    const [answer] = data.results;
+    expect(answer?.outcome).toBe('ambiguous_cycle');
+    expect(names(answer?.candidates)).toEqual(['subscription', '2019']);
+    expect(answer).not.toHaveProperty('standard_support');
+    expect(text).toContain('**Candidates (2 of 2):**');
+  });
+
+  it.each([
+    ['django', 'project v1.0\n├── django v3.2.25\n└── django v99.3.2', '99.3.2'],
+    ['django', 'project v1.0\n├── django v1.0.0\n└── django v6.1.2', '1.0.0'],
+    ['react', '├─ react@npm:17.0.2\n└─ react-dom@npm:99.0.0', '99.0.0'],
+    ['msexchange', 'Version 15.2 (Build 1748.10)\nVersion 15.2 (Build 9999.1)', '15.2.9999.1'],
+  ])(
+    'reports unknown support when only part of a %s inventory resolves',
+    async (product, version, unknown) => {
+      const { data, text } = await callTool(checkVersionsTool, { items: [{ product, version }] });
+      const [answer] = data.results;
+      expect(answer?.outcome).toBe('cycle_not_found');
+      expect(answer?.guidance).toContain(unknown);
+      expect(answer?.guidance).toContain('each version separately');
+      expect(text).toContain('each version separately');
+      for (const field of ['standard_support', 'status', 'move_to'])
+        expect(answer).not.toHaveProperty(field);
+    },
+  );
+
+  it.each([
+    ['Django>=3.2.1; python_version < "3.12"', undefined],
+    ['Django[tz] (>=3.2.1) ; "3.12" > python_version', undefined],
+    ['Django>=3.2.1; os_name == "posix", Redis 7.2', 'Redis 7.2'],
+    ['Django>=3.2.1; Extra Tools 2', 'Extra Tools 2'],
+    ['Django[argon2, bcrypt]>=3.2.1; os_name == "posix" and extra == "test"', undefined],
+    ['Django>=3.2.1\nnumpy>=1.26', 'numpy>=1.26'],
+    ['Django>=3.2.1\nRedis 7.2', 'Redis 7.2'],
+    ['Django   >=3.2.1, Redis 7.2', 'Redis 7.2'],
+  ])('keeps the package constraint in %s', async (version, other) => {
+    const { data, text } = await callTool(checkVersionsTool, {
+      items: [{ product: 'django', version }],
+    });
+    expect(data.results[0]?.outcome).toBe('ambiguous_cycle');
+    expect(text).toContain('A range or a list is not an installed version.');
+    if (other) expect(data.notice).toContain(other);
+    else expect(data.notice).toBeUndefined();
+  });
+
+  it('reports compact requirements without treating the bound as installed', async () => {
+    const { data, text } = await callTool(checkVersionsTool, {
+      items: [
+        { product: 'python', version: 'python>=3.8' },
+        { product: 'django', version: 'Django>=3.2,<4.0' },
+      ],
+    });
+    expect(data.results).toMatchObject([
+      { outcome: 'ambiguous_cycle', candidate_count: 8 },
+      { outcome: 'matched', cycle: { name: '3.2' }, behind_latest: 'unknown' },
+    ]);
+    expect(text).toContain('A range or a list is not an installed version.');
+    expect(text).toContain('**Candidates (8 of 8):**');
+    expect(text).toContain('**Cycle:** `3.2`');
+    expect(text).toContain('**Behind latest:** unknown');
+  });
+
   it('still answers on standard support when every candidate has lost it', async () => {
     const home = await checkOne('Windows 10 Home');
     expect(home).toMatchObject({
@@ -352,6 +442,27 @@ describe('several cycles fit', () => {
 });
 
 describe('an item that lists several products', () => {
+  it('keeps version output separate from a second product in the same item', async () => {
+    const { data, text } = await callTool(checkVersionsTool, {
+      items: [
+        { product: 'httpd', version: 'Server version: Apache/2.4.37 (Red Hat Enterprise Linux)' },
+        { product: 'django', version: 'django v3.2.25\n└── sqlparse v0.5.1' },
+        { product: 'react', version: '└─ react@npm:17.0.2\n   └─ Version: 17.0.2' },
+        {
+          product: 'mongodb',
+          version: 'db version v4.4.6\nBuild Info: {\n  "modules": []\n}\nBuild Tools 2022',
+        },
+      ],
+    });
+    const cycles = ['2.4', '3.2', '17', '4.4'];
+    expect(data.results.map(({ cycle }) => cycle?.name)).toEqual(cycles);
+    for (const cycle of cycles) expect(text).toContain(`**Cycle:** \`${cycle}\``);
+    expect(data.notice).toBe(
+      'Each item is read as one product. These parts of items were not checked: item 3: "Build Tools 2022". Send every product among them as an item of its own.',
+    );
+    expect(text).toContain('were not checked: item 3: "Build Tools 2022"');
+  });
+
   it('is answered for the first, with a notice that names the others', async () => {
     const { data, text } = await callTool(checkVersionsTool, {
       items: ['nginx', 'PostgreSQL 14 and Redis 6', 'MySQL 5.7 / PHP 7.4'] as never,

@@ -17,13 +17,13 @@ import { nearestCycles, placeCycles } from './cycle-numbers.js';
 import { findModel } from './find-model.js';
 import { findRuntime } from './find-runtime.js';
 import { findLeadingAppleHardwareId } from './list-parts.js';
-import { startsWithNumbers, words } from './normalize.js';
+import { numericParts, startsWithNumbers, words } from './normalize.js';
 import { findDistribution, findNamedProduct, orOtherProduct } from './other-product.js';
 import { FLOATING_WORDS, QUALIFIERS, WINDOWS_FAMILY } from './resolver-tables.js';
 import type { CycleHit } from './resolver-types.js';
 import { SpelledText, VersionText } from './spelled-text.js';
 import { findInRange } from './version-range.js';
-import { type LocatedToken, readVersionTokens, scanNpmPackages } from './version-token.js';
+import { type LocatedToken, readVersionTokens, scanPackages } from './version-token.js';
 import { findWindowsCycle } from './windows-cycles.js';
 
 /** Longest product name looked for in front of a version, in words. */
@@ -43,8 +43,8 @@ export function findCycleIn(
   if (version.text.trim() === '') return onlyCycle(product);
   const hardwareId = findLeadingAppleHardwareId(version.text);
   if (hardwareId) return { kind: 'none', nearest: [], hardwareId };
-  const npm = findNpmPackageCycle(index, product, version.text);
-  if (npm) return npm;
+  const installed = findInstalledCycles(index, product, version);
+  if (installed) return installed;
   const { readable } = version;
   const { text } = readable;
   // The signs of a range are lost on every later rule, which would read one of its ends.
@@ -106,30 +106,65 @@ function onlyCycle(product: Product): CycleHit {
     : { kind: 'version_needed' };
 }
 
-/** Resolves `npm list`, `yarn list`, or standalone `<pkg>@<version>` entries via `product.terms.npmPackages`. */
-function findNpmPackageCycle(
+/** Get-ExchangeServer reports a cumulative update for each server, omitting security and hotfix updates. */
+const EXCHANGE_DISPLAY = /(?:^|\s)(\d+\.\d+) ?\(build (\d+\.\d+)\)/g;
+
+/** Trees and server inventories can name several installations. No one of them speaks for the others. */
+function findInstalledCycles(
   index: SnapshotIndex,
   product: Product,
-  text: string,
+  version: VersionText,
 ): CycleHit | undefined {
-  const scanned = scanNpmPackages(product, text);
+  if (product.name === 'msexchange') {
+    const builds = Array.from(
+      version.readable.text.matchAll(EXCHANGE_DISPLAY),
+      ([, branch, build]) => `${branch}.${build}`,
+    );
+    if (builds.length > 0) {
+      const other = findNamedProduct(index, product, version.readable.words, 'start');
+      if (other) return elsewhere(other);
+      // Use the display build for cycle lookup only. The original branch stays too coarse to compare patches.
+      return combineInstalls(product, [...new Set(builds)], (value) => {
+        const numbers = numericParts(value);
+        return (
+          findByBuild(product, product.cycles, numbers, BRANCH_COMPONENTS) ?? {
+            kind: 'none',
+            nearest: findNearest(product, numbers),
+          }
+        );
+      });
+    }
+  }
+  const scanned = scanPackages(product, version.text);
   if (!scanned) return;
   if (scanned.kind === 'standalone') {
     if (scanned.matched) return findCycle(index, product, scanned.version);
     const [other, ...extra] = index.purl.get(`pkg:npm/${scanned.pkg}`) ?? [];
     return elsewhere(other && extra.length === 0 && other !== product ? other : undefined);
   }
-  const [first, ...more] = scanned.versions;
+  return combineInstalls(product, scanned.versions, (value) => findCycle(index, product, value));
+}
+
+function combineInstalls(
+  product: Product,
+  versions: readonly string[],
+  read: (value: string) => CycleHit,
+): CycleHit {
+  const [first, ...more] = versions;
   if (!first) return { kind: 'version_needed' };
-  if (more.length === 0) return findCycle(index, product, first);
-  const hits = scanned.versions.map((ver) => findCycle(index, product, ver));
-  const allowed = new Set(hits.flatMap(cyclesOf));
-  const cycles = product.cycles.filter((cycle) => allowed.has(cycle));
-  if (cycles.length === 0) return hits[0] ?? { kind: 'version_needed' };
-  const [only, ...rest] = cycles;
-  return rest.length === 0 && only && hits.every(findsCycle)
-    ? matched(only, 'version')
-    : { kind: 'ambiguous', cycles };
+  if (more.length === 0) return read(first);
+  const allowed = new Set<Cycle>();
+  const unmatchedVersions: string[] = [];
+  for (const value of versions) {
+    const hit = read(value);
+    if (!findsCycle(hit)) unmatchedVersions.push(value);
+    for (const cycle of cyclesOf(hit)) allowed.add(cycle);
+  }
+  if (unmatchedVersions.length) return { kind: 'none', nearest: [], unmatchedVersions };
+  return fromCandidates(
+    product.cycles.filter((cycle) => allowed.has(cycle)),
+    'version',
+  );
 }
 
 /* ---------- names ---------- */
@@ -387,7 +422,7 @@ function findByToken(
     findByPrefix(product, token, spoken) ??
     findByLabelNumber(product, token, spoken) ??
     findBySoftwareNumber(product, token) ??
-    findByBuild(product, product.cycles, token, BRANCH_COMPONENTS) ??
+    findByBuild(product, product.cycles, token.numbers, BRANCH_COMPONENTS) ??
     findByBranch(product, token, spoken) ??
     findCoarser(product, token) ??
     findUnfinished(product, text) ??
@@ -505,7 +540,7 @@ function chooseVariant(
   }
 
   if (token.numbers.length > numberLength) {
-    const byBuild = findByBuild(product, group, token, numberLength);
+    const byBuild = findByBuild(product, group, token.numbers, numberLength);
     if (byBuild) return byBuild;
   }
   const [plain, ...otherPlain] = group.filter((cycle) => cycle.keys.suffix.length === 0);
@@ -533,7 +568,7 @@ function variantWords({ keys }: Cycle): string[] {
 function findByBuild(
   product: Product,
   cycles: readonly Cycle[],
-  { numbers }: LocatedToken,
+  numbers: readonly number[],
   branchComponents: number,
 ): CycleHit | undefined {
   if (!isBuild(product, numbers) || numbers.length === BRANCH_COMPONENTS) return;

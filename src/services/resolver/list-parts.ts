@@ -42,6 +42,41 @@ const LEADING_APPLE_HARDWARE_ID = new RegExp(`^(?<token>${APPLE_HARDWARE_PATTERN
 
 const EMPTY_SET: ReadonlySet<number> = new Set();
 
+/** A distribution's extras select dependencies, not another release of the distribution. */
+const REQUIREMENT =
+  /^([\w.-]+)(?:[ \t]*\[[\w., \t-]*\])?[ \t]*(\([ \t]*)?(?=(?:[<>~]=?|~>|!=|[≥≤^]|===?)[ \t]*v?\d)/i;
+
+/** Environment markers qualify a requirement. They never identify a second installed product. */
+const ENVIRONMENT_MARKER =
+  /;[ \t(]*(?:python_(?:full_)?version|os_name|sys_platform|platform_(?:release|system|version|machine|python_implementation)|implementation_(?:name|version)|extras?|dependency_groups|["'][^"'\r\n]*["'])[ \t]*(?:[<>=!~]|(?:not )?in\b)[^,;\r\n]*/gi;
+
+function withoutMarkers(text: string): string {
+  if (!text.includes(';') || !REQUIREMENT.test(text)) return text;
+  return text.replace(ENVIRONMENT_MARKER, '');
+}
+
+/**
+ * A second requirement or inventory item must not turn the first one's bound into a patch.
+ * Read it before folding line breaks. The notice still gets the original list.
+ */
+export function firstRequirement(text: string): string {
+  const prefix = REQUIREMENT.exec(text);
+  const name = prefix?.[1];
+  if (!name) return text;
+  const parenthesis = prefix[2];
+  const [first, next] = splitList(text);
+  const separate =
+    next &&
+    !next.link &&
+    /^[a-z@]/i.test(next.text) &&
+    REQUIREMENT.exec(next.text)?.[1]?.toLowerCase() !== name.toLowerCase();
+  const item = separate && first ? first.text : withoutMarkers(text);
+  if (!parenthesis && !prefix[0].includes('[')) return item;
+  const value = item.replace(REQUIREMENT, '').trimEnd();
+  if (parenthesis && !value.endsWith(')')) return text;
+  return `${name}${parenthesis ? value.slice(0, -1) : value}`;
+}
+
 /**
  * Reads an Apple hardware identifier (`iPhone11,2`, `Mac14,2`) at the start of `text`, with an
  * optional `Apple` or CLI label (`Model Identifier: Mac14,2`, `hw.model: Mac14,2`).
@@ -86,7 +121,7 @@ const BRACKETS: ReadonlyMap<string, string> = new Map([
  * (`Mac14,2`, `iPhone11,2`) stay joined.
  */
 export function splitList(text: string): ListPart[] {
-  const [listed = ''] = text.split(LEGAL_TEXT, 1);
+  const [listed = ''] = withoutMarkers(text).split(LEGAL_TEXT, 1);
   const lines = listed
     .replace(/[^\S\n\r]+/g, ' ')
     .replace(/ ?[\n\r][\n\r ]*/g, '\n')

@@ -64,6 +64,12 @@ describe('the catalog in memory', () => {
 });
 
 describe('identifier indexes', () => {
+  it('indexes PyPI distribution names independently of npm packages and product aliases', () => {
+    expect(productNamed('django').terms.pypiPackages).toEqual(['django']);
+    expect(productNamed('plone').terms.pypiPackages).toEqual(['plone', 'products-cmfplone']);
+    expect(productNamed('mongodb').terms.pypiPackages).toEqual([]);
+  });
+
   it.each([
     ['cpe', 'redhat:ansible', ['ansible-core', 'ansible']],
     ['cpe', 'varnish_cache_project:varnish_cache', ['varnish', 'vinyl-cache']],

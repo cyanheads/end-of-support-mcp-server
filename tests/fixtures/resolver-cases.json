@@ -4366,5 +4366,78 @@
   {
     "product": "Oracle Java SE 8",
     "expect": { "outcome": "matched", "product": "oracle-jdk", "cycle": "8" }
+  },
+  {
+    "product": "python",
+    "version": "python>=3.8",
+    "expect": { "outcome": "ambiguous_cycle", "product": "python" }
+  },
+  {
+    "product": "django",
+    "version": "Django>=3.2,<4.0",
+    "expect": { "outcome": "matched", "product": "django", "cycle": "3.2" }
+  },
+  {
+    "product": "httpd",
+    "version": "Server version: Apache/2.4.37 (Red Hat Enterprise Linux)",
+    "expect": { "outcome": "matched", "product": "apache-http-server", "cycle": "2.4" }
+  },
+  {
+    "product": "postgresql",
+    "version": "14.9 (Red Hat Enterprise Linux 8.8)",
+    "expect": { "outcome": "matched", "product": "postgresql", "cycle": "14" }
+  },
+  {
+    "product": "mattermost",
+    "version": "Version: 7.8.0\nBuild Number: 7.8.0\nBuild Enterprise Ready: true",
+    "expect": { "outcome": "matched", "product": "mattermost", "cycle": "7.8" }
+  },
+  {
+    "product": "Exchange Server",
+    "version": "2016 Enterprise",
+    "expect": { "outcome": "matched", "product": "msexchange", "cycle": "2016" }
+  },
+  {
+    "product": "Exchange Server",
+    "version": "Edition : Enterprise\nAdminDisplayVersion : Version 15.2 (Build 1748.10)",
+    "expect": { "outcome": "matched", "product": "msexchange", "cycle": "2019" }
+  },
+  {
+    "product": "HAProxy",
+    "version": "2.8 Enterprise (Red Hat Enterprise Linux)",
+    "expect": { "outcome": "product_not_found" }
+  },
+  {
+    "product": "django",
+    "version": "Django==3.2.25\n├── asgiref [required: >=3.3.2,<4, installed: 3.8.1]\n└── sqlparse [required: >=0.2.2, installed: 0.5.1]",
+    "expect": { "outcome": "matched", "product": "django", "cycle": "3.2" }
+  },
+  {
+    "product": "django",
+    "version": "django v3.2.25\n└── sqlparse v0.5.1",
+    "expect": { "outcome": "matched", "product": "django", "cycle": "3.2" }
+  },
+  {
+    "product": "react",
+    "version": "└─ react@npm:17.0.2\n   └─ Version: 17.0.2",
+    "expect": { "outcome": "matched", "product": "react", "cycle": "17" }
+  },
+  {
+    "product": "mongodb",
+    "version": "shop@4.0.0 /srv/shop\n└── mongodb@7.3.0",
+    "expect": { "outcome": "version_needed", "product": "mongodb" }
+  },
+  {
+    "product": "mongodb",
+    "version": "db version v4.4.6\nBuild Info: {\n    \"version\": \"4.4.6\",\n    \"modules\": []\n}",
+    "expect": { "outcome": "matched", "product": "mongodb", "cycle": "4.4" }
+  },
+  {
+    "product": "Windows 10 Pro 22H2, Update KB5034122",
+    "expect": { "outcome": "matched", "product": "windows", "cycle": "10-22h2" }
+  },
+  {
+    "product": "Android 13, Build TQ3A.230805.001",
+    "expect": { "outcome": "matched", "product": "android", "cycle": "13" }
   }
 ]
