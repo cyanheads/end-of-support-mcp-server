@@ -2,6 +2,10 @@
 
 All notable changes to this project. Each entry links to its full per-version file in [changelog/](changelog/).
 
+## [0.1.4](changelog/0.1.x/0.1.4.md) — 2026-12-25
+
+Version checks distinguish package requirements from installed releases in dependency trees and recognize Exchange Server builds.
+
 ## [0.1.3](changelog/0.1.x/0.1.3.md) — 2026-12-24
 
 Fixes resolver edge cases for manifest ranges, package trees, client/server outputs, device attributes, and Repology IDs, adds absent-catalog and Apple hardware ID miss guidance, and keeps ended matched cycles in lifecycle_get_product.
