@@ -1,6 +1,6 @@
 # end-of-support-mcp-server - Directory Structure
 
-Generated on: 2026-12-22 23:52:36
+Generated on: 2026-12-26 06:07:51
 
 ```text
 end-of-support-mcp-server/
@@ -193,6 +193,7 @@ end-of-support-mcp-server/
 │   │   │   ├── normalize.ts
 │   │   │   ├── os-release.ts
 │   │   │   ├── other-product.ts
+│   │   │   ├── package-tree.ts
 │   │   │   ├── product-hit.ts
 │   │   │   ├── read-cycle.ts
 │   │   │   ├── resolve.ts
