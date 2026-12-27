@@ -73,7 +73,7 @@ const SPOKEN: readonly RegExp[] = [
 
 /** Where a range can begin behind a product's name. */
 const BEGINNING =
-  /[<>=~^!≥≤]|(?<![\w.])v?\d|(?<!\w)(?:above|at (?:least|most)|before|below|between|from|later than|minimum|newer than|older than|prior to|since|under|up to) v?\d/i;
+  /[<>=~^!≥≤≠]|(?<![\w.])v?\d|(?<!\w)(?:above|at (?:least|most)|before|below|between|from|later than|minimum|newer than|older than|prior to|since|under|up to) v?\d/i;
 
 /** An entry of a manifest file: `"node": ">=18"`, `Django = ">=3.2"`, `node: '>=14'`. */
 const MANIFEST_ENTRY =
@@ -175,7 +175,8 @@ export function findInRange(
   raw = text,
 ): CycleHit | undefined {
   if (findLeadingAppleHardwareId(raw) || (raw !== text && findLeadingAppleHardwareId(text))) return;
-  const source = readManifestRange(product, raw) ?? text;
+  // `text` has already been NFD-folded (turning `≠` into `=`), so prefer `raw` when it carries `≠`.
+  const source = readManifestRange(product, raw) ?? (raw.includes('≠') ? raw : text);
   const own = plain(source, product.terms.nameWords);
   const range = readAlternatives(own) ?? readDashedRange(product, own);
   if (!range || product.cycles.some(({ name }) => name === text)) return;
@@ -267,7 +268,7 @@ function isPartialOverlap(a: Entry, b: Entry): boolean {
 }
 
 /** Assignment or the start of a comparison immediately after a requirement name. */
-const REQUIREMENT_SEPARATOR = /[:=<>~^!≥≤]/;
+const REQUIREMENT_SEPARATOR = /[:=<>~^!≥≤≠]/;
 
 interface ManifestEntry {
   readonly key: string;
@@ -349,7 +350,7 @@ function parseManifestEntries(text: string): ManifestEntry[] | undefined {
       key = readQuoted();
     } else {
       const start = i;
-      while (i < len && !/[\s:=<>~^!≥≤,{}"';#]/.test(trimmed[i] ?? '')) i++;
+      while (i < len && !/[\s:=<>~^!≥≤≠,{}"';#]/.test(trimmed[i] ?? '')) i++;
       if (i > start) key = trimmed.slice(start, i);
     }
     if (!key) return;
@@ -434,7 +435,8 @@ function matchesProductKey(product: Product, key: string): boolean {
 
 /** Folds the text, writes its words as signs, and drops the product's own name and its qualifiers. */
 function plain(text: string, ownWords: ReadonlySet<string> = new Set()): string {
-  const signed = fold(text)
+  // Replace ≠ before fold(): NFD decomposes U+2260 into '=' + U+0338, which stripping marks would turn into '='.
+  const signed = fold(text.replaceAll('≠', '!='))
     .replaceAll('≥', '>=')
     .replaceAll('≤', '<=')
     .replace(/ ?[–—] ?/g, ' - ')

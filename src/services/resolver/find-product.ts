@@ -75,7 +75,7 @@ const MAX_NAME_WORDS = 5;
 const MAX_VENDOR_PRODUCTS = 12;
 
 /** A part of a name, up to a space or to a sign that can stand in front of a version. */
-const NAME_PIECE = /[^\s,;:/()<>=~^!|&–—-]+/g;
+const NAME_PIECE = /[^\s,;:/()<>=~^!≥≤≠|&–—-]+/g;
 
 const IMAGE_TAG = /^\w[\w.-]*$/;
 

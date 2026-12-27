@@ -44,11 +44,11 @@ const EMPTY_SET: ReadonlySet<number> = new Set();
 
 /** A distribution's extras select dependencies, not another release of the distribution. */
 const REQUIREMENT =
-  /^([\w.-]+)(?:[ \t]*\[[\w., \t-]*\])?[ \t]*(\([ \t]*)?(?=(?:[<>~]=?|~>|!=|[≥≤^]|===?)[ \t]*v?\d)/i;
+  /^([\w.-]+)(?:[ \t]*\[[\w., \t-]*\])?[ \t]*(\([ \t]*)?(?=(?:[<>~]=?|~>|!=|[≥≤≠^]|===?)[ \t]*v?\d)/i;
 
 /** Environment markers qualify a requirement. They never identify a second installed product. */
 const ENVIRONMENT_MARKER =
-  /;[ \t(]*(?:python_(?:full_)?version|os_name|sys_platform|platform_(?:release|system|version|machine|python_implementation)|implementation_(?:name|version)|extras?|dependency_groups|["'][^"'\r\n]*["'])[ \t]*(?:[<>=!~]|(?:not )?in\b)[^,;\r\n]*/gi;
+  /;[ \t(]*(?:python_(?:full_)?version|os_name|sys_platform|platform_(?:release|system|version|machine|python_implementation)|implementation_(?:name|version)|extras?|dependency_groups|["'][^"'\r\n]*["'])[ \t]*(?:[<>=!~≠]|(?:not )?in\b)[^,;\r\n]*/gi;
 
 function withoutMarkers(text: string): string {
   if (!text.includes(';') || !REQUIREMENT.test(text)) return text;
@@ -98,7 +98,7 @@ export function findLeadingAppleHardwareId(text: string): HardwareIdentifier | u
  * `PHP 7.4/MySQL 5.7`. Expects single spaces.
  */
 const SEPARATOR =
-  /\n| ?[,;] ?(?![ <>=~^!])| (?<link>and|with|[&+/|]) |(?<=\d)\/(?=[a-z][\w.+-]*(?: [a-z][\w.+-]*){0,3} v?\d)/gi;
+  /\n| ?[,;] ?(?![ <>=~^!≥≤≠])| (?<link>and|with|[&+/|]) |(?<=\d)\/(?=[a-z][\w.+-]*(?: [a-z][\w.+-]*){0,3} v?\d)/gi;
 
 /** Where a command goes on with legal text. Nothing behind it is about a version. */
 const LEGAL_TEXT = /©|\(c\) ?(?:(?:19|20)\d\d|microsoft)|\bcopyright\b|\ball rights reserved\b/i;

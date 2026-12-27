@@ -154,12 +154,41 @@ describe('a version text that allows several releases', () => {
     ['python', 'PYTHON<=3.13,>=3.11', python(11, 13)],
     ['python', 'python~=3.12', python(12, 15)],
     ['python', 'python!=3.9.*,>=3.8,<3.12', ['3.11', '3.10', '3.8']],
+    ['python', 'python≠3.8.*,>=3.7,<3.11', ['3.10', '3.9', '3.7']],
+    ['python', 'python>=3.7,≠3.8.*,<3.11', ['3.10', '3.9', '3.7']],
     ['python', 'python>=3.11,<3.13 # supported', python(11, 12)],
     ['typo3', 'typo3>=13', ['14', '13']],
     ['nestjs', '@nestjs/core>=10,<12', ['11', '10']],
   ])('preserves the operator after the name in %s %s', (product, version, cycles) => {
     expect(outline(product, version)).toEqual({ outcome: 'ambiguous_cycle', product, cycles });
     expect(resolveText(product, version)).toMatchObject({ isRange: true });
+  });
+
+  it('treats Unicode ≠ like != in version ranges behind the name and alone', () => {
+    const py = outline('python ≠3.8.*');
+    expect(py.outcome).toBe('ambiguous_cycle');
+    expect(py.product).toBe('python');
+    expect(py.cycles).not.toContain('3.8');
+    expect(py.cycles).toEqual(expect.arrayContaining(['3.7', '3.9', '3.15']));
+
+    const pyJoined = outline('python≠3.8.*');
+    expect(pyJoined).toEqual(py);
+
+    const django = outline('Django ≠4.2.*');
+    expect(django.outcome).toBe('ambiguous_cycle');
+    expect(django.product).toBe('django');
+    expect(django.cycles).not.toContain('4.2');
+    expect(django.cycles).toEqual(expect.arrayContaining(['4.1', '5.0']));
+
+    const node = outline('nodejs ≠18.x');
+    expect(node.outcome).toBe('ambiguous_cycle');
+    expect(node.product).toBe('nodejs');
+    expect(node.cycles).not.toContain('18');
+    expect(node.cycles).toEqual(expect.arrayContaining(['16', '20']));
+
+    const nonWildcard = outline('django', 'Django≠3.2');
+    expect(nonWildcard.outcome).toBe('ambiguous_cycle');
+    expect(nonWildcard.cycles).toEqual(expect.arrayContaining(['3.2', '4.0', '6.1']));
   });
 
   it('keeps other patches in the cycle of an excluded version', () => {
