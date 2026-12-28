@@ -54,3 +54,13 @@ describe.each(LISTS)('%s', (_, definition, input, cap) => {
     expect(code).toBe(JsonRpcErrorCode.ValidationError);
   });
 });
+
+it('rejects 501 inventory items when clamping is disabled', async () => {
+  const { checkVersionsTool } = await import(
+    '@/mcp-server/tools/definitions/check-versions.tool.js'
+  );
+  const items = Array.from({ length: 501 }, () => 'node 20');
+  const failure = await failTool(checkVersionsTool, { items });
+  expect(failure.code).toBe(JsonRpcErrorCode.InvalidParams);
+  expect(failure.text).toContain('500');
+});

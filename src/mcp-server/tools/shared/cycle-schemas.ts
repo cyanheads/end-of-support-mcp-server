@@ -12,6 +12,7 @@ import {
   isLongTerm,
   PHASE_STATES,
   PHASES,
+  type PhaseSupport,
   readSupport,
   STATUSES,
 } from '@/services/lifecycle/support-status.js';
@@ -121,7 +122,11 @@ export type ProductCandidate = z.infer<typeof ProductCandidateSchema>;
 
 /** Points to a cycle, with its status on the check date. */
 export function toCycleRef(product: Product, cycle: Cycle, checkedOn: string): CycleRef {
-  const { standard, status } = readSupport(product, cycle, checkedOn);
+  return cycleRefFromSupport(cycle, readSupport(product, cycle, checkedOn));
+}
+
+/** Reuses the support read for a related system's extended phase. */
+export function cycleRefFromSupport(cycle: Cycle, { standard, status }: CycleSupport): CycleRef {
   return {
     name: cycle.name,
     label: cycle.label,
@@ -133,14 +138,33 @@ export function toCycleRef(product: Product, cycle: Cycle, checkedOn: string): C
 
 /** Lists the phases of a cycle. */
 export function toSupportPhases({ phases }: CycleSupport): SupportPhase[] {
-  return phases.map(({ dateStatus, daysLeft, label, phase, state, until }) => ({
+  return phases.map(toSupportPhase);
+}
+
+/** An extension offered for this release, including one that has already ended. */
+export function toExtension({ phases }: CycleSupport): SupportPhase | undefined {
+  const extension = phases.find(
+    ({ phase, state }) => phase === 'extended' && state !== 'not_offered',
+  );
+  return extension && toSupportPhase(extension);
+}
+
+function toSupportPhase({
+  dateStatus,
+  daysLeft,
+  label,
+  phase,
+  state,
+  until,
+}: PhaseSupport): SupportPhase {
+  return {
     phase,
     label,
     state,
     until,
     date_status: dateStatus,
     days_left: daysLeft,
-  }));
+  };
 }
 
 /** The newest patch, or null when the source records none. */

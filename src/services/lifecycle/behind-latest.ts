@@ -50,6 +50,16 @@ export function compareWithLatest(
   const text = contract(version);
   const current = readInstalled(installed, text);
   if (PRERELEASE.test(current.tail)) return 'unknown';
+  // The resolver strips image variants at the first hyphen, including a possible prerelease.
+  if (source.kind === 'image' && source.tag) {
+    const start = source.tag.startsWith('v') ? 1 : 0;
+    if (
+      source.tag.startsWith(installed.text, start) &&
+      PRERELEASE.test(source.tag.slice(start + installed.text.length))
+    ) {
+      return 'unknown';
+    }
+  }
   const latest = readVersion(cycle.latest.name);
   if (latest.numbers.length === 0) return 'unknown';
 

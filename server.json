@@ -23,7 +23,7 @@
       "environmentVariables": [
         {
           "name": "LIFECYCLE_CLAMP_LIMITS",
-          "description": "When false, a limit above a tool's cap is rejected instead of lowered to the cap.",
+          "description": "When false, reject oversized page limits and inventories over 500. Otherwise lower limits and check the first 500 of up to 5,000 items with a notice.",
           "format": "boolean",
           "isRequired": false,
           "default": "true"
@@ -83,7 +83,7 @@
         },
         {
           "name": "LIFECYCLE_CLAMP_LIMITS",
-          "description": "When false, a limit above a tool's cap is rejected instead of lowered to the cap.",
+          "description": "When false, reject oversized page limits and inventories over 500. Otherwise lower limits and check the first 500 of up to 5,000 items with a notice.",
           "format": "boolean",
           "isRequired": false,
           "default": "true"

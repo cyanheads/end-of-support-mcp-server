@@ -133,9 +133,9 @@ const MOVE_TO_TEXT = {
 
 const RELATION_TEXT: Record<Relation, string> = {
   packaged_by:
-    "The version is a distribution's package or kernel build. The distribution backports fixes, so its dates decide.",
+    "The version is a distribution's package or kernel build. The distribution backports fixes, so its dates decide. Check related for the standard deadline and any extended phase. An extension does not establish enrollment.",
   installed_on:
-    'The text names the system the software runs on. That does not prove where the software came from.',
+    'The text names the system the software runs on. That does not prove where the software came from. Use the system’s standard and extended dates for packages it supplies.',
   base_image: 'The tag of the container image names the system inside it.',
   runs_os: 'The newest system version an iPhone, iPad, or Apple Watch runs.',
 };
@@ -146,22 +146,24 @@ const MATCHING_RULES = {
   'both fields':
     'version is read together with the version text in product. When the two name different releases, the result is ambiguous.',
   images:
-    'In repository:tag, the number before the first hyphen is the version, and a system named in the tag becomes base_image. A repository in an unknown namespace is not matched by its last word.',
+    'In repository:tag, a leading version identifies the release. A prerelease marker on that version makes behind_latest unknown. A system named in the tag becomes base_image. A repository in an unknown namespace is not matched by its last word.',
   'ranges and lists':
-    'A range such as >=18 or ^3.9, or a list such as 20.04, 22.04, stands for every release it allows. It is no installed version, so it matches only when one release is left, and behind_latest stays unknown.',
+    'A range such as >=18, ^3.9 or ≠3.8.* (the same as !=3.8.*), or a list such as 20.04, 22.04, stands for every release it allows. It is no installed version, so it matches only when one release is left, and behind_latest stays unknown.',
   'several products':
     'Each item is read as one product. In PostgreSQL 14, Redis 6, Adobe Reader only the first is checked, and notice names the parts left over, whether or not the catalog has them.',
   'CPE and purl':
     'Looked up as identifiers, with the version they carry. A purl from a language registry never matches by name: pkg:npm/openssl is not OpenSSL.',
+  vendors:
+    'A vendor name with or without a number can match more than one product. A brand alone does not select its devices when the vendor also has software. Use tag to search or list the whole portfolio (amazon for AWS). An exact product name or alias takes priority.',
   Java: 'java, jdk, and openjdk stand for every vendor, each with its own dates. The whole output of java -version names the vendor.',
   Windows:
     'Home and Pro have earlier dates than Enterprise and Education. The line winver shows, a release such as 23H2, or a build number narrows the answer.',
   devices:
     "Model words in any order, with a brand or family word such as Galaxy or iPhone. Storage sizes, colors, case materials, connection words (Wi-Fi, GPS, Cellular) when not part of the product's model names, and words such as phone are ignored. Regulatory codes such as SM-G991B and Apple hardware identifiers such as iPhone11,2 or Mac14,2 are not in the data.",
   'AI models':
-    "Model IDs of the provider's own API, with or without the snapshot date. IDs in a cloud platform's form are not matched, because the platform sets its own dates.",
+    "Model IDs of the provider's own API, with or without a listed snapshot date. A cycle name takes priority over a listed alias. A shared alias can identify several cycles. Search and cycle_filter try a whole alias when words find nothing. IDs in a cloud platform's form are not matched, because the platform sets its own dates.",
   'systems in the text':
-    'on, from, under, or in before an operating system makes it installed_on, as in OpenSSL 1.1.1k on RHEL 8.10. So does its name with a release right after a version or a device, as in iPhone 12 iOS 18.',
+    'on, from, under, or in before an operating system makes it installed_on, as in OpenSSL 1.1.1k on RHEL 8.10. So does its name with a release right after a version or a device, as in iPhone 12 iOS 18. In iPhone iOS 17, the system is known but the model is still needed.',
 };
 
 const MAKER_ONLY = "Not in the catalog. Check the maker's own support pages.";
@@ -378,7 +380,7 @@ function describeIdentifiers(products: readonly Product[]): ReferenceEntry[] {
     ),
     entry(
       'repology',
-      'Repology project names, returned by lifecycle_get_product with include_identifiers true. Names of the form prefix:name (such as python:django) are looked up as product input; bare names are not.',
+      'Repology project names, returned by lifecycle_get_product with include_identifiers true. Use a listed prefix:name as the product input, with an optional version after a space (python:django 3.2.25). Bare project names are not indexed as Repology IDs. The search identifier filter takes only CPEs and purls.',
       countOf('repology'),
     ),
   ];

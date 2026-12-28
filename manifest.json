@@ -37,7 +37,7 @@
     "lifecycle_clamp_limits": {
       "type": "boolean",
       "title": "Lower large limits",
-      "description": "Lower a limit above a tool's cap to the cap, with a notice. Turn off to reject it instead.",
+      "description": "Lower oversized page limits and check the first 500 of up to 5,000 inventory items with a notice. Turn off to reject oversized limits and inventories over 500.",
       "required": false,
       "default": true
     }

@@ -343,6 +343,81 @@ describe('order and paging', () => {
 });
 
 describe('products', () => {
+  it('reports current extensions independently of the event window and page', async () => {
+    const products = [
+      'RDS for PostgreSQL 13',
+      'RDS for MySQL 8.0.44',
+      'Windows 10 Home 22H2',
+      'Lambda nodejs20.x',
+      'Node.js 20',
+      'postgresql 13 rds',
+    ];
+    for (const offset of [0, 1]) {
+      const { data, text } = await callTool(listExpiringTool, {
+        products,
+        from: '2027-01-01',
+        to: '2027-12-31',
+        phases: ['standard', 'extended'],
+        limit: 1,
+        offset,
+      });
+      expect(data.total).toBe(1);
+      expect(data.events).toHaveLength(1 - offset);
+      expect(data.undated).toEqual([{ product: 'nodejs', cycles: ['20'] }]);
+      expect(data.scope?.map((row) => row.current_extension?.until)).toEqual([
+        '2029-02-28',
+        '2029-07-31',
+        '2028-10-10',
+        '2027-08-31',
+        null,
+        '2029-02-28',
+      ]);
+      expect(data.scope?.[4]?.current_extension).toMatchObject({
+        date_status: 'not_published',
+        days_left: null,
+      });
+      expect(data.notes?.map((n) => n.product)).toEqual([
+        'amazon-rds-mysql',
+        'amazon-rds-postgresql',
+        'aws-lambda',
+        'windows',
+      ]);
+      expect(text).toContain('extended (Deprecated Support): in_effect');
+      expect(text).toContain('for organizations');
+      expect(text).toContain('no date (not_published)');
+    }
+  });
+
+  it('leaves generic, ambiguous and excluded entries alone', async () => {
+    const data = await list({
+      products: ['EKS', 'Windows 10', 'Java 17', 'EKS 1.34', 'Windows 10 Home 22H2'],
+      tag: 'microsoft',
+      from: '2027-01-01',
+      to: '2027-01-01',
+    });
+    expect(data.events).toEqual([]);
+    expect(data.scope?.map((row) => row.current_extension?.until)).toEqual([
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      '2028-10-10',
+    ]);
+    expect(data.notes?.map((n) => n.product)).toEqual(['windows']);
+    expect(data.notice).toContain('amazon-eks');
+  });
+
+  it('keeps per-input counts when aliases cover the same cycle', async () => {
+    const { scope, total } = await list({
+      products: ['postgresql 13 rds', 'RDS for PostgreSQL 13'],
+      phases: ['extended'],
+      from: '2029-01-01',
+      to: '2029-12-31',
+    });
+    expect(total).toBe(1);
+    expect(scope?.map(({ event_count }) => event_count)).toEqual([1, 1]);
+  });
+
   it('narrow the list to the versions sent, and say how each was read', async () => {
     const { events, scope } = await list({
       products: ['EKS 1.34', 'EKS 1.35'],
@@ -356,6 +431,14 @@ describe('products', () => {
         products: ['amazon-eks'],
         cycles: ['1.34'],
         status: 'extended_only',
+        current_extension: {
+          phase: 'extended',
+          label: 'Extended Support',
+          state: 'in_effect',
+          until: '2027-12-02',
+          date_status: 'published',
+          days_left: 345,
+        },
         event_count: 0,
       },
       {
@@ -619,6 +702,19 @@ describe('the notice', () => {
     const { events, notice } = await list({ products: ['EKS'], to: '2027-12-31', offset: 3 });
     expect(events).toEqual([]);
     expect(notice).toBe('offset 3 is past the last of 3 events. Start again at offset 0.');
+  });
+
+  it('distinguishes family-wide dates from a named operating system', async () => {
+    const { data, text } = await callTool(listExpiringTool, { products: ['iPhone iOS 17'] });
+    expect(data.scope).toEqual([expect.objectContaining({ products: ['iphone'] })]);
+    expect(data.scope?.[0]).not.toHaveProperty('cycles');
+    expect(data.notice).toContain('whole device family');
+    expect(text).toContain('iOS 17');
+    expect(text).not.toContain("A distribution's packages");
+    const together = await list({ products: ['iPhone iOS 17', 'iOS 17'] });
+    expect(together.notice).not.toContain('whose dates are not listed');
+    const excluded = await list({ products: ['iPhone iOS 17'], category: 'os' });
+    expect(excluded.notice).not.toContain('whole device family');
   });
 
   it('names the systems whose dates are not listed', async () => {

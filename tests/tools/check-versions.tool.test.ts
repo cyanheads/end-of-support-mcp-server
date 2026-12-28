@@ -198,6 +198,14 @@ describe('a matched item', () => {
         product: 'rhel',
         product_label: 'Red Hat Enterprise Linux',
         cycle: expect.objectContaining({ name: '9' }),
+        extended: {
+          phase: 'extended',
+          label: 'Extended Life Cycle Support',
+          state: 'upcoming',
+          until: '2036-05-31',
+          date_status: 'published',
+          days_left: 3448,
+        },
         note: expect.stringContaining('AlmaLinux'),
       },
     ]);
@@ -887,14 +895,56 @@ describe('the shape of items', () => {
   });
 
   it('takes 500 items', async () => {
-    const { results } = await check(...Array.from({ length: 500 }, () => 'node 20'));
+    const { results, ...meta } = await check(...Array.from({ length: 500 }, () => 'node 20'));
     expect(results).toHaveLength(500);
     expect(results.at(-1)).toMatchObject({ index: 499, outcome: 'matched' });
+    expect(meta).not.toHaveProperty('not_checked');
+    expect(meta.notice).toBeUndefined();
+  });
+
+  it.each([501, 5_000])(
+    'validates %i items and accounts for only the first 500',
+    async (length) => {
+      const items = Array.from({ length }, (_, index) => ({
+        product: index >= 500 ? 'EKS 1.35' : index % 2 ? 'ubuntu 22.04' : 'nodejs 20',
+      }));
+      const { data, text } = await callTool(checkVersionsTool, { items });
+      expect(data.results.map(({ input }) => input)).toEqual(items.slice(0, 500));
+      expect(data.products.map(({ name }) => name)).toEqual(['nodejs', 'ubuntu']);
+      expect(data.outcome_counts.matched).toBe(500);
+      expect(Object.values(data.status_counts).reduce((a, b) => a + b)).toBe(500);
+      expect(data.not_checked).toEqual({ from_index: 500, count: length - 500 });
+      expect(data.notice).toContain('another call');
+      expect(text).toContain(`from_index 500, count ${length - 500}`);
+      expect(text).toContain('another call');
+      expect(text).not.toContain('EKS 1.35');
+      expect(JSON.stringify(data)).not.toContain('EKS 1.35');
+    },
+  );
+
+  it('validates even the last unchecked item', async () => {
+    const items = [...Array.from({ length: 4_999 }, () => 'node 20'), { product: ' ' }];
+    const failure = await failTool(checkVersionsTool, { items });
+    expect(failure.code).toBe(JsonRpcErrorCode.InvalidParams);
+    expect(failure.text).toContain('4999');
+  });
+
+  it('separates unchecked parts of an item from unchecked rows', async () => {
+    const items = Array.from({ length: 502 }, (_, i) => ({
+      product: i === 0 ? 'PostgreSQL 14, Redis 6' : i > 499 ? 'Windows 10 Home 22H2' : 'Zoom',
+    }));
+    const { data, text } = await callTool(checkVersionsTool, { items });
+    expect(data.notice).toContain('item 0: "Redis 6"');
+    expect(data.notice).toContain('zero-based index 500');
+    expect(data.notes.map(({ id }) => id)).not.toContain('product:windows');
+    expect(data.outcome_counts.product_not_found).toBe(499);
+    expect(text).toContain('Redis 6');
+    expect(text).not.toContain('Windows 10 Home 22H2');
   });
 
   it.each([
     ['no items', []],
-    ['501 items', Array.from({ length: 501 }, () => 'node 20')],
+    ['5,001 items', Array.from({ length: 5_001 }, () => 'node 20')],
     ['a blank product', ['   ']],
     ['a product over 300 characters', ['x'.repeat(301)]],
     ['a version over 1,000 characters', [{ product: 'node', version: '1'.repeat(1001) }]],

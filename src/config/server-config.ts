@@ -11,7 +11,9 @@ const ServerConfigSchema = z.object({
   clampLimits: z
     .stringbool()
     .default(true)
-    .describe('Lower a limit above the cap to the cap, with a notice, instead of rejecting it'),
+    .describe(
+      'Lower oversized page limits and check the first 500 of up to 5,000 inventory items with a notice. When false, reject oversized pages and inventories over 500.',
+    ),
 });
 
 /** The parsed server configuration. */

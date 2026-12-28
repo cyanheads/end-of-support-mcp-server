@@ -52,6 +52,26 @@ describe('numbers on the scale of the newest patch', () => {
 
 describe('what follows the number', () => {
   it.each([
+    'registry.k8s.io/kube-apiserver:v1.35.0-rc.1',
+    'quay.io/argoproj/argocd:v3.0.0-rc1',
+    'mcr.microsoft.com/dotnet/aspnet:11.0.0-preview.6-alpine3.24',
+    'python:3.15.3-rc.1',
+    'pkg:docker/python@3.15.3-rc.1',
+    'pkg:oci/python?tag=3.15.3-rc.1',
+  ])('keeps a prerelease marker in %s', (image) => {
+    expect(behind(image)).toBe('unknown');
+  });
+
+  it.each([
+    ['node:20.20.1-alpine3.19', 'yes'],
+    ['node:20.20.2-alpine3.19', 'no'],
+    ['python:3.15.3-slim-bookworm', 'no'],
+    ['python:3.15.3-alpine3.18-rc.1', 'no'],
+  ])('ignores the image variant in %s', (image, expected) => {
+    expect(behind(image)).toBe(expected);
+  });
+
+  it.each([
     ['an earlier letter', 'openssl', '1.1.1k', '1.1.1w', 'yes'],
     ['the same letter', 'openssl', '1.1.1w', '1.1.1w', 'no'],
     ['an earlier letter of another cycle', 'openssl', '1.0.2k', '1.0.2u', 'yes'],

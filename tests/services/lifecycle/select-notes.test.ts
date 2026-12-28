@@ -23,6 +23,11 @@ function noted(product: string, version?: string, checkedOn = TODAY) {
 }
 
 describe('extended support', () => {
+  it('keeps related eligibility separate from the primary status', () => {
+    expect(noted('Zoom on Windows 10 Home 22H2').notes).toEqual(['product:windows']);
+    expect(noted('Zoom on Windows').notes).toEqual([]);
+  });
+
   it.each([
     ['Debian 11', undefined],
     ['RHEL 7', undefined],

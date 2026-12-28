@@ -16,8 +16,10 @@ import {
 import {
   CycleRefSchema,
   productFields,
+  SupportPhaseSchema,
   statusSchema,
   toCycleRef,
+  toExtension,
 } from '@/mcp-server/tools/shared/cycle-schemas.js';
 import { explainUnresolved, nameCycle } from '@/mcp-server/tools/shared/guidance.js';
 import {
@@ -35,6 +37,7 @@ import {
   renderCycleRef,
   renderDays,
   renderPageLine,
+  renderSupportPhase,
 } from '@/mcp-server/tools/shared/render-lifecycle.js';
 import { metaFields, metaTrailer, readCatalog } from '@/mcp-server/tools/shared/response-meta.js';
 import { addDays, isCalendarDate } from '@/services/lifecycle/calendar-date.js';
@@ -56,6 +59,7 @@ import {
   type SupportScope,
 } from '@/services/lifecycle/support-scope.js';
 import { daysBetween, PHASES, readSupport } from '@/services/lifecycle/support-status.js';
+import { LINUX_TAG } from '@/services/resolver/resolver-tables.js';
 import { inCategory, withTag } from '@/services/resolver/search-catalog.js';
 import type { Cycle, SnapshotIndex } from '@/services/snapshot/snapshot-types.js';
 
@@ -122,6 +126,9 @@ const ScopeRowSchema = z
       .describe(
         'Status of those cycles on checked_on, when they agree. extended_only means standard support is already over.',
       ),
+    current_extension: SupportPhaseSchema.optional().describe(
+      'Extended phase in effect on checked_on for one included product and release in extended_only, even when its end is outside the window or the requested phases.',
+    ),
     event_count: z
       .number()
       .describe(
@@ -134,7 +141,7 @@ const ScopeRowSchema = z
 export const listExpiringTool = tool(TOOL, {
   title: 'List support that ends in a period',
   description:
-    'List support phases that end in a date window, soonest first, across the whole catalog, a list of products or installed versions, a category, or a vendor tag. Use it to plan upgrades and renewals. Defaults to standard support ending in the next 90 days, which is also when a release moves to extended support if it has any. Add the extended phase to see when that runs out. Past windows work too. It lists end dates, not current status: a release with none of the chosen phases ending inside the window is not listed, so check installed versions with lifecycle_check_versions as well. Releases with no published end date cannot appear and are counted in undated_count.',
+    'List support phases that end in a date window, soonest first, across the whole catalog, a list of products or installed versions, a category, or a vendor tag. Use it to plan upgrades and renewals. Defaults to standard support ending in the next 90 days. Add extended to list when extensions run out. Past windows work too. For installed versions, scope also shows current extensions even without an event. Check lifecycle_check_versions for all support dates. Phases without a published end date cannot produce events. See undated_count.',
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
 
   input: z.object({
@@ -155,7 +162,7 @@ export const listExpiringTool = tool(TOOL, {
       .max(MAX_PRODUCTS)
       .optional()
       .describe(
-        'Limit to these, each in any form lifecycle_check_versions accepts as product. A version narrows it to the releases it means ("EKS 1.35"); without one, every release counts.',
+        'Limit to these, each in any form lifecycle_check_versions accepts as product. A version narrows the releases ("EKS 1.35", "python:django 3.2.25"). Without one, every release counts. Send the OS separately from the device model for its own dates.',
       ),
     category: categoryInput,
     tag: tagInput,
@@ -171,7 +178,7 @@ export const listExpiringTool = tool(TOOL, {
       .array(
         z
           .object({
-            product: z.string().describe('Product name, as in events.'),
+            product: z.string().describe('Product name, as in events or scope.'),
             text: z.string().describe('What its phases and dates do and do not mean.'),
             url: z.string().nullable().describe('Page the note is based on.'),
           })
@@ -179,12 +186,14 @@ export const listExpiringTool = tool(TOOL, {
       )
       .optional()
       .describe(
-        'Products on this page whose dates mislead without context, such as who can get the extended phase and what it costs. Read them before quoting a date.',
+        'Notes for products in this page of events or with a current_extension in scope. Read them before quoting a date, especially for eligibility and costs.',
       ),
     scope: z
       .array(ScopeRowSchema)
       .optional()
-      .describe('How each entry of products was read. Present with products.'),
+      .describe(
+        'How each entry of products was read, including current extensions across all pages. Present with products.',
+      ),
     unresolved_products: z
       .array(
         z
@@ -309,15 +318,16 @@ export const listExpiringTool = tool(TOOL, {
       applied_phases: [...phases],
     });
 
-    const notes = listNotes(page.items);
+    const rows = scope.entries.map((entry) =>
+      toScopeRow(entry, scope.cycles, eventCounts, checkedOn),
+    );
+    const notes = listNotes(page.items, rows);
     return {
       events: page.items.map((end) => toEvent(end, scope.packaged, checkedOn)),
       total: inWindow.length,
       ...page.continuation,
       ...(notes.length > 0 && { notes }),
-      ...(inputs.length > 0 && {
-        scope: scope.entries.map((entry) => toScopeRow(entry, eventCounts, checkedOn)),
-      }),
+      ...(inputs.length > 0 && { scope: rows }),
       ...(scope.unresolved.length > 0 && {
         unresolved_products: scope.unresolved.map(({ input: text, others, resolution }) => ({
           input: text,
@@ -363,8 +373,8 @@ export const listExpiringTool = tool(TOOL, {
         '## Scope',
         ...(scope.length === 0 ? ['No entry of products was found.'] : []),
         ...scope.map(
-          ({ cycles, event_count: count, input, products, status }) =>
-            `- ${escapeMarkdownInline(input)}: ${codeList(products)}, ${cycles ? `cycles ${codeList(cycles)}` : 'every cycle'}${status ? `, ${status}` : ''}, ${plural(count, 'event')}`,
+          ({ cycles, event_count: count, input, products, status, current_extension: extension }) =>
+            `- ${escapeMarkdownInline(input)}: ${codeList(products)}, ${cycles ? `cycles ${codeList(cycles)}` : 'every cycle'}${status ? `, ${status}` : ''}, ${plural(count, 'event')}${extension ? ` · ${renderSupportPhase(extension)}` : ''}`,
         ),
       );
     }
@@ -410,9 +420,14 @@ function toEvent(end: PhaseEnd, packaged: ReadonlySet<Cycle>, checkedOn: string)
   } satisfies ExpiringEvent;
 }
 
-/** The notes on the products of a page, each once. */
-function listNotes(ends: readonly PhaseEnd[]) {
-  return [...new Set(ends.map(({ product }) => product.name))].toSorted().flatMap((product) => {
+/** Each product note once, including extensions that have no event on this page. */
+function listNotes(ends: readonly PhaseEnd[], rows: readonly ScopeRow[]) {
+  const products = new Set(ends.map(({ product }) => product.name));
+  for (const row of rows) {
+    if (!row.current_extension) continue;
+    for (const name of row.products) products.add(name);
+  }
+  return [...products].toSorted().flatMap((product) => {
     const note = findProductNote(product);
     return note ? [{ product, text: note.text, url: note.url }] : [];
   });
@@ -423,22 +438,33 @@ type ScopeRow = z.infer<typeof ScopeRowSchema>;
 /** One entry of `products` as it was read, with its share of the events. */
 function toScopeRow(
   { input, meanings }: ScopeEntry,
+  included: SupportScope['cycles'],
   eventCounts: ReadonlyMap<Cycle, number>,
   checkedOn: string,
 ): ScopeRow {
   const versions = meanings.flatMap(({ cycles, product }) =>
     (cycles ?? []).map((cycle) => ({
       name: cycle.name,
-      status: readSupport(product, cycle, checkedOn).status,
+      product,
+      support: readSupport(product, cycle, checkedOn),
     })),
   );
-  const [status, ...otherStatuses] = new Set(versions.map((version) => version.status));
+  const [status, ...otherStatuses] = new Set(versions.map(({ support }) => support.status));
+  const [only] = versions;
+  const extension =
+    only &&
+    meanings.length === 1 &&
+    versions.length === 1 &&
+    status === 'extended_only' &&
+    included.has(only.product) &&
+    toExtension(only.support);
   return {
     input,
     products: meanings.map(({ product }) => product.name),
     // Several products can have a cycle of the same name.
     ...(versions.length > 0 && { cycles: [...new Set(versions.map(({ name }) => name))] }),
     ...(status && otherStatuses.length === 0 && { status }),
+    ...(extension && { current_extension: extension }),
     event_count: meanings
       .flatMap(({ cycles, product }) => cycles ?? product.cycles)
       .reduce((sum, cycle) => sum + (eventCounts.get(cycle) ?? 0), 0),
@@ -457,20 +483,36 @@ function explainOthers({ entries, unresolved }: SupportScope): string[] {
 
 /** Names the systems the entries mention that no entry covers, since their dates are not listed. */
 function explainUnlistedSystems({ cycles: covered, entries }: SupportScope): string[] {
-  const names = new Set(
-    entries
-      .flatMap(({ systems }) => systems)
-      .filter(({ cycle, product }) => {
-        const listed = covered.get(product);
-        return !listed || (cycle !== undefined && !listed.includes(cycle));
-      })
-      .map(({ cycle, product }) => (cycle ? nameCycle(product, cycle) : product.label)),
-  );
-  return names.size === 0
-    ? []
-    : [
-        `products also names systems whose dates are not listed: ${[...names].join(', ')}. Send each as an entry of its own. A distribution's packages follow its dates, not the ones listed here.`,
-      ];
+  const notices = new Set<string>();
+  const names = new Set<string>();
+  let hasDistribution = false;
+  for (const { meanings, systems } of entries) {
+    const [family] = meanings;
+    if (
+      meanings.length === 1 &&
+      family &&
+      !family.cycles &&
+      family.product.category === 'device' &&
+      covered.has(family.product) &&
+      systems.some(({ cycle }) => cycle)
+    ) {
+      notices.add(
+        `No model was given for ${family.product.label}. The whole device family is in scope.`,
+      );
+    }
+    for (const { product, cycle } of systems) {
+      const listed = covered.get(product);
+      if (listed && (!cycle || listed.includes(cycle))) continue;
+      names.add(cycle ? nameCycle(product, cycle) : product.label);
+      hasDistribution ||= product.tags.includes(LINUX_TAG);
+    }
+  }
+  if (names.size > 0) {
+    notices.add(
+      `products also names systems whose dates are not listed: ${[...names].join(', ')}. Send each as an entry of its own.${hasDistribution ? " A distribution's packages follow its dates, not the ones listed here." : ''}`,
+    );
+  }
+  return [...notices];
 }
 
 /** Names resolved products excluded by `category` or `tag` when other products remained in scope. */

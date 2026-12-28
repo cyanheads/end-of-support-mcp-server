@@ -89,6 +89,7 @@ function renderMoveTo(moveTo: VersionCheck['move_to']): string[] {
 
 function renderRelated({
   cycle,
+  extended,
   note,
   product,
   product_label: label,
@@ -97,6 +98,7 @@ function renderRelated({
   return [
     `${relation}: ${code(product)} (${escapeMarkdownInline(label)})`,
     ...(cycle ? [renderCycleRef(cycle)] : []),
+    ...(extended ? [renderSupportPhase(extended)] : []),
     ...(note === undefined ? [] : [escapeMarkdownInline(note)]),
   ].join(' · ');
 }

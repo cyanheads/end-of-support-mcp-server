@@ -119,9 +119,9 @@ const GENERAL_NOTES = {
     'This support usually has to be bought or enrolled in. Without it, treat the release as unsupported.',
   earliest_date: 'The source records this as the earliest end date. Support may run longer.',
   distribution_build:
-    "This is a distribution's build. The distribution backports fixes, so its own support dates decide. Check the distribution release as its own item for its extended dates.",
+    "This is a distribution's build. The distribution backports fixes, so its own support dates decide. If the release is missing from related, check it as a separate item.",
   host_distribution:
-    "The text names this Linux distribution. If the software came from its packages, fixes are backported and the distribution's dates decide, so check that release as its own item. If it was installed another way, these upstream dates apply.",
+    "The text names this Linux distribution. If the software came from its packages, fixes are backported and the distribution's dates decide. If its release is missing from related, check it as a separate item. If the software was installed another way, these upstream dates apply.",
   image_os_not_named:
     'The image tag does not say which operating system the image is built on. Read /etc/os-release in the image and check that system too.',
   no_supported_release:

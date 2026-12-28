@@ -59,7 +59,7 @@ describe('a session', () => {
         expect(schema.description, `${name} ${field}`).toBeTruthy();
       }
     }
-    expect(tools[0]?.inputSchema.properties.items?.maxItems).toBe(500);
+    expect(tools[0]?.inputSchema.properties.items?.maxItems).toBe(5_000);
   });
 
   it('publishes its skill as the only resource, and no prompts', async () => {

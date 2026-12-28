@@ -68,6 +68,7 @@ const CASES: readonly (readonly [AnyToolDefinition, readonly Record<string, unkn
     listExpiringTool,
     [
       { phases: ['standard', 'extended'], limit: 10 },
+      { products: ['EKS 1.34'] },
       {
         products: ['Windows 11', 'eclipse-temurin', 'nodejs 20', 'Zoom'],
         phases: ['standard', 'extended'],
@@ -85,6 +86,17 @@ const CASES: readonly (readonly [AnyToolDefinition, readonly Record<string, unkn
 
 describe.each(CASES)('$name', (definition, inputs) => {
   const reports: FieldReport[] = [];
+
+  if (definition === checkVersionsTool) {
+    it('renders the unchecked range', async () => {
+      const items = Array.from({ length: 501 }, () => ({ product: 'Zoom' }));
+      const { data } = await callTool(checkVersionsTool, { items });
+      // Probe the range by itself. Rendering 500 repeated results per marker would be quadratic.
+      const report = probeFields(checkVersionsTool, { ...data, results: [] });
+      reports.push(report);
+      expect(report.missing).toEqual([]);
+    });
+  }
 
   it.each(inputs.map((input) => [JSON.stringify(input), input] as const))(
     'shows every value of %s',

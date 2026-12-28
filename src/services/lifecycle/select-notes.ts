@@ -71,6 +71,14 @@ export function selectNotes(facts: AnswerFacts, checkedOn: string): Note[] {
   ];
 }
 
+/** Adds the system's eligibility note once, or returns a warning to attach to that system alone. */
+export function explainRelatedExtension(product: Product, notes: Note[]): string | undefined {
+  const own = explainsExtendedPhase(product.name) && findProductNote(product.name);
+  if (!own) return `Extended support for ${product.label} usually has to be bought or enrolled in.`;
+  if (!notes.some(({ id }) => id === own.id)) notes.push(own);
+  return undefined;
+}
+
 /**
  * Whether the software is, or may be, a Linux distribution's build. Distributions fix a package under
  * its old number, so the number says nothing about how current it is.

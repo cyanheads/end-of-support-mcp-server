@@ -16,6 +16,7 @@ import {
 } from '@/services/lifecycle/related-records.js';
 import {
   type AnswerFacts,
+  explainRelatedExtension,
   isDistributionBuild,
   selectNotes,
 } from '@/services/lifecycle/select-notes.js';
@@ -32,6 +33,7 @@ import type { Cycle, Product, SnapshotIndex } from '@/services/snapshot/snapshot
 import {
   CycleRefSchema,
   cycleFields,
+  cycleRefFromSupport,
   type Latest,
   LatestSchema,
   ProductCandidateSchema,
@@ -40,6 +42,7 @@ import {
   statusSchema,
   toCycleFields,
   toCycleRef,
+  toExtension,
   toLatest,
   toProductCandidates,
   toSupportPhases,
@@ -102,6 +105,9 @@ const RelatedSchema = z
     product: z.string().describe('Product name of that system. Key into products[].'),
     product_label: z.string().describe('Its display name.'),
     cycle: CycleRefSchema.optional().describe('Its release. Absent when the input names none.'),
+    extended: SupportPhaseSchema.optional().describe(
+      'The extension offered for this release, including upcoming and past phases. Check note and note_ids for eligibility.',
+    ),
     note: z.string().optional().describe('What the evidence leaves open.'),
   })
   .describe('Another system whose support also matters for this item.');
@@ -245,6 +251,8 @@ export function checkVersion(
     'product' in found
       ? selectNotes({ product: found.product, source: found.source, related, ...known }, checkedOn)
       : [];
+  // A related system can supply an eligibility note even when the main product is unknown.
+  const systems = related.map((record) => toRelated(record, checkedOn, notes));
 
   return {
     products: [...(product ? [product] : []), ...related.map((record) => record.product)],
@@ -255,9 +263,7 @@ export function checkVersion(
       ...(product && { product: product.name, product_label: product.label }),
       ...fields,
       ...(productCandidates.length > 0 && { product_candidates: productCandidates }),
-      ...(related.length > 0 && {
-        related: related.map((record) => toRelated(record, checkedOn)),
-      }),
+      ...(systems.length > 0 && { related: systems }),
       ...(notes.length > 0 && { note_ids: notes.map(({ id }) => id) }),
       ...(found.outcome !== 'matched' && {
         guidance: explainOutcome(found, {
@@ -425,13 +431,19 @@ function describeMoveTo(
 function toRelated(
   { cycle, note, product, relation }: RelatedRecord,
   checkedOn: string,
+  notes: Note[],
 ): z.infer<typeof RelatedSchema> {
+  const support = cycle && readSupport(product, cycle, checkedOn);
+  const extended = support && toExtension(support);
+  const warning = extended && explainRelatedExtension(product, notes);
+  const detail = note && warning ? `${note} ${warning}` : (note ?? warning);
   return {
     relation,
     product: product.name,
     product_label: product.label,
-    ...(cycle && { cycle: toCycleRef(product, cycle, checkedOn) }),
-    ...(note && { note }),
+    ...(cycle && support && { cycle: cycleRefFromSupport(cycle, support) }),
+    ...(extended && { extended }),
+    ...(detail && { note: detail }),
   };
 }
 
