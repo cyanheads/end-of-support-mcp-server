@@ -4,6 +4,7 @@
  * @module services/resolver/list-parts
  */
 
+import { pythonMarker } from './python-marker.js';
 import type { AppleHardwareFamily, HardwareIdentifier } from './resolver-types.js';
 
 /** One part of a text, as written. */
@@ -44,7 +45,7 @@ const EMPTY_SET: ReadonlySet<number> = new Set();
 
 /** A distribution's extras select dependencies, not another release of the distribution. */
 const REQUIREMENT =
-  /^([\w.-]+)(?:[ \t]*\[[\w., \t-]*\])?[ \t]*(\([ \t]*)?(?=(?:[<>~]=?|~>|!=|[≥≤^]|===?)[ \t]*v?\d)/i;
+  /^([\w.-]+)(?::[\w-]+)?(?:[ \t]*\[[\w., \t-]*\])?[ \t]*(\([ \t]*)?(?=(<<|>>|[<>~]=?|~>|!=|[≥≤≠^]|={1,3})[ \t]*["']?v?\d)/i;
 
 /** Environment markers qualify a requirement. They never identify a second installed product. */
 const ENVIRONMENT_MARKER =
@@ -59,22 +60,19 @@ function withoutMarkers(text: string): string {
  * A second requirement or inventory item must not turn the first one's bound into a patch.
  * Read it before folding line breaks. The notice still gets the original list.
  */
-export function firstRequirement(text: string): string {
+export function firstRequirement(input: string): string {
+  // NFKD followed by mark removal turns ≠ into =. Keep the original for notices.
+  const text = (input.includes('≠') ? input.replaceAll('≠', '!=') : input).trim();
+  if (/^required_version\s*=/i.test(text))
+    return `terraform${text.slice('required_version'.length)}`;
   const prefix = REQUIREMENT.exec(text);
-  const name = prefix?.[1];
-  if (!name) return text;
-  const parenthesis = prefix[2];
+  if (!prefix && !/python_(?:full_)?version\b/i.test(text)) return text;
+  // A single = can start a block of environment assignments. Debian wraps it in parentheses.
+  if (prefix && !prefix[2] && prefix[3] === '=') return text;
   const [first, next] = splitList(text);
-  const separate =
-    next &&
-    !next.link &&
-    /^[a-z@]/i.test(next.text) &&
-    REQUIREMENT.exec(next.text)?.[1]?.toLowerCase() !== name.toLowerCase();
-  const item = separate && first ? first.text : withoutMarkers(text);
-  if (!parenthesis && !prefix[0].includes('[')) return item;
-  const value = item.replace(REQUIREMENT, '').trimEnd();
-  if (parenthesis && !value.endsWith(')')) return text;
-  return `${name}${parenthesis ? value.slice(0, -1) : value}`;
+  if (!first || (!prefix && !first.text.startsWith('python'))) return text;
+  if (next && !/^[a-z@]/i.test(next.text)) return withoutMarkers(text);
+  return first.text;
 }
 
 /**
@@ -98,7 +96,7 @@ export function findLeadingAppleHardwareId(text: string): HardwareIdentifier | u
  * `PHP 7.4/MySQL 5.7`. Expects single spaces.
  */
 const SEPARATOR =
-  /\n| ?[,;] ?(?![ <>=~^!])| (?<link>and|with|[&+/|]) |(?<=\d)\/(?=[a-z][\w.+-]*(?: [a-z][\w.+-]*){0,3} v?\d)/gi;
+  /\n| ?[,;] ?(?![ <>=~^!≥≤≠])| (?<link>and|with|[&+/|]) |(?<=\d)\/(?=[a-z][\w.+-]*(?: [a-z][\w.+-]*){0,3} v?\d)/gi;
 
 /** Where a command goes on with legal text. Nothing behind it is about a version. */
 const LEGAL_TEXT = /©|\(c\) ?(?:(?:19|20)\d\d|microsoft)|\bcopyright\b|\ball rights reserved\b/i;
@@ -127,11 +125,21 @@ export function splitList(text: string): ListPart[] {
     .replace(/ ?[\n\r][\n\r ]*/g, '\n')
     .trim();
   // The entries of an object are no details of what is in front of it.
-  const spaced = (OBJECT.exec(lines)?.[1] ?? lines).trim();
+  let spaced = (OBJECT.exec(lines)?.[1] ?? lines).trim();
+  const requirement = REQUIREMENT.exec(spaced);
+  if (requirement?.[2] || requirement?.[1]?.toLowerCase() === 'python3') {
+    spaced = spaced.replace(/\bor\b/gi, '|').replace(/ *\| */g, ' | ');
+  }
   const isInside = markBrackets(spaced);
   const hardwareCommas = markHardwareCommas(spaced);
   const parts: ListPart[] = [];
   let start = 0;
+  const marker = pythonMarker(spaced);
+  if (marker) {
+    parts.push({ text: marker.text });
+    if (marker.end === spaced.length) return parts;
+    start = marker.end;
+  }
   let link: string | undefined;
   const add = (end: number) => {
     const part = spaced
@@ -142,12 +150,57 @@ export function splitList(text: string): ListPart[] {
     if (part !== '') parts.push({ text: part, ...(link && { link }) });
   };
   for (const separator of spaced.matchAll(SEPARATOR)) {
+    if (separator.index < start) continue;
     if (isInside[separator.index] || hardwareCommas.has(separator.index)) continue;
     add(separator.index);
     start = separator.index + separator[0].length;
     link = separator.groups?.link;
   }
   add(spaced.length);
+  return groupRequirements(parts, requirement);
+}
+
+/** Keep consecutive comparisons on one package together, leaving independent pins alone. */
+function groupRequirements(parts: ListPart[], prefix: RegExpExecArray | null): ListPart[] {
+  const name = prefix?.[1]?.toLowerCase();
+  if (!prefix || !name || (!prefix[2] && prefix[3] === '=')) return parts;
+  if (prefix[3]?.startsWith('==')) {
+    const head = parts[0];
+    if (head && prefix[0].includes('[')) {
+      parts[0] = { text: `${name}${head.text.slice(prefix[0].length)}` };
+    }
+    return parts;
+  }
+  const subject = name === 'python3' ? 'python' : name;
+  const bounds: string[] = [];
+  let count = 0;
+  for (const part of parts) {
+    const rule = REQUIREMENT.exec(part.text);
+    if (rule?.[1]?.toLowerCase() !== name) {
+      if (part.link === 'and' && /^[<>=!~]/.test(part.text)) {
+        bounds.push(',', part.text);
+        count++;
+        continue;
+      }
+      if (part.link === '|' && prefix[2]) return [{ text: subject }, ...parts.slice(count)];
+      break;
+    }
+    let value = part.text.slice(rule[0].length);
+    if (rule[2]) {
+      const close = value.indexOf(')');
+      if (close < 0) return [{ text: subject }, ...parts.slice(count + 1)];
+      value = value
+        .slice(0, close)
+        .trim()
+        .replace(/^(<|>)\1/, '$1')
+        .replace(/-\d[\w.+~]*$/, '');
+    }
+    if (count) bounds.push(part.link === '|' ? ' or ' : ',');
+    bounds.push(value);
+    count++;
+  }
+  if (count && (count > 1 || name === 'python3' || prefix[2] || prefix[0].includes('[')))
+    return [{ text: `${subject}${bounds.join('')}` }, ...parts.slice(count)];
   return parts;
 }
 

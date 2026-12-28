@@ -47,6 +47,7 @@ import type {
   Milestone,
   Product,
   SnapshotIndex,
+  Vendor,
 } from './snapshot-types.js';
 import type { UpstreamProduct, UpstreamRelease } from './upstream-schema.js';
 
@@ -87,7 +88,7 @@ export function buildSnapshotIndex(input: {
     ]),
     misspellings: indexMisspellings(byKey.keys()),
     codenameOwners: indexCodenames(products),
-    vendors: indexVendors(products, vendorTags),
+    vendors: indexVendors(byTag, vendorTags),
     ...indexIdentifiers(products, byName),
   };
 }
@@ -382,13 +383,13 @@ function wordsAfter(label: string, vendor: string): string | undefined {
 
 /* ---------- indexes ---------- */
 
-function indexVendors(products: readonly Product[], vendorTags: ReadonlySet<string>): MutableIndex {
-  const vendors: MutableIndex = new Map();
-  for (const product of products) {
-    for (const tag of product.tags) {
-      if (!vendorTags.has(tag)) continue;
-      for (const vendor of vendorSpellings(tag)) addTo(vendors, compact(vendor), product);
-    }
+function indexVendors(byTag: MutableIndex, vendorTags: ReadonlySet<string>): Map<string, Vendor> {
+  const vendors = new Map<string, Vendor>();
+  for (const tag of vendorTags) {
+    const products = byTag.get(compact(tag));
+    if (!products) continue;
+    const vendor = { products, tag };
+    for (const spelling of vendorSpellings(tag)) vendors.set(compact(spelling), vendor);
   }
   return vendors;
 }

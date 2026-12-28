@@ -5,6 +5,7 @@
  * @module services/lifecycle/related-records
  */
 
+import { DEVICE_SYSTEMS } from '@/services/resolver/find-host.js';
 import { contract, joinText, words } from '@/services/resolver/normalize.js';
 import { resolve } from '@/services/resolver/resolve.js';
 import { LINUX_TAG } from '@/services/resolver/resolver-tables.js';
@@ -92,16 +93,6 @@ const IMAGE_SYSTEM = new RegExp(
 
 /** Distributions whose image tags are often a bare codename. */
 const CODENAMED = ['debian', 'ubuntu'];
-
-/** The custom column with the system versions of a device, and the systems it may have run. */
-const DEVICE_SYSTEMS: ReadonlyMap<string, { column: string; systems: readonly string[] }> = new Map(
-  [
-    ['apple-watch', { column: 'supportedWatchOsVersions', systems: ['watchos'] }],
-    // An iPad ran iOS until iPadOS became a system of its own.
-    ['ipad', { column: 'supportedIpadOsVersions', systems: ['ipados', 'ios'] }],
-    ['iphone', { column: 'supportedIosVersions', systems: ['ios'] }],
-  ],
-);
 
 /**
  * Finds every related record the input gives evidence of, whatever its outcome. `input` is the

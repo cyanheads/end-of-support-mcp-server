@@ -7,7 +7,7 @@
 import type { Cycle, Product, SnapshotIndex } from '@/services/snapshot/snapshot-types.js';
 import { findsCycle } from './cycle-hit.js';
 import { findCycle } from './find-cycle.js';
-import { type HostSplit, splitHost } from './find-host.js';
+import { confirmsDeviceSystem, deviceSystem, type HostSplit, splitHost } from './find-host.js';
 import { findProduct } from './find-product.js';
 import { type FindProduct, findManaged } from './find-service.js';
 import { isIdentifier, splitIdentifiers } from './identifiers.js';
@@ -132,23 +132,41 @@ function resolveWhole(index: SnapshotIndex, product: string, version: string): R
         find,
       );
   const hit = managed ?? find(text, sent.text);
+  if (hit.kind === 'product' && hit.product.category === 'device') {
+    const separate =
+      sent.text &&
+      (hit.phrase ? splitHost(index, `on ${sent.text}`).host : deviceSystem(index, sent.text));
+    const host = named.host ?? sent.host ?? separate;
+    if (host) {
+      const system = named.system ?? sent.system ?? sent.text;
+      const conflict = (named.host && sent.host) || ((named.host || sent.host) && separate);
+      const confirmed =
+        !conflict && confirmsDeviceSystem(index, hit.product, host, system, hit.phrase !== '');
+      const device = named.host || sent.host || hit.phrase ? hit : { ...hit, version: '' };
+      return toCycle(index, device, confirmed ? { host } : {});
+    }
+  }
   const own = readOwnSystem(index, hit, sent);
   const found = own ?? hit;
-  const host = own
-    ? chooseHost(found, named)
-    : (chooseHost(found, named, sent) ?? readDeviceSystem(index, found, versionText));
+  const host = own ? chooseHost(found, named) : chooseHost(found, named, sent);
   const details = host ? { host } : {};
 
   if (found.kind === 'none') {
-    const { closest, hardwareId, isUnlistedService, separateLifecycle } = found;
+    const { closest, hardwareId, isUnlistedService, separateLifecycle, vendor } = found;
     const isSilent =
-      closest.length === 0 && !isUnlistedService && !separateLifecycle && !hardwareId && !isScanned;
+      closest.length === 0 &&
+      !isUnlistedService &&
+      !separateLifecycle &&
+      !hardwareId &&
+      !isScanned &&
+      !vendor;
     return {
       outcome: 'product_not_found',
       closest: isSilent ? suggestName(index, text) : closest,
       ...details,
       ...(isUnlistedService && { isUnlistedService }),
       ...(separateLifecycle && { separateLifecycle }),
+      ...(vendor && { vendor }),
       ...(hardwareId && { hardwareId }),
     };
   }
@@ -192,20 +210,6 @@ function readOwnSystem(
 function chooseHost(found: ProductHit, ...splits: readonly HostSplit[]): HostSystem | undefined {
   const isSystem = found.kind === 'product' && found.product.category === 'os';
   return splits.find((split) => split.host && (split.isConnected || !isSystem))?.host;
-}
-
-/**
- * The system an inventory gives as the version of a device: `iPhone 12` with `iOS 18`. Beside `iPhone`
- * alone it is no model, and the miss names the system already.
- */
-function readDeviceSystem(
-  index: SnapshotIndex,
-  found: ProductHit,
-  version: string,
-): HostSystem | undefined {
-  const isModel =
-    found.kind === 'product' && found.product.category === 'device' && found.phrase !== '';
-  return isModel ? splitHost(index, `on ${version}`).host : undefined;
 }
 
 function toCandidates(

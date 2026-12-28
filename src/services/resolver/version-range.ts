@@ -175,7 +175,9 @@ export function findInRange(
   raw = text,
 ): CycleHit | undefined {
   if (findLeadingAppleHardwareId(raw) || (raw !== text && findLeadingAppleHardwareId(text))) return;
-  const source = readManifestRange(product, raw) ?? text;
+  const manifest = readManifestRange(product, raw);
+  if (manifest === null) return { kind: 'none', nearest: [] };
+  const source = manifest ?? text;
   const own = plain(source, product.terms.nameWords);
   const range = readAlternatives(own) ?? readDashedRange(product, own);
   if (!range || product.cycles.some(({ name }) => name === text)) return;
@@ -279,14 +281,23 @@ interface ManifestEntry {
  * Extracts the requirement value from a manifest line or block in `version`, only when its key
  * names `product` (or is a lone generic version key). A key naming another product is never cut.
  */
-function readManifestRange(product: Product, text: string): string | undefined {
+function readManifestRange(product: Product, text: string): string | null | undefined {
+  const gem = /^gem\s+["']([\w.-]+)["']\s*,\s*(.+)$/i.exec(text);
+  if (gem?.[1] && gem[2]) {
+    // A foreign gem is a definite miss, even when its server shares the name.
+    const pkg = `pkg:gem/${gem[1].toLowerCase()}`;
+    if (!product.identifiers.some(({ id, type }) => type === 'purl' && id === pkg)) return null;
+    const [bounds] = gem[2].split(/,\s*[\w-]+:|#/, 1);
+    return bounds?.replaceAll(/["']/g, '').trim();
+  }
   if (!REQUIREMENT_SEPARATOR.test(text)) return;
   const entries = parseManifestEntries(text);
   if (!entries) return;
   const own = entries.filter(({ key }) => matchesProductKey(product, key));
   if (own.length > 0) {
     const values = new Set(own.map(({ value }) => value));
-    return values.size === 1 ? own[0]?.value : undefined;
+    // A quoted comparison operand (python_version >= "3.8") retains the operator.
+    return values.size === 1 ? own[0]?.value.replaceAll(/["']/g, '') : undefined;
   }
   const [only, ...rest] = entries;
   if (only && rest.length === 0 && !only.nested) {

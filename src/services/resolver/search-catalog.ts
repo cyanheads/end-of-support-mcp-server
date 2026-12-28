@@ -12,6 +12,7 @@ import {
   listReadings,
   type TextReading,
 } from './filter-cycles.js';
+import { aliasOwners } from './find-model.js';
 import { findProduct } from './find-product.js';
 import { isIdentifier, isPurl } from './identifiers.js';
 import { compact } from './normalize.js';
@@ -107,12 +108,19 @@ function withoutVersion(identifier: string): string {
 
 /** Matches products by the first reading of a text that finds any. */
 function matchText(index: SnapshotIndex, text: string): TextMatch[] {
-  const exact = new Set(index.names.get(compact(text)));
+  const key = compact(text);
+  const exact = new Set(index.names.get(key));
   for (const reading of listReadings(index, text)) {
     const found = matchReading(index, exact, reading);
     if (found.length > 0) return found;
   }
-  return [];
+  const models = index.byTag.get('llm');
+  if (!models) return [];
+  const keys = [key];
+  return models.flatMap((product) => {
+    const cycles = aliasOwners(product, keys);
+    return cycles.length > 0 ? [{ product, cycles, rank: RANKS.cycle }] : [];
+  });
 }
 
 /**

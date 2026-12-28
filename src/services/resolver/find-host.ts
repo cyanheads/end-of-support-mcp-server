@@ -7,8 +7,9 @@
 import type { Product, SnapshotIndex } from '@/services/snapshot/snapshot-types.js';
 import { findCycle, mayHoldCodename, namesCodename } from './find-cycle.js';
 import { searchModels } from './find-model.js';
+import { splitList } from './list-parts.js';
 import { nameKeysAt } from './name-keys.js';
-import { compactEach, joinText, looksLikeVersion } from './normalize.js';
+import { compact, compactEach, joinText, looksLikeVersion } from './normalize.js';
 import { WINDOWS_FAMILY } from './resolver-tables.js';
 import type { CycleHit, HostSystem } from './resolver-types.js';
 import { findByYear, orServer } from './year-names.js';
@@ -61,6 +62,17 @@ export function splitHost(index: SnapshotIndex, text: string): HostSplit {
       (isAfterMac(connector.index) ? readMacRelease(index, spoken, at) : undefined);
     if (host) {
       const before = text.slice(0, connector.index).trim();
+      // In "iPhone iOS 17 on iOS 18" the second system cannot erase the first.
+      const prefix = nameKeysAt(index, spoken.keyAt, 0, MAX_NAME_WORDS);
+      if (
+        prefix.some(
+          (key, i) =>
+            index.names.get(key)?.[0]?.category === 'device' &&
+            i + 1 < at - 1 &&
+            readSystem(index, spoken, i + 1, { isConnected: false }),
+        )
+      )
+        break;
       return { host, isConnected: true, system: text.slice(start), text: before };
     }
   }
@@ -81,7 +93,8 @@ export function splitHost(index: SnapshotIndex, text: string): HostSplit {
     if (!followsVersion && !isFirst) continue;
     const host = readSystem(index, spoken, at, { isConnected: false });
     if (!host) continue;
-    if (followsVersion || namesDevice(index, text.slice(0, start).trim())) return cut(host);
+    const before = text.slice(0, start).trim();
+    if (followsVersion || namesDevice(index, before, host)) return cut(host);
     isFirst = false;
   }
   return { text };
@@ -113,13 +126,79 @@ function readSpoken(text: string): Spoken {
 }
 
 /** Whether the text is a device's name, which need not end in a number: `Pixel 6 Pro`. */
-function namesDevice(index: SnapshotIndex, text: string): boolean {
+function namesDevice(index: SnapshotIndex, text: string, host: HostSystem): boolean {
+  const named = index.names.get(compact(text));
+  if (host.cycle && named?.length === 1 && named[0]?.category === 'device') return true;
   const found = searchModels(index, text);
   return (
     found.kind === 'products' &&
     found.namesModel &&
     found.products.every(({ category }) => category === 'device')
   );
+}
+
+/** The custom column with the system versions of a device, and the systems it may have run. */
+export const DEVICE_SYSTEMS: ReadonlyMap<string, { column: string; systems: readonly string[] }> =
+  new Map([
+    ['apple-watch', { column: 'supportedWatchOsVersions', systems: ['watchos'] }],
+    // An iPad ran iOS until iPadOS became a system of its own.
+    ['ipad', { column: 'supportedIpadOsVersions', systems: ['ipados', 'ios'] }],
+    ['iphone', { column: 'supportedIosVersions', systems: ['ios'] }],
+  ]);
+
+/** A device inventory can put the installed OS in the separate version field. */
+export function deviceSystem(index: SnapshotIndex, version: string): HostSystem | undefined {
+  const host = readSystem(index, readSpoken(version), 0, { isConnected: false });
+  return host?.cycle ? host : undefined;
+}
+
+/**
+ * A host prefix suffices for software inventories. For a device family, require one installed
+ * release across the entire expression. A separate inventory item is no alternative release.
+ */
+export function confirmsDeviceSystem(
+  index: SnapshotIndex,
+  device: Product,
+  host: HostSystem,
+  system: string,
+  namesModel: boolean,
+): boolean {
+  const apple = DEVICE_SYSTEMS.get(device.name);
+  if (apple ? !apple.systems.includes(host.product.name) : host.product.tags.includes('apple'))
+    return false;
+  if (!host.cycle) return namesModel;
+  const [first, ...rest] = splitList(system);
+  if (!first) return false;
+  for (const part of rest) {
+    if (/^\d+ ?(?:gb|tb|mm)$/i.test(part.text)) continue;
+    if (!/\d/.test(part.text) && !namesCodename(host.product, part.text)) continue;
+    const spoken = readSpoken(part.text);
+    const keys = nameKeysAt(index, spoken.keyAt, 0, MAX_NAME_WORDS);
+    if (!keys.some((key) => index.names.get(key)?.every((p) => p.category !== 'os'))) return false;
+  }
+  const words = first.text.split(' ');
+  const at = words.findIndex(looksLikeVersion);
+  const release = words.slice(Math.max(0, at)).join(' ');
+  if (/\b(?:to|or|through)\b|[|/<>+~^–—]|\.x\b|\.\.|\d-\d/i.test(release)) return false;
+  const hit = findCycle(index, host.product, release);
+  if (hit.kind !== 'matched' || hit.isRange || hit.cycle !== host.cycle) return false;
+  // A plain second number can be an alternative even if the cycle reader took the first.
+  for (const [i, token] of words.entries()) {
+    if (i <= at || !/^\(?v?\d/i.test(token)) continue;
+    if (
+      /^\(?(?:beta|alpha|rc|build)$/i.test(words[i - 1] ?? '') ||
+      /^\d+(?:gb|tb|mm)$/i.test(token)
+    )
+      continue;
+    if (apple && /^\(\d+[A-Z]\d+[a-z]?\)$/.test(token)) continue;
+    if (
+      WINDOWS_FAMILY.has(host.product.name) &&
+      host.cycle.keys.nameTokens.includes(token.toLowerCase())
+    )
+      continue;
+    return false;
+  }
+  return true;
 }
 
 /** Reads the operating system whose name and version start at a word. */

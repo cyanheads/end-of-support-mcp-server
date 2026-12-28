@@ -6,7 +6,15 @@
  */
 
 import type { Cycle, Product, SnapshotIndex } from '@/services/snapshot/snapshot-types.js';
-import { contract, isDottedNumber, numericParts, startsWithNumbers, words } from './normalize.js';
+import { aliasOwners } from './find-model.js';
+import {
+  compact,
+  contract,
+  isDottedNumber,
+  numericParts,
+  startsWithNumbers,
+  words,
+} from './normalize.js';
 import { EDITION_WORDS } from './resolver-tables.js';
 import { keepWindowsEdition } from './windows-cycles.js';
 
@@ -65,7 +73,7 @@ export function filterCycles(
     const cycles = holding.length > 0 ? holding : findCovering(product, reading);
     if (cycles.length > 0) return cycles;
   }
-  return [];
+  return aliasOwners(product, [compact(text)]);
 }
 
 /**

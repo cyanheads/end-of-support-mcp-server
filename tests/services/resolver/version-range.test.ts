@@ -136,6 +136,89 @@ describe('a version text that allows several releases', () => {
     expect(resolveText(product, version)).toMatchObject({ isRange: true });
   });
 
+  it.each([
+    ['terraform', 'required_version = ">= 1.5.0"', '1.5', '1.6'],
+    ['python', 'python3 (>= 3.8)', '3.8', '3.9'],
+    ['python', 'python3>=3.8', '3.8', '3.9'],
+    ['python', 'python_version >= "3.8"', '3.8', '3.9'],
+    ['rails', 'gem "rails", ">= 6.1"', '6.1', '7.0'],
+    ['rails', "gem 'rails', '>= 6.1', '< 7.2'", '6.1', '7.0'],
+  ])('reads %s constraints from %j', (product, version, first, second) => {
+    const result = outline(product, version);
+    expect(result.outcome).toBe('ambiguous_cycle');
+    expect(result.cycles).toEqual(expect.arrayContaining([first, second]));
+    expect(result.installed).toBeUndefined();
+  });
+
+  it.each([
+    ['python', 'python3 (>> 3.8)', '3.9', '3.8'],
+    ['python', 'python3 (<< 3.8)', '3.7', '3.8'],
+    ['python', 'python≠3.8.*', '3.9', '3.8'],
+    ['python', 'python>=3.7,≠3.8.*,<3.11', '3.7', '3.8'],
+    ['python≠3.8.*', undefined, '3.9', '3.8'],
+    ['Django ≠4.2.*', undefined, '5.0', '4.2'],
+    ['nodejs ≠18.x', undefined, '19', '18'],
+  ] as const)('excludes cycles for %s %s', (product, version, allowed, excluded) => {
+    const result = outline(product, version);
+    expect(result.cycles).toContain(allowed);
+    expect(result.cycles).not.toContain(excluded);
+  });
+
+  it('leaves other patches available and keeps upper bounds', () => {
+    expect(outline('python', 'python≠3.8.1,>=3.7,<3.10').cycles).toEqual(['3.9', '3.8', '3.7']);
+    expect(outline('terraform', 'required_version = ">=1.5.0, <1.6.0"')).toEqual({
+      outcome: 'matched',
+      product: 'terraform',
+      by: 'version',
+      cycle: '1.5',
+      alternatives: [],
+    });
+    expect(outline('rails', 'gem "rails", ">= 6.1", "< 7"').installed).toBeUndefined();
+  });
+
+  it.each([
+    ['python3 (>= 3.8)', '3.8'],
+    ['python3>=3.8', '3.8'],
+    ['python_version >= "3.8"', '3.8'],
+  ])('also reads %s in the product field', (product, lower) => {
+    expect(outline(product)).toMatchObject({
+      outcome: 'ambiguous_cycle',
+      product: 'python',
+      cycles: expect.arrayContaining([lower, '3.9']),
+    });
+  });
+
+  it.each([
+    ['rails', 'gem "rack", ">= 6.1"'],
+    ['redis', 'gem "redis", ">= 6.0"'],
+    ['python', 'required_version = ">= 3.8"'],
+    ['python', 'Django>=3.2; python_version >= "3.8"'],
+    ['django', 'python3>=3.8'],
+  ])('never applies a foreign requirement to %s: %j', (product, version) => {
+    expect(outline(product, version).outcome).toBe('cycle_not_found');
+  });
+
+  it('retains comparisons in repeated requirements and Gemfile options', () => {
+    expect(outline('python', 'python_version >= "3.8" and python_version < "3.10"').cycles).toEqual(
+      ['3.9', '3.8'],
+    );
+    expect(outline('python', 'python3 (>= 3.8), python3 (<< 3.11)').cycles).toEqual([
+      '3.10',
+      '3.9',
+      '3.8',
+    ]);
+    expect(outline('rails', 'gem "rails", ">= 6.1", "< 7.1", require: false').cycles).toEqual([
+      '7.0',
+      '6.1',
+    ]);
+  });
+
+  it('keeps extras off exact pins in both fields', () => {
+    const pin = 'Django[tz]==3.2.25';
+    expect(outline(pin).installed).toBe('3.2.25');
+    expect(outline('django', pin).installed).toBe('3.2.25');
+  });
+
   it('keeps exact package pins and foreign comparisons distinct from ranges', () => {
     expect(outline('django', 'Django==3.2.25')).toMatchObject({
       outcome: 'matched',
@@ -195,6 +278,61 @@ describe('a version text that allows several releases', () => {
       nearest: [],
       elsewhere,
     });
+  });
+});
+
+describe('conditional requirements in either input field', () => {
+  it.each([
+    ['python3 >= 3.8 and < 3.10', python(8, 9)],
+    ['python3>=3.13 or python3>=3.14', python(13, 15)],
+    ['python3 (>=3.14)|python3 (>=3.13)', python(13, 15)],
+    ['python_version >= "3.8", Redis 7', python(8, 15)],
+    ['python_version >= "3.14" or python_version >= "3.13"', python(13, 15)],
+    ['python3 (>= 3.8), python3 (<< 3.11), libc6 (>= 2.34)', python(8, 10)],
+    ['python>=3.8 and Django>=4.2', python(8, 15)],
+    ['python>=3.8,python<3.11,libc6>=2.34', python(8, 10)],
+    ['python3:any (>= 3.8-1) [amd64 !i386] <!nocheck> <stage1>', python(8, 15)],
+    ['python3:native (>= 3.8) [amd64]', python(8, 15)],
+    [
+      'python3 (>= 3.8) | python3 (<< 3.3)',
+      [...python(8, 15), '3.2', '2.7', '3.1', '3.0', '2.6', '2.5', '2.4', '2.3', '2.2', '2.1'],
+    ],
+    ['python_version >= "3.8" and sys_platform == "win32"', python(8, 15)],
+    ['sys_platform == "win32" and python_version >= "3.8"', python(8, 15)],
+    ['"3.8" <= python_version', python(8, 15)],
+    [
+      '(os_name != "nt" and ("3.8" <= python_version and python_full_version < "3.11"))',
+      python(8, 10),
+    ],
+    [
+      'python_version >= "3.8" and (sys_platform == "win32" or platform_machine == "arm64")',
+      python(8, 15),
+    ],
+    ['python_version >= "3.8" and python_version < "3.10" and os_name != "nt"', python(8, 9)],
+  ] as const)('keeps the applicable comparisons in %s', (input, cycles) => {
+    for (const result of [outline(input), outline('python', input)]) {
+      expect(result).toEqual({ outcome: 'ambiguous_cycle', product: 'python', cycles });
+    }
+  });
+
+  it.each([
+    'python_version >= "3.8" or sys_platform == "win32"',
+    'python3 (>= 3.8) | python3-minimal (>= 3.8)',
+    'python_version >= "3.8" and (os_name == "nt"',
+    'python_version >= "3.11" and python_version < "3.8"',
+  ])('does not guess a release for %s', (input) => {
+    for (const result of [outline(input), outline('python', input)]) {
+      expect(['cycle_not_found', 'version_needed']).toContain(result.outcome);
+    }
+  });
+
+  it.each([
+    ['nginx', 'VERSION=9\nNGINX_VERSION=1.24.0', '1.24.0'],
+    ['python', 'PYTHON_VERSION=3.9.18', '3.9.18'],
+    ['python', 'Python 3.8.12 (built with gcc >= 7)', '3.8.12'],
+    ['django', 'Django==3.2.25; python_version >= "3.8" and os_name == "posix"', '3.2.25'],
+  ])('keeps the installed version from %s %s', (product, input, installed) => {
+    expect(outline(product, input).installed).toBe(installed);
   });
 });
 

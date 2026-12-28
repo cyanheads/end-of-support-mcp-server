@@ -14,6 +14,69 @@ const YARN_LOCATOR = /^(?:@[a-z0-9._-]+\/)?[a-z0-9._-]+@npm:/i;
 const PIP_PIN = /^[\w.-]+==[\d?]/;
 const PIP_CHILD = /^-\s+[\w.-]+(?:\[[\w.,-]+\])?(?:==\S+\s+\[requires:|\s+\[required:)/i;
 const YARN_HEADER = /^yarn list v\d/i;
+const LOCK_HEADER = /^["']?((?:@[\w.-]+\/)?[\w.-]+)@(.+):$/;
+const LOCK_VERSION = /^version:?\s+["']?(v?\d[\w.+-]*)["']?$/;
+const LOCK_RESOLUTION = /^resolution:\s+["']?([^"'\s]+)["']?$/;
+const TREE_MESSAGE =
+  /^(?:npm (?:error|ERR!|warn|WARN)\s|Resolved \d+ packages? in |(?:\$ )?(?:npm (?:ls|list)|uv (?:pip )?tree|pipdeptree)(?:\s|$))/;
+const UV_ROOT = /^[\w.-]+(?:\[[\w.,-]+\])? v\d/i;
+
+/**
+ * Reduce a lock stanza to the same locator used by yarn info. Nested dependency
+ * fields are requests. A resolution, when present, owns the package even for aliases.
+ */
+function yarnLocks(lines: readonly string[]): { tree: string; others: string } | undefined {
+  const tree: string[] = [];
+  const others: string[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i] ?? '';
+    if (line.startsWith('#')) continue;
+    const header = LOCK_HEADER.exec(line);
+    const next = lines[i + 1] ?? '';
+    if ((!header && line !== '__metadata:') || !/^\s+(?:version[: ]|resolution:)/.test(next)) {
+      others.push(line);
+      continue;
+    }
+    const indent = next.length - next.trimStart().length;
+    let version: string | undefined;
+    let resolution: string | undefined;
+    while (i + 1 < lines.length) {
+      const field = lines[i + 1] ?? '';
+      const value = field.trimStart();
+      const depth = field.length - value.length;
+      if (depth < indent) break;
+      if (depth === indent && !/^(?:[\w.-]+:|(?:version|resolved|integrity) )/.test(value)) break;
+      i++;
+      if (depth > indent) continue;
+      if (value.startsWith('resolution:')) resolution = LOCK_RESOLUTION.exec(value)?.[1] ?? '';
+      if (value.startsWith('version')) version = LOCK_VERSION.exec(value)?.[1];
+    }
+    if (!header) continue;
+    const [, name, request] = header;
+    let locator = resolution;
+    if (locator === undefined && version && request && !/^(?!npm:)[a-z]+:/i.test(request)) {
+      const alias = request.startsWith('npm:')
+        ? NPM_ENTRY.exec(request.slice(4))?.groups?.pkg
+        : undefined;
+      locator = `${alias ?? name}@npm:${version}`;
+    }
+    // A malformed or non-registry record must still prevent fallback to its first number.
+    if (
+      locator &&
+      YARN_LOCATOR.test(locator) &&
+      (!version || locator.endsWith(`@npm:${version}`))
+    ) {
+      tree.push(`└── ${locator}`);
+    } else {
+      tree.push('└── (empty)');
+    }
+  }
+  return tree.length ? { tree: tree.join(' '), others: others.join('\n') } : undefined;
+}
+
+function isPipChild(line: string): boolean {
+  return PIP_CHILD.test(line.trim()) || (/^\s/.test(line) && PIP_PIN.test(line.trimStart()));
+}
 
 /**
  * Separate tree rows before whitespace folding loses indentation. Frozen pipdeptree output
@@ -21,17 +84,24 @@ const YARN_HEADER = /^yarn list v\d/i;
  */
 export function packageRows(text: string): { tree: string; others: string } | undefined {
   if (!/[\r\n]/.test(text)) return;
-  const [first = '', ...lines] = text.trim().split(/[\r\n]+/);
-  const pip = PIP_PIN.test(first);
+  const lines = text.trim().split(/[\r\n]+/);
+  if (text.includes('@') && text.includes(':')) {
+    const locks = yarnLocks(lines);
+    if (locks) return locks;
+  }
+  const first = lines[0] ?? '';
+  let pip = PIP_PIN.test(first);
   const yarn = YARN_HEADER.test(first);
   const npm = NPM_HEADER.test(first);
   const tree = [first];
   const others: string[] = [];
   let dependenciesAt: number | undefined;
-  for (const line of lines) {
+  for (let i = 1; i < lines.length; i++) {
+    const line = lines[i] ?? '';
     const row = line.trim();
     if (!row) continue;
     const branch = TREE_ROW.exec(line);
+    const next = lines[i + 1] ?? '';
     if (branch) {
       const depth = branch[1]?.length ?? 0;
       const entry = line.slice(branch[0].length);
@@ -42,9 +112,22 @@ export function packageRows(text: string): { tree: string; others: string } | un
       tree.push(row);
     } else if (npm && row === '(empty)') {
       tree.push(row);
-    } else if (pip && (PIP_CHILD.test(row) || (/^\s/.test(line) && PIP_PIN.test(row)))) {
+    } else if (pip && isPipChild(line)) {
       tree.push(`└── ${row.replace(/^-\s+/, '')}`);
     } else if (
+      !/^\s/.test(line) &&
+      (PIP_PIN.test(row) || UV_ROOT.test(row)) &&
+      (TREE_ROW.test(next) || (PIP_PIN.test(row) && isPipChild(next)))
+    ) {
+      pip = PIP_PIN.test(row);
+      tree.push(`└── ${row}`);
+    } else if (NPM_HEADER.test(row) && (TREE_ROW.test(next) || next.trim() === '(empty)')) {
+      if (next.trim() === '(empty)') {
+        tree.push('└── (empty)');
+        i++;
+      }
+    } else if (
+      !TREE_MESSAGE.test(row) &&
       !(yarn && /^Done in [\d.]+s\.$/i.test(row)) &&
       row !== '(*) Package tree already displayed'
     ) {
@@ -67,7 +150,7 @@ export function isPackageTree(text: string): boolean {
 }
 
 const NPM_ENTRY = /^(?<pkg>(?:@[a-z0-9._-]+\/)?[a-z0-9._-]+)@(?<ref>\S+)/i;
-const NPM_VERSION = /^(?:npm:)?(v?\d[\w.+-]*)(?=\s|$)/i;
+const NPM_VERSION = /^(?:npm:)?(v?\d+(?:\.\d+)*(?:[-+][\w.+-]+)?)(?=\s|$)/i;
 
 /** Yarn prints requested descriptors before an arrow and resolved references after it. */
 function npmVersion(entry: string, own: readonly string[]): string | undefined {

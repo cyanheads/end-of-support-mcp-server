@@ -5,7 +5,7 @@
  * @module services/resolver/find-product
  */
 
-import type { Product, SnapshotIndex } from '@/services/snapshot/snapshot-types.js';
+import type { Product, SnapshotIndex, Vendor } from '@/services/snapshot/snapshot-types.js';
 import { findsCycle } from './cycle-hit.js';
 import { findImage } from './find-image.js';
 import { findModel, isCloudModelId, type ModelSearch, searchModels } from './find-model.js';
@@ -24,6 +24,7 @@ import {
   compact,
   contract,
   fold,
+  isDottedNumber,
   joinText,
   looksLikeVersion,
   modelTokens,
@@ -121,8 +122,23 @@ export function findProduct(index: SnapshotIndex, text: string, version: string)
     }
     return toNamedHit(index, products, text, { phrase: '', source: TEXT, version });
   }
-  const repology = index.repology.get(text.toLowerCase());
-  if (repology) return toIdentifierHit(index, repology, { phrase: '', source: TEXT, version });
+  if (text.includes(':')) {
+    const end = text.indexOf(' ');
+    const id = end < 0 ? text : text.slice(0, end);
+    const repology = index.repology.get(id.toLowerCase());
+    if (repology) {
+      const phrase = end < 0 ? '' : text.slice(end + 1);
+      const products = phrase
+        ? repology.filter(
+            (product) =>
+              isExplained(product, phrase) && !isSeparateProduct(index, product, phrase, version),
+          )
+        : repology;
+      return products.length > 0
+        ? toIdentifierHit(index, products, { phrase, source: TEXT, version })
+        : toMiss(repology);
+    }
+  }
   const database = index.byName.get('oracle-database');
   if (database && ORACLE_DATABASE.test(contract(joinText(text, version)))) {
     const phrase = text.slice('oracle'.length).trim();
@@ -332,6 +348,16 @@ function findPhrase(index: SnapshotIndex, text: string, version: string): Produc
     if (/\d/.test(rest)) turnedDown.add(product);
   }
 
+  // A device brand may also name a vendor's entire catalog, including software.
+  const last = pieces.at(-1);
+  const number = last && isDottedNumber(last) ? last : '';
+  if (version === '' || (!number && isDottedNumber(version))) {
+    const brand = compact(number ? pieces.slice(0, -1).join(' ') : text);
+    const vendor = index.vendors.get(brand);
+    if (vendor && vendor.products.length > 1 && !index.names.has(brand)) {
+      return matchVendor(index, vendor, number, version);
+    }
+  }
   const models = findDevices();
   if (models.kind === 'products') {
     const phrase = models.namesModel ? text : '';
@@ -538,6 +564,15 @@ function findVendor(index: SnapshotIndex, text: string, version: string): Produc
   const vendor = index.vendors.get(spoken.filter((word) => !/^\d/.test(word)).join(''));
   if (!vendor) return toMiss(findNamesWithin(index, text));
   const phrase = spoken.filter((word) => /^\d/.test(word)).join(' ');
+  return matchVendor(index, vendor, phrase, version);
+}
+
+function matchVendor(
+  index: SnapshotIndex,
+  { products: vendor, tag }: Vendor,
+  phrase: string,
+  version: string,
+): ProductHit {
   const withVersion =
     joinText(phrase, version) === ''
       ? []
@@ -546,6 +581,9 @@ function findVendor(index: SnapshotIndex, text: string, version: string): Produc
           .map(({ product }) => product);
   const isSmall = vendor.length <= MAX_VENDOR_PRODUCTS;
   const products = withVersion.length === 0 && isSmall ? vendor : withVersion;
+  if (products.length === 0) {
+    return { kind: 'none', closest: [], vendor: { tag, count: vendor.length } };
+  }
   return products.length > 1
     ? toProductHit(products, { phrase, source: TEXT, version })
     : toMiss(products);

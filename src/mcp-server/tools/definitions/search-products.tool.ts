@@ -72,7 +72,7 @@ const ProductSummarySchema = z
     product_url,
     matched_cycles: z
       .object({
-        count: z.number().describe('How many cycles hold those words.'),
+        count: z.number().describe('How many cycles match the words or model alias.'),
         names: z
           .array(z.string())
           .describe(
@@ -80,7 +80,7 @@ const ProductSummarySchema = z
           ),
       })
       .optional()
-      .describe("Present when words of text are in the product's cycles and not in its own names."),
+      .describe('Present when text matches the product through its cycles or their aliases.'),
   })
   .describe('One product.');
 
@@ -93,7 +93,7 @@ export const searchProductsTool = tool(TOOL, {
 
   input: z.object({
     text: optionalText(z.string().trim().max(200)).describe(
-      'Words to find in a product\'s name, alias, or label. Words not found there must all be in one of its cycles, e.g. "galaxy s21", "windows 24h2".',
+      'Words to find in a product\'s name, alias, or label. Words not found there must all be in one of its cycles, e.g. "galaxy s21", "windows 24h2". With no word match, an exact model alias such as "gpt-4o-2024-08-06" finds the cycles that list it.',
     ),
     category: categoryInput,
     tag: tagInput,

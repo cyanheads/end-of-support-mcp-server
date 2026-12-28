@@ -151,6 +151,14 @@ describe('a system named in the text', () => {
     },
   );
 
+  it('identifies the installed system without borrowing its release for a device model', () => {
+    expect(outline('iphone', 'iOS 17')).toEqual({
+      outcome: 'version_needed',
+      product: 'iphone',
+      host: 'ios 17',
+    });
+  });
+
   it('goes with a miss as well', () => {
     expect(outline('Frobnicator 3 on Debian 11')).toMatchObject({
       outcome: 'product_not_found',
@@ -182,8 +190,8 @@ describe('no system is reported', () => {
     expect(found).not.toHaveProperty('host');
   });
 
-  it('for a device without its model, whose miss names the system', () => {
-    expect(outline('iphone', 'iOS 17')).toEqual({
+  it('for a device with an unrecognized system release', () => {
+    expect(outline('iphone', 'iOS 999')).toEqual({
       outcome: 'cycle_not_found',
       product: 'iphone',
       nearest: [],

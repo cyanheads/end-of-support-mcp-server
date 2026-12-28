@@ -133,6 +133,8 @@ describe('the variables of a process', () => {
     ['python', 'NAME=venv PYTHON_VERSION=3.9.18', 'python', '3.9'],
     ['nginx', 'PATH=/usr/bin NGINX_VERSION=1.24.0 VERSION=9', 'nginx', '1.24'],
     ['nginx', 'VERSION=9\nNGINX_VERSION=1.24.0', 'nginx', '1.24'],
+    ['node', 'VERSION="9"\nNODE_VERSION=18.19.0', 'nodejs', '18'],
+    ['python', 'VERSION=9\nPYTHON_VERSION=3.9.18', 'python', '3.9'],
   ])('are not a distribution: %s %s', (text, version, product, cycle) => {
     expect(outline(text, version)).toMatchObject({ outcome: 'matched', product, cycle });
   });

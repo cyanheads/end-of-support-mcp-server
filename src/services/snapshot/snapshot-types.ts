@@ -135,6 +135,12 @@ export interface Product {
 /** Products under one key. Several products can share an identifier or a group name. */
 export type ProductIndex = ReadonlyMap<string, readonly Product[]>;
 
+/** Vendor spellings share a membership list and the catalog tag callers can filter by. */
+export interface Vendor {
+  readonly products: readonly Product[];
+  readonly tag: string;
+}
+
 /** One immutable copy of the catalog with its indexes. */
 export interface SnapshotIndex {
   readonly byName: ReadonlyMap<string, Product>;
@@ -167,5 +173,5 @@ export interface SnapshotIndex {
   /** Keyed by lowercase `prefix:name` Repology identifier (only those containing `:`). */
   readonly repology: ProductIndex;
   /** Keyed by compact vendor name. */
-  readonly vendors: ProductIndex;
+  readonly vendors: ReadonlyMap<string, Vendor>;
 }

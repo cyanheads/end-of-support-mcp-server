@@ -321,6 +321,21 @@ describe('a list in the version field', () => {
     ]);
   });
 
+  it.each([
+    [
+      'react',
+      'react@^17.0.0:\n  version "17.0.2"\n  resolved "https://registry.yarnpkg.com/react/-/react-17.0.2.tgz"\n  integrity sha512-abc',
+    ],
+    [
+      'react',
+      '"react@npm:^17.0.0":\n  version: 17.0.2\n  resolution: "react@npm:17.0.2"\n  dependencies:\n    loose-envify: "npm:^1.1.0"',
+    ],
+    ['django', 'Resolved 6 packages in 6ms\ndjango v4.2.7\n└── sqlparse v0.6.1'],
+    ['react', '$ npm ls react\nshop@1.0.0 /srv/shop\n└── react@17.0.2\nnpm error code ELSPROBLEMS'],
+  ])('preserves independent lines after %s output in %j', (product, tree) => {
+    expect(othersInVersion(product, `${tree}\nRedis 7.2`)).toEqual(['Redis 7.2']);
+  });
+
   it('keeps flat pins and unconnected lines separate from a tree', () => {
     expect(othersInVersion('django', 'Django==3.2.25\nnumpy==1.26.4')).toEqual(['numpy==1.26.4']);
     expect(othersInVersion('django', 'Django==3.2.25\n- numpy==1.26.4')).toEqual(['numpy==1.26.4']);

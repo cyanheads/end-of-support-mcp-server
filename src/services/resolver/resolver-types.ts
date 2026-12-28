@@ -25,6 +25,12 @@ export interface SeparateLifecycle {
   readonly follows: string;
 }
 
+/** A vendor too large to offer as individual choices. */
+export interface VendorHint {
+  readonly count: number;
+  readonly tag: string;
+}
+
 /** A version number as read from the text, on the product's own scale. */
 export interface VersionToken {
   /** Numeric components, `[8, 0]` for Java's `1.8.0_392`. Zero padding is dropped. */
@@ -107,6 +113,7 @@ export type ProductHit =
       readonly isUnlistedService?: true;
       /** Set when a component follows a different product's lifecycle than its name suggests. */
       readonly separateLifecycle?: SeparateLifecycle;
+      readonly vendor?: VendorHint;
     };
 
 /** The operating system a text says the software runs on. */
@@ -167,4 +174,5 @@ export type Resolution =
       readonly isUnlistedService?: true;
       /** Set when a component follows a different product's lifecycle than its name suggests. */
       readonly separateLifecycle?: SeparateLifecycle;
+      readonly vendor?: VendorHint;
     });

@@ -124,7 +124,9 @@ function forProduct(product: Product, text: ModelText): ModelText {
 }
 
 function matchModel(product: Product, text: ModelText): CycleHit {
-  const exact = findByFullName(product, text.key);
+  const matches = findByFullName(product, text.key);
+  if (matches.length > 1) return { kind: 'ambiguous', cycles: matches };
+  const [exact] = matches;
   if (text.wanted.every((token) => product.terms.family.has(token))) {
     return exact ? matched(exact, 'model') : { kind: 'version_needed' };
   }
@@ -189,7 +191,7 @@ export function searchModels(index: SnapshotIndex, text: string): ModelSearch {
       return { product, hit: matchModel(product, reading) };
     });
   const branded = hits.filter(
-    ({ product }) => isBranded(product) || findByFullName(product, key) !== undefined,
+    ({ product }) => isBranded(product) || findByFullName(product, key).length > 0,
   );
   const productsWith = (kind: CycleHit['kind']) =>
     branded.filter(({ hit }) => hit.kind === kind).map(({ product }) => product);
@@ -234,16 +236,18 @@ function withoutLatest(product: Product, text: string): string {
   return product.cycles.some((cycle) => cycle.keys.name === key) ? text : name;
 }
 
-/** The cycle whose name, or else whose listed alias, is the whole text, given as its compact key. */
-function findByFullName(product: Product, key: string): Cycle | undefined {
+/** A cycle's own name takes precedence even when another cycle lists it as an alias. */
+function findByFullName(product: Product, key: string): readonly Cycle[] {
   const own = product.terms.names.find((name) => key.startsWith(name) && key.length > name.length);
   const keys = own ? [key, key.slice(own.length)] : [key];
   const byName = product.cycles.find((cycle) => keys.includes(cycle.keys.name));
-  if (byName) return byName;
-  const byAlias = product.cycles.filter((cycle) =>
-    cycle.keys.aliases.some((alias) => keys.includes(alias)),
-  );
-  return byAlias.length === 1 ? byAlias[0] : undefined;
+  return byName ? [byName] : aliasOwners(product, keys);
+}
+
+/** Every model that lists a whole ID, in catalog order, once per cycle. */
+export function aliasOwners(product: Product, keys: readonly string[]): readonly Cycle[] {
+  if (!product.tags.includes('llm')) return [];
+  return product.cycles.filter((cycle) => cycle.keys.aliases.some((alias) => keys.includes(alias)));
 }
 
 /** Models named like this one plus a number. Only device names are reused that way. */

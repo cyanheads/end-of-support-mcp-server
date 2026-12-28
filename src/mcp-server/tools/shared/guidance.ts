@@ -17,6 +17,7 @@ import type {
   HardwareIdentifier,
   Resolution,
   SeparateLifecycle,
+  VendorHint,
 } from '@/services/resolver/resolver-types.js';
 import type { Cycle, Product } from '@/services/snapshot/snapshot-types.js';
 import type { AbsentCatalogEntry } from './reference-topics.js';
@@ -102,6 +103,7 @@ export function explainUnresolved(
       : `${product.label} has no ${cycleNoun(product)} matching "${quote(version)}". Send "${product.name}" for all of them, or call lifecycle_check_versions for the nearest.`;
   }
   if (resolution.isUnlistedService) return UNLISTED_SERVICE;
+  if (resolution.vendor) return explainVendor(resolution.vendor);
   if (resolution.hardwareId) return explainHardwareId(resolution.hardwareId);
   if (resolution.separateLifecycle) {
     return explainSeparateLifecycle(
@@ -172,19 +174,23 @@ function explainSplit(
 }
 
 function explainVersionNeeded(
-  { product }: Outcome<'version_needed'>,
+  { product, host }: Outcome<'version_needed'>,
   checkedOn: string,
   shown: number,
 ): string {
   const noun = cycleNoun(product);
   const supported = listSupported(product, checkedOn).length;
+  const request =
+    product.category === 'device' && host?.cycle
+      ? `${askForVersion(product)} Check the installed system separately with product "${host.product.name}" and version "${host.cycle.name}".`
+      : askForVersion(product);
   if (supported === 0) {
-    return `${askForVersion(product)} No ${noun} of ${product.label} has standard support.`;
+    return `${request} No ${noun} of ${product.label} has standard support.`;
   }
   const listed = `candidates lists the ${noun}s with standard support.`;
   return supported > shown
-    ? `${askForVersion(product)} ${listed} ${shown} of ${supported} are shown. lifecycle_get_product with product "${product.name}" and limit 500 lists the rest.`
-    : `${askForVersion(product)} ${listed}`;
+    ? `${request} ${listed} ${shown} of ${supported} are shown. lifecycle_get_product with product "${product.name}" and limit 500 lists the rest.`
+    : `${request} ${listed}`;
 }
 
 function explainMissingVersions(product: Product, versions: readonly string[]): string {
@@ -213,8 +219,19 @@ function explainAmbiguousProduct({ candidates }: Outcome<'ambiguous_product'>): 
   return `Several products use this name. Pick from product_candidates and send its product value.${isJava ? ' Or call lifecycle_check_versions with the whole output of java -version as version: its second line names the vendor.' : ''}`;
 }
 
+function explainVendor({ tag, count }: VendorHint): string {
+  return `This vendor covers ${count} products. Use tag "${tag}" with lifecycle_search_products or lifecycle_list_expiring, or send a specific product name.`;
+}
+
 function explainProductNotFound(
-  { closest, hardwareId, host, isUnlistedService, separateLifecycle }: Outcome<'product_not_found'>,
+  {
+    closest,
+    hardwareId,
+    host,
+    isUnlistedService,
+    separateLifecycle,
+    vendor,
+  }: Outcome<'product_not_found'>,
   input: string,
   takesVersion: boolean,
   absent: AbsentCatalogEntry | undefined,
@@ -225,6 +242,7 @@ function explainProductNotFound(
     ? ` The text also names ${host.cycle ? nameCycle(host.product, host.cycle) : host.product.label}, which is in the catalog. Check that as its own item${host.cycle ? '' : ' with its version'}.`
     : '';
   if (hardwareId) return `${explainHardwareId(hardwareId)}${hostNote}`;
+  if (vendor) return `${explainVendor(vendor)}${hostNote}`;
   if (separateLifecycle) {
     const nextStep = takesVersion
       ? `Check ${separateLifecycle.follows} with its version instead.`

@@ -872,7 +872,8 @@ describe('a miss', () => {
 
   it.each([
     ['postgresql', 'Debian 11', 'debian'],
-    ['iphone', 'iOS 17', 'ios'],
+    ['iphone', 'iOS 999', 'ios'],
+    ['iphone', 'Django 3.2', 'django'],
     ['mysql', '5.5.5-10.6.16-MariaDB', 'mariadb'],
     ['windows', '10.0.20348.2159', 'windows-server'],
     ['windows-server', '10.0.19045', 'windows'],
@@ -1166,6 +1167,65 @@ describe('installed packages in dependency trees', () => {
     expect(outline('react', tree)).toMatchObject({ outcome: 'matched', installed: '17.0.2' });
     expect(outline('react', `${tree} → npm:18.2.0`).outcome).toBe('ambiguous_cycle');
     expect(outline('react', `${tree}\n└─ react@npm:18.2.0`).outcome).toBe('ambiguous_cycle');
+  });
+});
+
+describe('resolved Yarn locks', () => {
+  it.each([
+    [
+      'react',
+      '"react@npm:^17.0.0":\n  version: 17.0.2\n  resolution: "react@npm:17.0.2"',
+      '17.0.2',
+    ],
+    [
+      'react',
+      'react@^17, react@^17.0.0:\n  version "17.0.2"\n  dependencies:\n    react-dom "^18"',
+      '17.0.2',
+    ],
+    [
+      'nestjs',
+      '"@nestjs/core@npm:^10":\n  version: 10.4.1\n  resolution: "@nestjs/core@npm:10.4.1"',
+      '10.4.1',
+    ],
+    ['react', '"ui@npm:react@^17":\n  version: 17.0.2\n  resolution: "react@npm:17.0.2"', '17.0.2'],
+  ])('takes the locked patch for %s from %j', (product, version, installed) => {
+    expect(outline(product, version)).toMatchObject({ outcome: 'matched', installed });
+  });
+
+  it.each([
+    'react@npm:17.x',
+    '"react@workspace:.":\n  version: 17.0.2',
+    '"react@npm:^17":\n  version: 17.0.2\n  resolution: "react@npm:18.0.1"',
+    '"preact@npm:^17":\n  version: 17.0.2\n  resolution: "preact@npm:17.0.2"',
+    '"react@npm:^17":\n  version: 17.0.2\n  resolution: "preact@npm:17.0.2"',
+    '"react@workspace:.":\n  version: 17.0.2\n  resolution: "react@workspace:."',
+    'preact@^17:\n  version "17.0.2"\n  dependencies:\n    react "17.0.2"',
+    '"react@npm:^17":\n  version: 17.0.2\n  resolution: "react@npm:^17"',
+  ])('never guesses from %j', (version) => {
+    expect(outline('react', version).outcome).toBe('version_needed');
+  });
+
+  it('keeps distinct resolutions from multiple entries', () => {
+    expect(
+      outline('react', 'react@^17:\n  version "17.0.2"\nreact@^18:\n  version "18.2.0"').cycles,
+    ).toEqual(['18', '17']);
+  });
+});
+
+describe('connected roots after the first line', () => {
+  it.each([
+    'colorama==0.4.6\nDjango==4.2.7\n├── asgiref [required: >=3.6.0,<4, installed: 3.14.0]\n└── sqlparse [required: >=0.3.1, installed: 0.6.1]',
+    '$ pipdeptree\nDjango==4.2.7\n  - sqlparse [required: >=0.3.1, installed: 0.6.1]',
+    '$ pipdeptree --freeze\nproject==1.0\n  addon==2.0\n    Django==4.2.7',
+    'Resolved 6 packages in 6ms\ndjango v4.2.7\n└── sqlparse v0.6.1',
+  ])('reads the owned installation from %j', (version) => {
+    expect(outline('django', version)).toMatchObject({ outcome: 'matched', installed: '4.2.7' });
+  });
+  it('keeps distinct installations across roots', () => {
+    expect(
+      outline('django', 'django v3.2.25\n└── sqlparse v0.5.1\ndjango v4.2.7\n└── sqlparse v0.6.1')
+        .cycles,
+    ).toEqual(['4.2', '3.2']);
   });
 });
 
