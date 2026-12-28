@@ -3,8 +3,8 @@ name: end-of-support-guide
 description: Gates for answering "is this still supported" with the lifecycle_* tools. Covers extended support a home user cannot get, Linux packages with backported fixes, container base images, managed cloud services, Apple devices, lower-bound dates, AI model retirements, renewal calendars, and SBOM misses. Use before calling a device or version safe, unsupported, or due for replacement.
 license: Apache-2.0
 metadata:
-  author: cyanheads
-  version: "1.2"
+  author: "cyanheads"
+  version: "1.3"
 ---
 
 ## Scope
@@ -21,6 +21,7 @@ Support dates for devices, operating systems, software, cloud services, and AI m
 |:--|:--|
 | Product name (`samsung-mobile`) | `products[].name` from `lifecycle_check_versions` or `lifecycle_search_products`, `events[].product` from `lifecycle_list_expiring` |
 | Cycle name (`10-22h2`, `galaxy-s21-5g`) | `name` in `cycle`, `cycles`, `candidates`, `alternatives`, and `move_to`; `events[].cycle` |
+| Repology project (`python:django`) | `lifecycle_get_product` with `include_identifiers` enabled. Append the version after a space (`python:django 3.2.25`) |
 | CPE, purl, image reference | A scanner's or SBOM's string, unchanged, version included |
 
 - Nothing has to be looked up first: every tool that takes a product reads the person's own words.
@@ -39,20 +40,21 @@ Support dates for devices, operating systems, software, cloud services, and AI m
 ### Before calling something unsupported
 
 - **`standard_support` `ended` without a `status`: some of the candidates still have extended support.** `Windows 10 Home` has lost standard support whichever release it is, but 22H2 can still be enrolled. Give the shared answer, then ask for the version before ruling the extension out.
-- **`packaged_by` in `related`: the distribution decides.** Upstream's end date is a false alarm while the distribution release is supported. Report the distribution's dates, checked as an item of its own.
+- **`packaged_by` in `related`: the distribution decides.** Upstream's end date is a false alarm while the distribution release is supported. Use the release in `related`. If it is missing, identify and check the distribution release separately.
 - **`installed_on` in `related`: ask where the software came from.** From the distribution's packages, the distribution's dates decide. Installed another way, upstream's do.
-- **iPhone, iPad, Apple Watch: read `runs_os` in `related` too.** The device record ends when it stops getting new major versions, and Apple sometimes patches the last system it runs for longer. To check the installed system, send it as an item of its own: `iOS 15.8` is not a version of the product `iPhone`.
+- **iPhone, iPad, Apple Watch: read `runs_os` in `related` too.** The device record ends when it stops getting new major versions, and Apple sometimes patches the last system it runs for longer. `installed_on` identifies the system the person reported. `iPhone iOS 17` still needs the phone model. Send `iOS 17` separately for the system’s own check.
 - **A managed service has its own dates.** Kubernetes on EKS or PostgreSQL on RDS can stay supported after the community release has ended. Name the service with the version. `PostgreSQL 14 on AWS` gets the community dates, so when the person runs something in a cloud without saying how, ask. A service the catalog lacks, such as Cloud SQL, is a miss: do not fall back to the project's dates.
 - **An `earliest` date can pass without anything ending.** A Claude model with no scheduled retirement stays `supported` after it. Never write "shut down on" for one.
 
 ### Before quoting a date
 
+- **Read `related[].extended` with the system’s `note` and the item’s `note_ids`.** Check the phase state before assuming the extension is current. With no date, `ended_date_unknown` means it ended and `not_published` gives no deadline. Neither establishes enrollment.
 - **Name the phase the way the vendor does.** `support[].label` holds the vendor's words. AWS Lambda's extended date is when functions can no longer be updated, not the end of paid support.
 
 ## Workflows
 
-**Inventory or SBOM.** Send everything in one `lifecycle_check_versions` call and group the results by `outcome` and `status`. Read `notice` too: an item that lists several products is checked for the first only, and `notice` quotes the parts left over. Resend the ones that are products. A range from a manifest (`>=18`) says what is allowed, not what is installed, so take versions from the lockfile or the running system. The catalog lists few package URLs per product, so a sub-package often misses while its product is there. Resend it by the product's name only when the two share version numbers: `symfony/yaml` 5.4 is Symfony 5.4, but `@angular/fire` 7 is not Angular 7. Report what is left as unknown, never as unsupported.
+**Inventory or SBOM.** Use batches of 500 with `lifecycle_check_versions`. If `not_checked` appears, resume at its zero-based `from_index` before totaling outcomes and statuses. Check `notice` for skipped catalog products before treating a miss as a coverage gap. If an item lists several products, only the first is checked. `notice` quotes the parts left over. Resend the ones that are products. A range from a manifest (`>=18`) says what is allowed, not what is installed, so take versions from the lockfile or the running system. The catalog lists few package URLs per product, so a sub-package often misses while its product is there. Resend it by the product's name only when the two share version numbers: `symfony/yaml` 5.4 is Symfony 5.4, but `@angular/fire` 7 is not Angular 7. Report what is left as unknown, never as unsupported.
 
-**Renewal calendar.** Send the installed versions to `lifecycle_list_expiring` as `products`, so the list holds only what is in use, and ask for the `standard` and `extended` phases together: charges or upgrades start when the first ends, and extended support runs out with the second. An entry whose `scope` row reads `extended_only` with no events is already on extended support, and `lifecycle_check_versions` says until when. Read `undated` ("Cycles without a published end date" in the text) before calling a month empty.
+**Renewal calendar.** Send the installed versions to `lifecycle_list_expiring` as `products`, so the list holds only what is in use, and ask for the `standard` and `extended` phases together: charges or upgrades start when the first ends, and extended support runs out with the second. Check `scope` even on an empty page. For one included release in `extended_only`, `current_extension` gives the phase in effect today, even outside the window. Read `notes` for eligibility and charges. Resolve ambiguous entries before budgeting and send a device’s OS separately for its dates. Read `undated` ("Cycles without a published end date" in the text) before calling a month empty.
 
 **AI model retirements.** Order the models by the end of the `standard` phase, leaving out dates marked `earliest`. Follow `move_to.replacement` to its own status: a recommended replacement can already be shut off.

@@ -7,7 +7,7 @@
 
 <div align="center">
 
-[![Version](https://img.shields.io/badge/Version-0.1.4-blue.svg?style=flat-square)](./CHANGELOG.md) [![License](https://img.shields.io/badge/License-Apache%202.0-orange.svg?style=flat-square)](./LICENSE) [![Docker](https://img.shields.io/badge/Docker-ghcr.io-2496ED?style=flat-square&logo=docker&logoColor=white)](https://github.com/users/cyanheads/packages/container/package/end-of-support-mcp-server) [![MCP SDK](https://img.shields.io/badge/MCP%20SDK-^2.5.0-green.svg?style=flat-square)](https://modelcontextprotocol.io/) [![npm](https://img.shields.io/npm/v/@cyanheads/end-of-support-mcp-server?style=flat-square&logo=npm&logoColor=white)](https://www.npmjs.com/package/@cyanheads/end-of-support-mcp-server) [![TypeScript](https://img.shields.io/badge/TypeScript-^7.1.2-3178C6.svg?style=flat-square)](https://www.typescriptlang.org/) [![Bun](https://img.shields.io/badge/Bun-v1.4.4-blueviolet.svg?style=flat-square)](https://bun.sh/)
+[![Version](https://img.shields.io/badge/Version-0.1.4-blue.svg?style=flat-square)](./CHANGELOG.md) [![License](https://img.shields.io/badge/License-Apache%202.0-orange.svg?style=flat-square)](./LICENSE) [![Docker](https://img.shields.io/badge/Docker-ghcr.io-2496ED?style=flat-square&logo=docker&logoColor=white)](https://github.com/users/cyanheads/packages/container/package/end-of-support-mcp-server) [![MCP SDK](https://img.shields.io/badge/MCP%20SDK-^2.6.0-green.svg?style=flat-square)](https://modelcontextprotocol.io/) [![npm](https://img.shields.io/npm/v/@cyanheads/end-of-support-mcp-server?style=flat-square&logo=npm&logoColor=white)](https://www.npmjs.com/package/@cyanheads/end-of-support-mcp-server) [![TypeScript](https://img.shields.io/badge/TypeScript-^7.1.2-3178C6.svg?style=flat-square)](https://www.typescriptlang.org/) [![Bun](https://img.shields.io/badge/Bun-v1.5.0%2B-blueviolet.svg?style=flat-square)](https://bun.sh/)
 
 </div>
 
@@ -29,7 +29,7 @@
 
 ## Overview
 
-End-of-support dates for phones, operating systems, databases, cloud services, and AI models, from [endoflife.date](https://endoflife.date). Ask if an old phone still gets security updates, or send up to 500 inventory or SBOM lines and see which need an upgrade, and to what. No API key needed.
+End-of-support dates for phones, operating systems, databases, cloud services, and AI models, from [endoflife.date](https://endoflife.date). Ask if an old phone still gets security updates, or check an inventory or SBOM in batches of 500 to see which versions need an upgrade and what to move to. No API key needed.
 
 ### Tools
 
@@ -53,7 +53,7 @@ Ships the [`end-of-support-guide`](./skills/end-of-support-guide/SKILL.md) agent
 | `Windows 10 Home` | Standard support is over, whichever release it is. Move to Windows 11 |
 | `node:20-alpine` | Free security fixes for Node.js 20 ended on 2026-04-30. Alpine Linux is named as the base image, to check separately |
 | `PostgreSQL 14 on RDS` | Amazon's dates for RDS: standard support until 2027-02-28, extended support until 2030-02-28 |
-| `pkg:deb/debian/postgresql-15@15.5-0+deb12u1?distro=debian-12` | PostgreSQL 15 is supported upstream until 2027-11-11, but Debian 12 built this package, so its date decides: 2028-06-30 |
+| `pkg:deb/debian/postgresql-15@15.5-0+deb12u1?distro=debian-12` | PostgreSQL 15 is supported upstream until 2027-11-11, but Debian 12 built this package, so Debian’s dates decide. Standard support ends 2028-06-30, with ELTS available through 2033-06-30 |
 | `claude-opus-4-20250514` | Ended on 2026-06-15. Anthropic recommends `claude-opus-4-8` |
 
 ### What it covers
@@ -78,12 +78,14 @@ About 490 products, with more than 9,000 releases and models between them. Some 
 
 ### `lifecycle_check_versions` <sub>tool</sub>
 
-- `items` takes 1 to 500 entries, each a `product` (up to 300 characters) and an optional `version` (up to 1,000): a number, codename, build, edition, or pasted version-command output
+- Send 1–500 `items` per check. Each takes a `product` (up to 300 characters) and an optional `version` (up to 1,000), such as a build, codename, version command output, dependency tree, or Yarn lock entry
+- By default the server validates up to 5,000 entries and checks the first 500 in order, including repeats. Only checked items contribute to results and counts. If `not_checked` appears, resend its `count` items starting at zero-based `from_index`, in batches of 500
 - `outcome` is `matched`, `ambiguous_cycle`, `version_needed`, `cycle_not_found`, `ambiguous_product`, or `product_not_found`. A miss is a result with `guidance`, not an error
 - `status` is `supported`, `maintenance` (usually security fixes only), `extended_only` (what remains usually has to be bought), or `ended`
 - A match also has the end date of each support phase, the `latest` patch with `behind_latest`, and `move_to` where there is a release to upgrade to
-- When several releases fit, `candidates` lists up to 20, and `standard_support` is set if they all agree. A range such as `>=18` is answered the same way
-- `related` names the Linux distribution, base image, or host system in the text, and the newest system an iPhone, iPad, or Apple Watch runs
+- When several releases fit, `candidates` lists up to 20, and `standard_support` is set if they all agree. A range such as `>=18` describes allowed releases. Use the locked or installed version for a patch comparison. Prerelease image tags give `behind_latest: unknown`
+- `related` names the Linux distribution, base image, or host system in the text, and the newest system an iPhone, iPad, or Apple Watch runs. `iPhone iOS 17` identifies the OS but still needs a model
+- `related[].extended` gives the related release’s extended phase when offered. Read `note` and the notes linked by `note_ids` for eligibility. A date alone says nothing about enrollment
 - Send one product per item. In `PostgreSQL 14, Redis 6` only the first is checked, and `notice` names the rest
 - A phone, an image, and a build number in one call: `{ "items": [{ "product": "Galaxy S21" }, { "product": "node:20-alpine" }, { "product": "SQL Server", "version": "15.0.4335.1" }] }`
 
@@ -91,9 +93,10 @@ About 490 products, with more than 9,000 releases and models between them. Some 
 
 ### `lifecycle_get_product` <sub>tool</sub>
 
-- `product` in any form `lifecycle_check_versions` accepts. A version in it, as in `python 3.8`, lists only the releases it means
-- `cycle_filter` narrows long lists such as phone models. Ended releases are left out unless `include_ended` is `true`, and `include_identifiers` adds CPE, purl, and Repology identifiers
-- 25 releases per page by default, `limit` up to 500; `next_offset` continues
+- `product` in any form `lifecycle_check_versions` accepts. An embedded version (`python 3.8`, `python:django 3.2.25`) narrows the list unless `cycle_filter` is set
+- `cycle_filter` narrows long lists such as phone models. When words find nothing, an exact AI model alias finds every release that lists it. `include_identifiers` adds CPE, purl, and Repology identifiers
+- Ended releases are hidden by default except for a specific match or when all releases named in `product` have ended. For the full history use the bare product name, `include_ended: true`, no `cycle_filter`, and `offset: 0`. Follow `next_offset`
+- 25 releases per page by default, `limit` up to 500
 - `outcome` is `found`, `ambiguous_product`, or `product_not_found`. A found product comes with `cycle_counts` by status, the vendor's `release_policy_url`, and `calendar_url`, an iCalendar feed of its end dates
 - Galaxy S24 models: `{ "product": "Samsung Mobile", "cycle_filter": "s24" }`
 
@@ -101,7 +104,8 @@ About 490 products, with more than 9,000 releases and models between them. Some 
 
 ### `lifecycle_search_products` <sub>tool</sub>
 
-- `text`, `category`, `tag`, and `identifier` (a CPE or purl) combine with AND; with none, it lists the whole catalog. `text` also searches release names, so a phone model or codename finds its product
+- `text`, `category`, `tag`, and `identifier` (a CPE or purl) combine with AND; with none, it lists the whole catalog. `text` also searches releases and falls back to a whole AI model alias when words find nothing
+- Use `tag` for a vendor’s full catalog (`amazon` for AWS), here or in `lifecycle_list_expiring`. A vendor name alone can fit several products
 - 25 products per page by default, `limit` up to 500
 - Each row has `supported_cycle_count`, `newest_supported`, and, when the words were found in releases, `matched_cycles`
 
@@ -113,7 +117,8 @@ About 490 products, with more than 9,000 releases and models between them. Some 
 - `phases` takes `active`, `standard` (default), and `extended`. Narrow with `category`, `tag`, or up to 500 `products`, with or without a version
 - 25 events per page by default, `limit` up to 2,500. Each has `date`, `days_from_today`, `extended_until`, and `move_to`
 - Releases with no published end date can't appear. `undated_count` counts them, and `undated` names them when `products` is sent
-- What ended before the window isn't listed, so check installed versions with `lifecycle_check_versions` as well
+- Events before `from` are outside the window. Check installed versions with `lifecycle_check_versions` to catch support that has already ended
+- For an included entry that identifies one product and release in `extended_only` today, `scope[].current_extension` shows the phase and its end date if known, even with zero events. Read `notes` for eligibility and charges
 - What to renew in 2027: `{ "products": ["Windows Server 2016", "Ubuntu 22.04", "EKS 1.33"], "from": "2027-01-01", "to": "2027-12-31", "phases": ["standard", "extended"] }`
 
 ---
@@ -130,7 +135,7 @@ Built on [`@cyanheads/mcp-ts-core`](https://github.com/cyanheads/mcp-ts-core): s
 endoflife.date-specific:
 
 - Names are matched on the server, against a copy of the whole catalog held in memory. What you check is never sent to endoflife.date
-- The copy is checked for changes once a day. If that fails, the last one keeps serving and `notice` says when it was built. Until a first copy has loaded, tools that need it fail with the retryable `snapshot_unavailable`
+- The copy is checked for changes once a day. If that fails, the last one keeps serving and `notice` says when it was built. If the copy omits unreadable products, every tool names them in `notice`. Until a first copy has loaded, tools that need it fail with the retryable `snapshot_unavailable`
 - Reads Windows builds and editions; SQL Server, Exchange, and SharePoint builds; `os-release` lines; and the output of commands such as `java -version`
 - Keeps apart what has its own dates: a package that a Linux distribution patches itself, and a managed service such as Amazon EKS or RDS
 - Text it can't fully explain is a miss that can name the closest product, never a guess
@@ -175,7 +180,7 @@ The server downloads the catalog from `endoflife.date` when it starts, so it nee
 
 | Variable | Description | Default |
 |:---|:---|:---|
-| `LIFECYCLE_CLAMP_LIMITS` | Lower a `limit` above a tool's cap to the cap, with a notice. Set `false` to reject it instead. | `true` |
+| `LIFECYCLE_CLAMP_LIMITS` | Lower oversized page limits and check the first 500 of up to 5,000 inventory items, with a notice. `false` rejects oversized page limits and inventories over 500. The calendar always takes at most 500 products. | `true` |
 | `MCP_TRANSPORT_TYPE` | Transport: `stdio` or `http`. | `stdio` |
 | `MCP_HTTP_PORT` | HTTP server port. | `3010` |
 | `MCP_SESSION_MODE` | HTTP session mode: `stateless`, `stateful`, or `auto`. | `stateless` |
@@ -197,7 +202,7 @@ When on, the server sends a summary to `https://telemetry.cyanheads.com/v1/repor
 
 ### Local development
 
-Requires [Bun v1.4.4](https://bun.sh/) or higher (or Node.js v24+).
+Requires [Bun v1.5.0](https://bun.sh/) or higher (or Node.js v24+).
 
 - **Clone and install**:
 

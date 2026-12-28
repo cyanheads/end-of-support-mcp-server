@@ -2,9 +2,9 @@
 
 **Server:** end-of-support-mcp-server
 **Version:** 0.1.4
-**Framework:** [@cyanheads/mcp-ts-core](https://www.npmjs.com/package/@cyanheads/mcp-ts-core) `^0.13.27`
-**Engines:** Bun ≥1.4.4, Node ≥24.0.0
-**MCP SDK:** `@modelcontextprotocol/server` ^2.5.0
+**Framework:** [@cyanheads/mcp-ts-core](https://www.npmjs.com/package/@cyanheads/mcp-ts-core) `^0.13.29`
+**Engines:** Bun ≥1.5.0, Node ≥24.0.0
+**MCP SDK:** `@modelcontextprotocol/server` ^2.6.0
 **Zod:** ^4.6.7
 
 > **Read the framework docs first:** `node_modules/@cyanheads/mcp-ts-core/CLAUDE.md` contains the full API reference — builders, Context, error codes, exports, patterns. This file covers server-specific conventions only.
@@ -45,7 +45,7 @@ Five read-only tools over the [endoflife.date](https://endoflife.date) catalog. 
 
 | Tool | Purpose |
 |:-----|:--------|
-| `lifecycle_check_versions` | Support status, end dates, latest patch, and upgrade target for 1–500 items |
+| `lifecycle_check_versions` | Support status, end dates, latest patch, and upgrade target for the first 500 items, with `not_checked` for the rest |
 | `lifecycle_get_product` | One product and its release cycles |
 | `lifecycle_search_products` | Find products by words, category, tag, CPE, or purl |
 | `lifecycle_list_expiring` | Support phases that end in a date window |
@@ -114,7 +114,7 @@ const ServerConfigSchema = z.object({
   clampLimits: z
     .stringbool()
     .default(true)
-    .describe('Lower a limit above the cap to the cap, with a notice, instead of rejecting it'),
+    .describe('Lower oversized page limits and check the first 500 of up to 5,000 inventory items with a notice. When false, reject oversized pages and inventories over 500.'),
 });
 
 let config: ServerConfig | undefined;
@@ -123,6 +123,8 @@ export function getServerConfig(): ServerConfig {
   return config;
 }
 ```
+
+`lifecycle_check_versions` reads the flag lazily for its advertised `items.maxItems` (5,000 by default, 500 when off). Validate the whole array before checking the first 500. `lifecycle_list_expiring.products` always has a hard maximum of 500 because shortening a filter changes the totals.
 
 `parseEnvConfig` maps Zod schema paths → env var names so errors name the variable, not the path. It is called in `setup()`, so a bad value fails startup with a clean banner. For env booleans use `z.stringbool()`, never `z.coerce.boolean()`.
 
