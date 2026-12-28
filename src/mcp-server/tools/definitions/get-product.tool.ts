@@ -124,7 +124,7 @@ const CycleSchema = z
 export const getProductTool = tool(TOOL, {
   title: 'Get a product and its releases',
   description:
-    "Get one product's support lifecycle: phase names, version command, release policy link, and its release cycles with status, dates, latest patch, and source-specific fields. To learn whether one version or device is still supported, use lifecycle_check_versions instead. Takes a product in any form that tool accepts. Cycles whose support has ended are left out unless include_ended is true; cycle_filter narrows long lists such as phone models.",
+    "Get one product's support lifecycle, phase names, version command, release policy link, and release cycles with status, dates, latest patch and source-specific fields. To check one version or device, use lifecycle_check_versions. Takes a product in any form that tool accepts. Ended cycles are hidden by default except for a specific match or when every cycle named in product has ended. Use cycle_filter to narrow long lists such as phone models.",
   annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
 
   input: z.object({
@@ -134,12 +134,17 @@ export const getProductTool = tool(TOOL, {
       .min(1)
       .max(300)
       .describe(
-        'Product name, alias, CPE, purl, or image, e.g. "nodejs", "Samsung Mobile". A version in it ("python 3.8") lists only the cycles it means, unless cycle_filter is sent.',
+        'Product name, alias, CPE, purl, image or indexed Repology ID. A version ("python 3.8", "python:django 3.2.25") narrows the cycles unless cycle_filter is sent. A family with an OS ("iPhone iOS 17") identifies the family only.',
       ),
     cycle_filter: optionalText(z.string().trim().max(100)).describe(
-      'Words that must all appear in a cycle\'s name, label, or codename, e.g. "s21", "jammy". A number covers the releases under it ("3" finds 3.14), a patch number finds its release, and Windows editions such as "ltsc" and "home" work too.',
+      'Words that must all appear in a cycle\'s name, label, or codename, e.g. "s21", "jammy". A number covers the releases under it ("3" finds 3.14), a patch number finds its release, and Windows editions such as "ltsc" and "home" work too. With no word match, an exact model alias finds all cycles that list it.',
     ),
-    include_ended: z.boolean().default(false).describe('Include cycles whose status is ended.'),
+    include_ended: z
+      .boolean()
+      .default(false)
+      .describe(
+        'Include ended cycles. For full history, use the bare product name, set this to true, omit cycle_filter, start at offset 0 and follow next_offset.',
+      ),
     include_identifiers: z
       .boolean()
       .default(false)
@@ -243,8 +248,8 @@ export const getProductTool = tool(TOOL, {
     });
 
     const versionUse = named
-      ? `"${resolution.version}" in product was used as the filter. Send product "${product.name}"${input.include_ended ? '' : ' and include_ended true'} for all ${product.cycles.length} cycles.`
-      : explainUnusedVersion(resolution, input.include_ended, checkedOn);
+      ? `"${resolution.version}" in product was used as the filter. ${historyHint(product)}`
+      : explainUnusedVersion(resolution);
     const omitted = explainOmitted(product, input.cycle_filter, matching.length, listed.length);
     ctx.enrich(
       describe([
@@ -344,16 +349,21 @@ function listNamedCycles(
 /** Says that version text beside the product's name was left aside, and how to use it. */
 function explainUnusedVersion(
   resolution: Extract<Resolution, { product: Product }>,
-  includesEnded: boolean,
-  checkedOn: string,
 ): string | undefined {
   const { product, version } = resolution;
+  if (
+    resolution.outcome === 'version_needed' &&
+    product.category === 'device' &&
+    resolution.host?.cycle
+  ) {
+    const { product: system, cycle } = resolution.host;
+    return `Only the ${product.label} device family was identified. Send the model to narrow it. For the operating system, send product "${system.name} ${cycle.name}" separately.`;
+  }
   if (version === '') return;
   const unused = `"${version}" was not used to pick a cycle.`;
   if (resolution.outcome !== 'matched') return `${unused} Check it with lifecycle_check_versions.`;
-  const { cycle } = resolution;
-  const isHidden = !includesEnded && readSupport(product, cycle, checkedOn).status === 'ended';
-  return `${unused} Send cycle_filter "${cycle.name}"${isHidden ? ' and include_ended true' : ''} for that ${product.hasModels ? 'model' : 'release'}, or check it with lifecycle_check_versions.`;
+  // A word filter for a cycle's own name can select a whole family, such as gpt-4o.
+  return `${unused} For ${product.hasModels ? 'model' : 'release'} "${resolution.cycle.name}", keep product unchanged, omit cycle_filter and set offset 0. Follow next_offset if needed, or check it with lifecycle_check_versions.`;
 }
 
 /** Names what the text lists behind the product it was read as. */
@@ -365,6 +375,10 @@ function explainLeftOver(others: readonly string[]): string[] {
       ];
 }
 
+function historyHint(product: Product): string {
+  return `For all ${plural(product.cycles.length, 'cycle')}, send product "${product.name}", include_ended true and offset 0 without cycle_filter. Follow next_offset for more pages.`;
+}
+
 /** Says which cycles the result leaves out, and which input brings them back. */
 function explainOmitted(
   product: Product,
@@ -373,10 +387,9 @@ function explainOmitted(
   listed: number,
 ): string | undefined {
   if (filter !== undefined && matching === 0) {
-    const advice = `omit cycle_filter to list all ${product.cycles.length}.`;
     return searchWords(filter).length > 1
-      ? `No cycle of ${product.label} contains every word of "${filter}". Drop a word, or ${advice}`
-      : `No cycle of ${product.label} contains "${filter}". To see them, ${advice}`;
+      ? `No cycle of ${product.label} contains every word of "${filter}". Drop a word. ${historyHint(product)}`
+      : `No cycle of ${product.label} contains "${filter}". ${historyHint(product)}`;
   }
   const ended = matching - listed;
   if (ended === 0) return;
