@@ -610,6 +610,7 @@ describe('the daily refresh', () => {
       index,
       lastCheckedAt: '2026-12-22T12:00:00.000Z',
       refreshFailed: true,
+      skippedProducts: [],
     });
     expect(service.getStatus().lastFailure).toMatchObject({ at: '2026-12-23T12:00:00.000Z' });
 
@@ -620,6 +621,7 @@ describe('the daily refresh', () => {
       index,
       lastCheckedAt: '2026-12-23T12:03:00.000Z',
       refreshFailed: false,
+      skippedProducts: [],
     });
 
     await advance(DAY);

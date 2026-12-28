@@ -6,7 +6,7 @@
 
 import { z } from '@cyanheads/mcp-ts-core';
 import { escapeMarkdownInline } from '@cyanheads/mcp-ts-core/utils';
-import { getSnapshotService } from '@/services/snapshot/snapshot-service.js';
+import { getSnapshotService, type SnapshotStatus } from '@/services/snapshot/snapshot-service.js';
 import type { SnapshotIndex } from '@/services/snapshot/snapshot-types.js';
 
 const ATTRIBUTION = 'Data: endoflife.date contributors (MIT), https://endoflife.date';
@@ -17,7 +17,7 @@ export const metaFields = {
     .string()
     .optional()
     .describe(
-      'What to know about this response: why it is empty or leaves something out, unused input, a lowered limit, or stale data.',
+      'Why the response is empty or leaves something out, unused input, a lowered limit, or stale or incomplete catalog data.',
     ),
   checked_on: z.string().describe('UTC date the statuses were computed for, YYYY-MM-DD.'),
   data_generated_at: z
@@ -49,6 +49,7 @@ export interface Freshness<BuiltAt extends string | null> {
   readonly generatedAt: BuiltAt;
   readonly lastCheckedAt: string | null;
   readonly refreshFailed: boolean;
+  readonly skippedProducts: SnapshotStatus['skippedProducts'];
 }
 
 /** The catalog as one call sees it. */
@@ -62,19 +63,25 @@ export interface Catalog {
 /** Reads the catalog and the date once for a call. Throws `snapshot_unavailable` when none loaded. */
 export async function readCatalog(signal: AbortSignal): Promise<Catalog> {
   const service = getSnapshotService();
-  const { index, lastCheckedAt, refreshFailed } = await service.getSnapshot(signal);
+  const { index, ...state } = await service.getSnapshot(signal);
   const checkedOn = service.checkedOn();
-  const freshness = { generatedAt: index.generatedAt, lastCheckedAt, refreshFailed };
+  const freshness = { generatedAt: index.generatedAt, ...state };
   return { index, checkedOn, describe: (notices) => buildMeta(freshness, checkedOn, notices) };
 }
 
-/** Builds the shared fields, adding a notice when the copy could not be refreshed. */
+/** The copy can be both incomplete and stale. A failed replacement never supplies its omissions. */
 export function buildMeta<BuiltAt extends string | null>(
-  { generatedAt, lastCheckedAt, refreshFailed }: Freshness<BuiltAt>,
+  { generatedAt, lastCheckedAt, refreshFailed, skippedProducts }: Freshness<BuiltAt>,
   checkedOn: string,
   notices: readonly string[],
 ): ResponseMeta<BuiltAt> {
   const all = [...notices];
+  if (skippedProducts.length > 0) {
+    const names = skippedProducts.map(({ name }) => name).join(', ');
+    all.push(
+      `Partial catalog. Skipped ${names}. See lifecycle_list_reference with topic data for details.`,
+    );
+  }
   if (refreshFailed && lastCheckedAt && generatedAt) {
     all.push(
       `The catalog could not be refreshed since ${lastCheckedAt}. Dates are from the copy built ${generatedAt}.`,

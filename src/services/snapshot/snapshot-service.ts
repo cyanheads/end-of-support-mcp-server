@@ -56,6 +56,7 @@ export interface CurrentSnapshot {
   readonly lastCheckedAt: string;
   /** Whether the latest refresh failed, so the copy may be behind the source. */
   readonly refreshFailed: boolean;
+  readonly skippedProducts: readonly SkippedProduct[];
 }
 
 /** The state of the catalog, for reporting. */
@@ -126,6 +127,7 @@ export class SnapshotService {
     }
     return {
       index: this.copy.index,
+      skippedProducts: this.copy.skipped,
       lastCheckedAt: this.lastCheckedAt.toISOString(),
       refreshFailed: this.lastFailure !== undefined,
     };

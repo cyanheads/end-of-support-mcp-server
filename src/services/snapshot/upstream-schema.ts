@@ -62,7 +62,7 @@ const EnvelopeSchema = z.object({
   result: z.array(z.unknown()),
 });
 
-const NamedSchema = z.object({ name: z.string() });
+const NamedSchema = ProductSchema.pick({ name: true });
 
 /** One release as the source sends it. */
 export type UpstreamRelease = z.infer<typeof ReleaseSchema>;

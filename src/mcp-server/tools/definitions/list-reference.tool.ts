@@ -110,8 +110,7 @@ export const listReferenceTool = tool('lifecycle_list_reference', {
     // Never waits for a load, since these answers do not depend on one.
     const service = getSnapshotService();
     const status = service.getStatus();
-    const { generatedAt, lastCheckedAt, lastFailure } = status;
-    const freshness = { generatedAt, lastCheckedAt, refreshFailed: lastFailure !== null };
+    const freshness = { ...status, refreshFailed: status.lastFailure !== null };
     ctx.enrich(buildMeta(freshness, service.checkedOn(), []));
     return { topic, entries: topic === 'data' ? describeData(status) : STATIC_TOPICS[topic]() };
   },

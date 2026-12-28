@@ -185,6 +185,44 @@ describe('with a copy that could not be refreshed', () => {
 });
 
 describe('with a catalog of its own', () => {
+  it('reports only omissions in the copy being served, through revalidation and recovery', async () => {
+    const body = catalogBody();
+    const result = body.result.map((product) =>
+      product.name === 'python' ? { ...product, label: null } : product,
+    );
+    answer(
+      Response.json({ ...body, result }, { headers: { etag: '"partial"' } }),
+      new Response(null, { status: 304 }),
+      refused,
+      Response.json(body),
+    );
+    await start();
+    const warning =
+      'Partial catalog. Skipped python. See lifecycle_list_reference with topic data for details.';
+    for (const [, definition, input] of CATALOG_CALLS) {
+      const { data, text } = await callTool(definition, input);
+      expect(data).toMatchObject({ notice: expect.stringContaining(warning) });
+      expect(text).toContain('Partial catalog. Skipped python.');
+    }
+    const missing = await callTool(getProductTool, { product: 'python' });
+    expect(missing.data).toMatchObject({ outcome: 'product_not_found', notice: warning });
+    expect(missing.data.guidance).toBeTruthy();
+    await advance(DAY);
+    expect((await readDataTopic()).data.notice).toBe(warning);
+    await advance(DAY);
+    const stale = await callTool(listReferenceTool, { topic: 'status' });
+    expect(stale.data.notice?.split('\n')).toEqual([
+      warning,
+      expect.stringContaining('could not be refreshed'),
+    ]);
+    expect(stale.text).toContain('Partial catalog. Skipped python.');
+    await advance(60_000);
+    expect((await readDataTopic()).data.notice).toBeUndefined();
+    const restored = await callTool(getProductTool, { product: 'python', include_ended: true });
+    expect(restored.data.outcome).toBe('found');
+    expect(restored.data.notice).toBeUndefined();
+  });
+
   it('topic data names the products that were skipped', async () => {
     const body = catalogOf(
       ...catalogBody()
@@ -192,14 +230,20 @@ describe('with a catalog of its own', () => {
         .map(({ name }) => name),
     );
     const [first, ...others] = body.result;
-    answer(Response.json({ ...body, result: [{ ...first, label: null }, ...others] }));
+    answer(
+      Response.json({
+        ...body,
+        result: [{ ...first, label: null }, ...others.slice(0, -1), { ...others.at(-1), name: '' }],
+      }),
+    );
     await start();
-    const { entries } = await readDataTopic();
-    expect(entries.get('catalog')?.count).toBe(39);
+    const { data, entries } = await readDataTopic();
+    expect(entries.get('catalog')?.count).toBe(38);
     expect(entries.get('skipped products')).toMatchObject({
-      count: 1,
+      count: 2,
       description: expect.stringContaining(`${first?.name}: `),
     });
+    expect(data.notice).toContain('Skipped adonisjs, #39.');
   });
 
   it('topic coverage stops calling a product absent once it is there', async () => {
