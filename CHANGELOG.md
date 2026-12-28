@@ -2,6 +2,10 @@
 
 All notable changes to this project. Each entry links to its full per-version file in [changelog/](changelog/).
 
+## [0.1.5](changelog/0.1.x/0.1.5.md) — 2026-12-27
+
+Inventory checks distinguish installed versions from requirements and report extended support dates for related systems. Renewal calendars show current extensions even without an event.
+
 ## [0.1.4](changelog/0.1.x/0.1.4.md) — 2026-12-25
 
 Version checks distinguish package requirements from installed releases in dependency trees and recognize Exchange Server builds.

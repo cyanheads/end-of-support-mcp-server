@@ -1,6 +1,6 @@
 # end-of-support-mcp-server - Directory Structure
 
-Generated on: 2026-12-26 06:07:51
+Generated on: 2026-12-28 03:03:02
 
 ```text
 end-of-support-mcp-server/
@@ -132,7 +132,6 @@ end-of-support-mcp-server/
 │   ├── lint-mcp.ts
 │   ├── lint-packaging.ts
 │   ├── list-skills.ts
-│   ├── prune-musl-packages.ts
 │   ├── release-github.ts
 │   └── tree.ts
 ├── skills/
@@ -195,6 +194,7 @@ end-of-support-mcp-server/
 │   │   │   ├── other-product.ts
 │   │   │   ├── package-tree.ts
 │   │   │   ├── product-hit.ts
+│   │   │   ├── python-marker.ts
 │   │   │   ├── read-cycle.ts
 │   │   │   ├── resolve.ts
 │   │   │   ├── resolver-tables.ts
@@ -276,6 +276,7 @@ end-of-support-mcp-server/
 │       ├── catalog-states.test.ts
 │       ├── check-versions.tool.test.ts
 │       ├── counters.test.ts
+│       ├── dependency-inputs.tool.test.ts
 │       ├── every-field-rendered.test.ts
 │       ├── get-product.tool.test.ts
 │       ├── guidance.test.ts
@@ -284,6 +285,8 @@ end-of-support-mcp-server/
 │       ├── list-expiring.tool.test.ts
 │       ├── list-reference.tool.test.ts
 │       ├── long-calls.test.ts
+│       ├── product-identity.test.ts
+│       ├── related-support.test.ts
 │       ├── rendered-text.test.ts
 │       ├── response-weight.test.ts
 │       ├── search-products.tool.test.ts
