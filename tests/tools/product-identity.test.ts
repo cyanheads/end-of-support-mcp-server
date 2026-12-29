@@ -200,9 +200,23 @@ it.each([
   ['Surface', 'Windows 10 Home 22H2', 'windows 10-22h2'],
   ['Surface', 'Windows 11 Pro 24H2', 'windows 11-24h2-w'],
   ['Surface', 'Windows 11 Enterprise 23H2 (build 22631)', 'windows 11-23h2-e'],
+  ['Surface Laptop 5', 'Windows 11 Pro 10.0.22631', 'windows 11-23h2-w'],
+  ['Surface Laptop 5', 'Windows 11 Pro 10.0.22631.4169', 'windows 11-23h2-w'],
+  ['Surface Laptop 5', 'Windows 11 Pro 23H2 22631', 'windows 11-23h2-w'],
+  ['Surface Laptop 5', 'Windows 11 Pro 10.0.22631 (23H2)', 'windows 11-23h2-w'],
   ['Raspberry Pi', 'Debian 11 (bullseye)', 'debian 11'],
   ['iPhone', 'iOS 17 (build 21A329)', 'ios 17'],
   ['iPhone', 'iOS 17.4.1 (21E236)', 'ios 17'],
+  ['iPhone', 'iOS 17.5.1 21F90', 'ios 17'],
+  ['iPhone 12', 'iOS 17.5.1 21F90', 'ios 17'],
+  ['iPad Air 5', 'iPadOS 17.5.1 21F90', 'ipados 17'],
+  ['Apple Watch Series 9', 'watchOS 10.5 21T576', 'watchos 10'],
+  ['Galaxy S23', 'Android 13 (One UI 5.1)', 'android 13'],
+  ['Galaxy S23', 'Android 13 One UI 5.1', 'android 13'],
+  ['Galaxy S23', 'Android 13, One UI 5.1', 'android 13'],
+  ['Galaxy A54', 'Android 14 (One UI Core 6.0)', 'android 14'],
+  ['Galaxy Tab S9', 'Android 14 (One UI 6.1)', 'android 14'],
+  ['OnePlus 11', 'Android 14 (OxygenOS 14.0)', 'android 14'],
   ['Pixel', 'Android 14 (Upside Down Cake)', 'android 14'],
   ['iPhone', 'iOS 17, Redis 6', 'ios 17'],
   ['Pixel', 'Android 14', 'android 14'],
@@ -224,6 +238,8 @@ it.each([
     '17 through 18',
     '17+',
     '17 18',
+    '>= 17',
+    '≥ 17',
     '17.1 or 17.2',
     '17 and Android 14',
     '17/18',
@@ -239,15 +255,43 @@ it.each([
   ['Surface', 'Windows 10 Home 22H2 or 11'],
   ['Surface', 'Windows 10 Home 22H2 - 11'],
   ['Surface', 'Windows 10 Home 22H2 21H2'],
+  ['Surface Laptop 5', 'Windows 11 Pro 10.0.22631 10.0.26100'],
+  ['Surface Laptop 5', 'Windows 11 Pro 23H2 24H2'],
   ['iPhone', 'iOS 17 iOS 18'],
   ['iPhone', 'iOS 17 on iOS 18'],
+  ['iPhone 12', 'iOS >= 17'],
+  ['iPhone 12', 'iOS ≥ 17'],
   ['iPhone 11', 'Windows 10 Home 22H2'],
   ['Pixel 7', 'iOS 17'],
+  ['Galaxy S23', 'Android 13 (Android 14)'],
+  ['Galaxy S23', 'Android 13 (iOS 17)'],
+  ['Galaxy S23', 'iOS 17.5.1 21F90'],
 ])('never confirms an incompatible or ambiguous system for %s with %s', (device, release) => {
   expect(outline(`${device} ${release}`).host).toBeUndefined();
   expect(outline(device, release).host).toBeUndefined();
   expect(outline(`${device} on ${release}`).host).toBeUndefined();
 });
+
+it.each([
+  ['iPhone 12', 'iOS >= 17', 'iphone', '12'],
+  ['iPhone 12', 'iOS ≥ 17', 'iphone', '12'],
+  ['iPhone 12', 'iOS 17-18', 'iphone', '12'],
+  ['iPhone 12', 'iOS 17+', 'iphone', '12'],
+  ['iPhone 12', 'iOS 17/18', 'iphone', '12'],
+  ['iPhone 12', 'iOS 17 (max 18)', 'iphone', '12'],
+  ['Galaxy S23', 'Android >= 13', 'samsung-mobile', 'galaxy-s23'],
+  ['Galaxy S23', 'Android ≥ 13', 'samsung-mobile', 'galaxy-s23'],
+  ['Surface Laptop 5', 'Windows >= 11', 'surface', 'laptop-5'],
+  ['Surface Laptop 5', 'Windows ≥ 11', 'surface', 'laptop-5'],
+])(
+  'still matches device %s while withholding OS range/limit %s',
+  (device, release, product, cycle) => {
+    for (const found of [outline(`${device} ${release}`), outline(device, release)]) {
+      expect(found).toMatchObject({ outcome: 'matched', product, cycle });
+      expect(found.host).toBeUndefined();
+    }
+  },
+);
 
 it('withholds unsupported installation claims across tools', async () => {
   expect(outline('iPhone iOS 17', 'iOS 18').host).toBeUndefined();

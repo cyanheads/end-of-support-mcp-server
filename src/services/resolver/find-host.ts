@@ -4,13 +4,13 @@
  * @module services/resolver/find-host
  */
 
-import type { Product, SnapshotIndex } from '@/services/snapshot/snapshot-types.js';
+import type { Cycle, Product, SnapshotIndex } from '@/services/snapshot/snapshot-types.js';
 import { findCycle, mayHoldCodename, namesCodename } from './find-cycle.js';
 import { searchModels } from './find-model.js';
 import { splitList } from './list-parts.js';
 import { nameKeysAt } from './name-keys.js';
 import { compact, compactEach, joinText, looksLikeVersion } from './normalize.js';
-import { WINDOWS_FAMILY } from './resolver-tables.js';
+import { EDITION_WORDS, QUALIFIERS, WINDOWS_FAMILY } from './resolver-tables.js';
 import type { CycleHit, HostSystem } from './resolver-types.js';
 import { findByYear, orServer } from './year-names.js';
 
@@ -152,6 +152,28 @@ export function deviceSystem(index: SnapshotIndex, version: string): HostSystem 
   return host?.cycle ? host : undefined;
 }
 
+/** Words that only qualify or connect an OS release, never naming separate software. */
+const SYSTEM_CONNECTORS: ReadonlySet<string> = new Set([
+  'and',
+  'from',
+  'in',
+  'installed',
+  'max',
+  'maximum',
+  'min',
+  'minimum',
+  'on',
+  'or',
+  'os',
+  'running',
+  'supported',
+  'supports',
+  'then',
+  'through',
+  'to',
+  'vs',
+]);
+
 /**
  * A host prefix suffices for software inventories. For a device family, require one installed
  * release across the entire expression. A separate inventory item is no alternative release.
@@ -166,20 +188,25 @@ export function confirmsDeviceSystem(
   const apple = DEVICE_SYSTEMS.get(device.name);
   if (apple ? !apple.systems.includes(host.product.name) : host.product.tags.includes('apple'))
     return false;
-  if (!host.cycle) return namesModel;
   const [first, ...rest] = splitList(system);
   if (!first) return false;
   for (const part of rest) {
     if (/^\d+ ?(?:gb|tb|mm)$/i.test(part.text)) continue;
     if (!/\d/.test(part.text) && !namesCodename(host.product, part.text)) continue;
-    const spoken = readSpoken(part.text);
-    const keys = nameKeysAt(index, spoken.keyAt, 0, MAX_NAME_WORDS);
-    if (!keys.some((key) => index.names.get(key)?.every((p) => p.category !== 'os'))) return false;
+    if (!namesOtherSoftware(index, host.product, part.text.split(' '))) return false;
   }
+  if (/[<>=~^!≥≤≠]/.test(first.text)) return false;
   const words = first.text.split(' ');
   const at = words.findIndex(looksLikeVersion);
   const release = words.slice(Math.max(0, at)).join(' ');
   if (/\b(?:to|or|through)\b|[|/<>+~^–—]|\.x\b|\.\.|\d-\d/i.test(release)) return false;
+  if (!host.cycle) {
+    if (at >= 0) {
+      const hit = findCycle(index, host.product, release);
+      if ('isRange' in hit && hit.isRange) return false;
+    }
+    return namesModel;
+  }
   const hit = findCycle(index, host.product, release);
   if (hit.kind !== 'matched' || hit.isRange || hit.cycle !== host.cycle) return false;
   // A plain second number can be an alternative even if the cycle reader took the first.
@@ -190,15 +217,80 @@ export function confirmsDeviceSystem(
       /^\d+(?:gb|tb|mm)$/i.test(token)
     )
       continue;
-    if (apple && /^\(\d+[A-Z]\d+[a-z]?\)$/.test(token)) continue;
-    if (
-      WINDOWS_FAMILY.has(host.product.name) &&
-      host.cycle.keys.nameTokens.includes(token.toLowerCase())
-    )
-      continue;
+    if (apple && /^\(?\d{1,2}[A-Z]\d{2,5}[a-z]?\)?$/i.test(token)) continue;
+    if (WINDOWS_FAMILY.has(host.product.name) && isWindowsCycleToken(host.cycle, token)) continue;
+    const label = precedingLabelWords(words, at, i);
+    if (label.length > 0 && namesOtherSoftware(index, host.product, label)) continue;
     return false;
   }
   return true;
+}
+
+/** Strips leading `(` and trailing `)` characters in linear time. */
+function stripParens(token: string): string {
+  let start = 0;
+  let end = token.length;
+  while (start < end && token[start] === '(') start++;
+  while (end > start && token[end - 1] === ')') end--;
+  return token.slice(start, end);
+}
+
+/** Whether `rawToken` is a cycle token or exact build number of the matched Windows cycle. */
+function isWindowsCycleToken(cycle: Cycle, rawToken: string): boolean {
+  const clean = stripParens(rawToken).toLowerCase();
+  if (cycle.keys.nameTokens.includes(clean)) return true;
+  const latest = cycle.latest?.name;
+  if (!latest) return false;
+  const build = latest.split('.')[2];
+  if (!build) return false;
+  for (const base of [build, latest]) {
+    if (clean === base) return true;
+    if (clean.startsWith(`${base}.`) && /^\d+$/.test(clean.slice(base.length + 1))) return true;
+  }
+  return false;
+}
+
+/** Non-numeric words standing between the previous version-like token and `atIndex`. */
+function precedingLabelWords(words: readonly string[], startAt: number, atIndex: number): string[] {
+  let start = atIndex;
+  while (start > startAt + 1 && !/^\(?v?\d/i.test(words[start - 1] ?? '')) start--;
+  return words
+    .slice(start, atIndex)
+    .map(stripParens)
+    .filter((word) => word !== '');
+}
+
+/** Whether words name separate non-OS software (e.g. `One UI`, `OxygenOS`, `Redis`), not an OS. */
+function namesOtherSoftware(
+  index: SnapshotIndex,
+  hostProduct: Product,
+  rawWords: readonly string[],
+): boolean {
+  const leading: string[] = [];
+  for (const raw of rawWords) {
+    const clean = stripParens(raw);
+    if (clean === '' || /^v?\d/i.test(clean)) break;
+    if (!/\p{L}/u.test(clean)) return false;
+    leading.push(clean);
+  }
+  if (leading.length === 0) return false;
+  const phrase = leading.join(' ');
+  if (namesCodename(hostProduct, phrase)) return false;
+  const spoken = readSpoken(phrase);
+  for (let start = 0; start < spoken.words.length; start++) {
+    const keys = nameKeysAt(index, spoken.keyAt, start, MAX_NAME_WORDS);
+    if (keys.some((key) => index.names.get(key)?.some((p) => p.category === 'os'))) return false;
+  }
+  const editions = EDITION_WORDS.get(hostProduct.name);
+  return leading.some((word) => {
+    const lower = word.toLowerCase();
+    return (
+      !QUALIFIERS.has(lower) &&
+      !SYSTEM_CONNECTORS.has(lower) &&
+      !hostProduct.terms.nameWords.has(lower) &&
+      !editions?.has(lower)
+    );
+  });
 }
 
 /** Reads the operating system whose name and version start at a word. */
@@ -210,7 +302,17 @@ function readSystem(
 ): HostSystem | undefined {
   // `(Debian 12.2.0-14)` is the build of a package or compiler, not a system.
   if (!/^\p{L}/u.test(spoken.words[at] ?? '')) return;
-  const keys = nameKeysAt(index, spoken.keyAt, at, MAX_NAME_WORDS);
+  const keys = nameKeysAt(
+    index,
+    (pos) => {
+      const word = spoken.words[pos];
+      if (word === undefined || /^[<>=~^!≥≤≠]/.test(word)) return;
+      const key = spoken.keyAt(pos);
+      return key === '' ? undefined : key;
+    },
+    at,
+    MAX_NAME_WORDS,
+  );
   for (let count = keys.length; count > 0; count--) {
     const [named, ...others] = index.names.get(keys[count - 1] ?? '') ?? [];
     if (named ? named.category !== 'os' : !isConnected) continue;
@@ -221,6 +323,7 @@ function readSystem(
     if (product?.category !== 'os' || others.length > 0) continue;
     const [next] = version;
     if (next === undefined) return isConnected ? { product } : undefined;
+    if (/^[<>=~^!≥≤≠]/.test(next) && /\d/.test(rest)) return { product };
     const isVersion =
       looksLikeVersion(next) ||
       /^(?:xp|vista)\b/i.test(next) ||
