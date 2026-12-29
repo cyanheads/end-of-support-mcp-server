@@ -5,6 +5,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { packageRows } from '@/services/resolver/package-tree.js';
 import { productNamed } from '../../helpers/catalog.js';
 import { outline } from '../../helpers/resolution.js';
 
@@ -1188,8 +1189,35 @@ describe('resolved Yarn locks', () => {
       '10.4.1',
     ],
     ['react', '"ui@npm:react@^17":\n  version: 17.0.2\n  resolution: "react@npm:17.0.2"', '17.0.2'],
+    ['vue', 'vue@2.7.16:\n    resolution: {integrity: sha512-xx}', '2.7.16'],
+    [
+      'nextjs',
+      "next@12.3.4:\n    resolution: {integrity: sha512-xx}\n    engines: {node: '>=12.22.0'}",
+      '12.3.4',
+    ],
+    ['angular', "'@angular/core@15.2.10':\n    resolution: {integrity: sha512-xx}", '15.2.10'],
+    [
+      'angular',
+      "'@angular/core@15.2.10(rxjs@7.8.1)(zone.js@0.13.3)':\n    resolution: {integrity: sha512-xx}",
+      '15.2.10',
+    ],
+    [
+      'nextjs',
+      'next@12.3.4(react-dom@18.2.0(react@18.2.0))(react@18.2.0):\n    dependencies:\n      react: 18.2.0',
+      '12.3.4',
+    ],
+    ['vue', '/vue@2.7.16:\n    resolution: {integrity: sha512-xx}', '2.7.16'],
+    ['vue', '/vue@2.7.16-beta.1_foo_bar@1.0.0:\n    resolution: {integrity: sha512-xx}', '2.7.16'],
+    ['vue', 'vue@2.7.16:\n    resolution:\n      integrity: sha512-xx', '2.7.16'],
   ])('takes the locked patch for %s from %j', (product, version, installed) => {
     expect(outline(product, version)).toMatchObject({ outcome: 'matched', installed });
+  });
+
+  it('stops pnpm v6 prerelease extraction at the first peer underscore delimiter', () => {
+    expect(
+      packageRows('/vue@2.7.16-beta.1_foo_bar@1.0.0:\n    resolution: {integrity: sha512-xx}')
+        ?.tree,
+    ).toBe('└── vue@npm:2.7.16-beta.1');
   });
 
   it.each([
@@ -1201,14 +1229,44 @@ describe('resolved Yarn locks', () => {
     '"react@workspace:.":\n  version: 17.0.2\n  resolution: "react@workspace:."',
     'preact@^17:\n  version "17.0.2"\n  dependencies:\n    react "17.0.2"',
     '"react@npm:^17":\n  version: 17.0.2\n  resolution: "react@npm:^17"',
+    'vue@2.7.16:\n    resolution: {integrity: sha512-xx}',
+    'next@12.3.4(react@18.2.0):\n    dependencies:\n      react: 18.2.0',
+    'react@18.2.0:\n    resolution: {directory: packages/react}',
+    'react@18.2.0:\n    resolution: {type: git, repo: https://github.com/facebook/react.git, commit: abc}',
   ])('never guesses from %j', (version) => {
     expect(outline('react', version).outcome).toBe('version_needed');
+  });
+
+  it('never takes pnpm engines constraints as an installed Node.js version', () => {
+    expect(
+      outline(
+        'nodejs',
+        "next@12.3.4:\n    resolution: {integrity: sha512-xx}\n    engines: {node: '>=12.22.0'}",
+      ).outcome,
+    ).toBe('version_needed');
   });
 
   it('keeps distinct resolutions from multiple entries', () => {
     expect(
       outline('react', 'react@^17:\n  version "17.0.2"\nreact@^18:\n  version "18.2.0"').cycles,
     ).toEqual(['18', '17']);
+    expect(
+      outline(
+        'vue',
+        '  vue@2.7.16:\n    resolution: {integrity: sha512-xx}\n  vue@3.4.0:\n    resolution: {integrity: sha512-yy}',
+      ).cycles,
+    ).toEqual(['3.4', '2.7']);
+    expect(
+      outline(
+        'vue',
+        "snapshots:\n  vue@2.7.16: {}\n  vue@3.4.0:\n    dependencies:\n      '@vue/shared': 3.4.0",
+      ).cycles,
+    ).toEqual(['3.4', '2.7']);
+    expect(
+      packageRows(
+        'packages:\n  react@18.2.0:\n    # registry entry\n    resolution: {integrity: sha512-xx}',
+      )?.tree,
+    ).toBe('└── react@npm:18.2.0');
   });
 });
 

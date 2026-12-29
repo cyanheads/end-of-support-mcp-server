@@ -1,5 +1,5 @@
 /**
- * @fileoverview Installed versions in npm, Yarn, pipdeptree and uv dependency trees.
+ * @fileoverview Installed versions in npm, Yarn, pnpm, pipdeptree and uv dependency trees and locks.
  * @module services/resolver/package-tree
  */
 
@@ -14,45 +14,91 @@ const YARN_LOCATOR = /^(?:@[a-z0-9._-]+\/)?[a-z0-9._-]+@npm:/i;
 const PIP_PIN = /^[\w.-]+==[\d?]/;
 const PIP_CHILD = /^-\s+[\w.-]+(?:\[[\w.,-]+\])?(?:==\S+\s+\[requires:|\s+\[required:)/i;
 const YARN_HEADER = /^yarn list v\d/i;
-const LOCK_HEADER = /^["']?((?:@[\w.-]+\/)?[\w.-]+)@(.+):$/;
+const LOCK_HEADER = /^["']?\/?((?:@[\w.-]+\/)?[\w.-]+)@(.+?)["']?:$/;
+const PNPM_EMPTY_SNAPSHOT = /^["']?\/?((?:@[\w.-]+\/)?[\w.-]+)@(.+?)["']?:\s*\{\s*\}$/;
 const LOCK_VERSION = /^version:?\s+["']?(v?\d[\w.+-]*)["']?$/;
 const LOCK_RESOLUTION = /^resolution:\s+["']?([^"'\s]+)["']?$/;
+const PNPM_VERSION = /^(\d+(?:\.\d+)*(?:-[\da-z][\da-z.-]*)?(?:\+[\da-z.-]*)?)(?:$|[(_])/i;
+const PNPM_FIELD =
+  /^(?:resolution|engines|dependencies|optionalDependencies|peerDependencies|peerDependenciesMeta|transitivePeerDependencies|dev|os|cpu|libc|hasBin|deprecated|id):/;
+const PNPM_NON_REGISTRY = /\b(?:directory:|type:\s*(?:git|directory)\b)/i;
 const TREE_MESSAGE =
   /^(?:npm (?:error|ERR!|warn|WARN)\s|Resolved \d+ packages? in |(?:\$ )?(?:npm (?:ls|list)|uv (?:pip )?tree|pipdeptree)(?:\s|$))/;
 const UV_ROOT = /^[\w.-]+(?:\[[\w.,-]+\])? v\d/i;
 
 /**
- * Reduce a lock stanza to the same locator used by yarn info. Nested dependency
+ * Reduce a Yarn or pnpm lock stanza to the same locator used by yarn info. Nested dependency
  * fields are requests. A resolution, when present, owns the package even for aliases.
  */
-function yarnLocks(lines: readonly string[]): { tree: string; others: string } | undefined {
+function lockStanzas(rawLines: readonly string[]): { tree: string; others: string } | undefined {
+  const lines = rawLines.filter((raw) => !raw.trimStart().startsWith('#'));
   const tree: string[] = [];
   const others: string[] = [];
   for (let i = 0; i < lines.length; i++) {
-    const line = lines[i] ?? '';
-    if (line.startsWith('#')) continue;
+    const rawLine = lines[i] ?? '';
+    const line = rawLine.trimStart();
+    const headerIndent = rawLine.length - line.length;
+    const emptySnap = PNPM_EMPTY_SNAPSHOT.exec(line);
+    if (emptySnap?.[1] && emptySnap[2]) {
+      const snapVer = PNPM_VERSION.exec(emptySnap[2])?.[1];
+      if (snapVer) {
+        tree.push(`└── ${emptySnap[1]}@npm:${snapVer}`);
+        continue;
+      }
+    }
     const header = LOCK_HEADER.exec(line);
+    const pnpmVersion = header?.[2] ? PNPM_VERSION.exec(header[2])?.[1] : undefined;
     const next = lines[i + 1] ?? '';
-    if ((!header && line !== '__metadata:') || !/^\s+(?:version[: ]|resolution:)/.test(next)) {
-      others.push(line);
+    const nextBody = next.trimStart();
+    const indent = next.length - nextBody.length;
+    const isLockBody =
+      indent > headerIndent &&
+      (/^(?:version[: ]|resolution:)/.test(nextBody) ||
+        (pnpmVersion !== undefined && PNPM_FIELD.test(nextBody)));
+    if ((!header && line !== '__metadata:') || !isLockBody) {
+      others.push(rawLine);
       continue;
     }
-    const indent = next.length - next.trimStart().length;
     let version: string | undefined;
     let resolution: string | undefined;
+    let pnpmResolution = false;
+    let pnpmNonRegistry = false;
+    let inResolution = false;
     while (i + 1 < lines.length) {
       const field = lines[i + 1] ?? '';
       const value = field.trimStart();
       const depth = field.length - value.length;
       if (depth < indent) break;
-      if (depth === indent && !/^(?:[\w.-]+:|(?:version|resolved|integrity) )/.test(value)) break;
+      if (
+        depth === indent &&
+        !/^(?:["']?[\w.@/-]+["']?:|(?:version|resolved|integrity) )/.test(value)
+      )
+        break;
       i++;
-      if (depth > indent) continue;
-      if (value.startsWith('resolution:')) resolution = LOCK_RESOLUTION.exec(value)?.[1] ?? '';
-      if (value.startsWith('version')) version = LOCK_VERSION.exec(value)?.[1];
+      if (depth > indent) {
+        if (inResolution && PNPM_NON_REGISTRY.test(value)) pnpmNonRegistry = true;
+        continue;
+      }
+      inResolution = false;
+      if (value.startsWith('resolution:')) {
+        const rest = value.slice('resolution:'.length).trim();
+        if (rest === '' || rest.startsWith('{')) {
+          pnpmResolution = true;
+          inResolution = rest === '';
+          if (PNPM_NON_REGISTRY.test(rest)) pnpmNonRegistry = true;
+        } else {
+          resolution = LOCK_RESOLUTION.exec(value)?.[1] ?? '';
+        }
+      } else if (value.startsWith('version')) {
+        version = LOCK_VERSION.exec(value)?.[1];
+      }
     }
     if (!header) continue;
     const [, name, request] = header;
+    if (pnpmResolution || (resolution === undefined && version === undefined && pnpmVersion)) {
+      tree.push(pnpmVersion && !pnpmNonRegistry ? `└── ${name}@npm:${pnpmVersion}` : '└── (empty)');
+      continue;
+    }
     let locator = resolution;
     if (locator === undefined && version && request && !/^(?!npm:)[a-z]+:/i.test(request)) {
       const alias = request.startsWith('npm:')
@@ -86,7 +132,7 @@ export function packageRows(text: string): { tree: string; others: string } | un
   if (!/[\r\n]/.test(text)) return;
   const lines = text.trim().split(/[\r\n]+/);
   if (text.includes('@') && text.includes(':')) {
-    const locks = yarnLocks(lines);
+    const locks = lockStanzas(lines);
     if (locks) return locks;
   }
   const first = lines[0] ?? '';
