@@ -138,9 +138,29 @@ describe('a version text that allows several releases', () => {
 
   it.each([
     ['terraform', 'required_version = ">= 1.5.0"', '1.5', '1.6'],
+    ['terraform', 'terraform {\n  required_version = ">= 1.5.0"\n}', '1.5', '1.6'],
+    [
+      'terraform',
+      'terraform {\n  required_version = ">= 1.5.0"\n  required_providers {\n    aws = {\n      source = "hashicorp/aws"\n      version = "~> 5.0"\n    }\n  }\n}',
+      '1.5',
+      '1.6',
+    ],
+    ['packer', 'required_version = ">= 1.14.0"', '1.14', '1.15'],
+    ['packer', 'packer {\n  required_version = ">= 1.14.0"\n}', '1.14', '1.15'],
+    ['opentofu', 'required_version = ">= 1.11.0"', '1.11', '1.12'],
+    ['opentofu', 'terraform {\n  required_version = ">= 1.11.0"\n}', '1.11', '1.12'],
     ['python', 'python3 (>= 3.8)', '3.8', '3.9'],
+    ['python', 'python3 (>= 3.8~)', '3.8', '3.9'],
+    ['python', 'python3 (>= 3.10~bpo11+1)', '3.10', '3.11'],
+    ['python', 'python3 (>> 3.10~)', '3.10', '3.11'],
     ['python', 'python3>=3.8', '3.8', '3.9'],
     ['python', 'python_version >= "3.8"', '3.8', '3.9'],
+    ['go', 'golang-go (>= 2:1.17~)', '1.17', '1.18'],
+    ['go', 'golang-go (>= 1.17)', '1.17', '1.18'],
+    ['kubernetes', 'kubeVersion: ">=1.27.0-0"', '1.27', '1.28'],
+    ['kubernetes', 'kubeVersion: ">=1.27.0"', '1.27', '1.28'],
+    ['kubernetes', '>=1.27.0-0', '1.27', '1.28'],
+    ['kubernetes', '>=1.27.0-alpha.1', '1.27', '1.28'],
     ['rails', 'gem "rails", ">= 6.1"', '6.1', '7.0'],
     ['rails', "gem 'rails', '>= 6.1', '< 7.2'", '6.1', '7.0'],
   ])('reads %s constraints from %j', (product, version, first, second) => {
@@ -148,6 +168,110 @@ describe('a version text that allows several releases', () => {
     expect(result.outcome).toBe('ambiguous_cycle');
     expect(result.cycles).toEqual(expect.arrayContaining([first, second]));
     expect(result.installed).toBeUndefined();
+  });
+
+  it('reads single-cycle HCL, Debian tilde, and Gemfile ranges without installed patches', () => {
+    for (const [product, version, cycle] of [
+      ['python', 'python3 (<< 3.11), python3 (>= 3.10~), python3:any', '3.10'],
+      ['packer', 'required_version = "~> 1.14.0"', '1.14'],
+      ['packer', 'packer {\n  required_version = "~> 1.14.0"\n}', '1.14'],
+      [
+        'packer',
+        '// packer\npacker {\n  # comment with }\n  required_version = "~> 1.14.0"\n}',
+        '1.14',
+      ],
+      ['opentofu', 'required_version = "~> 1.12.0"', '1.12'],
+      ['opentofu', 'terraform {\n  required_version = "~> 1.12.0"\n}', '1.12'],
+      ['terraform', 'terraform {\n  # pin 1.5\n  required_version = "~> 1.5.0" // min\n}', '1.5'],
+      ['jekyll', 'gem "jekyll", "~> 4.3"', '4'],
+      ['jekyll', "gem 'jekyll', '~> 4.3', :group => :development", '4'],
+      ['rails', 'gem "railties", "~> 6.1.7"', '6.1'],
+      ['puppet', "gem 'puppet', '~> 7.0'", '7'],
+    ] as const) {
+      const found = outline(product, version);
+      expect(found, `${product} ${version}`).toMatchObject({ outcome: 'matched', cycle });
+      expect(found, `${product} ${version}`).not.toHaveProperty('installed');
+    }
+    expect(outline('pkg:gem/puppet@7.28.0')).toMatchObject({
+      outcome: 'matched',
+      product: 'puppet',
+      cycle: '7',
+      installed: '7.28.0',
+    });
+  });
+
+  it.each([
+    ['python', 'python3 (<< 3.11~)', '3.10', '3.11'],
+    ['python', 'python3 (<= 3.11~)', '3.10', '3.11'],
+    ['kubernetes', '>=1.27.0-0 <1.30.0-0', '1.29', '1.30'],
+    ['kubernetes', '>=1.27.0-0 <=1.30.0-0', '1.29', '1.30'],
+  ] as const)(
+    'keeps tilde and prerelease upper bounds exclusive for %s %s',
+    (product, version, allowed, excluded) => {
+      const result = outline(product, version);
+      expect(result.outcome).toBe('ambiguous_cycle');
+      expect(result.cycles).toContain(allowed);
+      expect(result.cycles).not.toContain(excluded);
+    },
+  );
+
+  it('never turns an unparseable comparison into an installed version', () => {
+    for (const [product, version] of [
+      ['python', '>= 3.8, < bogus'],
+      ['python', '<< 3.11, >= 3.10!bad'],
+      ['python', 'python3 (>= foo)'],
+      ['kubernetes', 'kubeVersion: ">= bogus"'],
+    ] as const) {
+      const found = outline(product, version);
+      expect(found.outcome, `${product} ${version}`).toBe('cycle_not_found');
+      expect(found.installed, `${product} ${version}`).toBeUndefined();
+    }
+  });
+
+  it('keeps installed Debian package versions in Version/product lines and multi-line Gemfiles/HCL blocks', () => {
+    for (const [product, version, cycle, installed] of [
+      ['openssl', 'Version: 3.0.14-1~deb12u2', '3.0', '3.0.14'],
+      ['openssl', 'OpenSSL: 3.0.14-1~deb12u2', '3.0', '3.0.14'],
+      ['python', 'Version: 3.10.12-1~22.04.3', '3.10', '3.10.12'],
+      ['nginx', 'Version: 1.18.0-6.1~deb11u3', '1.18', '1.18.0'],
+      ['bind-9', 'Version: 9.16.1-Ubuntu <id:d497c32>', '9.16', '9.16.1'],
+    ] as const) {
+      expect(outline(product, version), `${product} ${version}`).toMatchObject({
+        outcome: 'matched',
+        cycle,
+        installed,
+      });
+    }
+    expect(outline('rails', 'gem "rails", "~> 7.1"\ngem "jekyll", "~> 4.3"')).toMatchObject({
+      outcome: 'ambiguous_cycle',
+      product: 'rails',
+      cycles: expect.arrayContaining(['7.1', '7.2']),
+    });
+    const hclTrailing = outline(
+      'terraform',
+      'terraform {\n  required_version = ">= 1.5.0"\n}\nredis 6',
+    );
+    expect(hclTrailing.outcome).toBe('ambiguous_cycle');
+    expect(hclTrailing.cycles).toEqual(expect.arrayContaining(['1.5', '1.6']));
+    expect(hclTrailing.installed).toBeUndefined();
+  });
+
+  it('matches Unicode comparison signs with spaces to their ASCII equivalents', () => {
+    for (const [unicode, ascii] of [
+      ['Python ≥ 3.8', 'Python >= 3.8'],
+      ['Node.js ≥ 18', 'Node.js >= 18'],
+      ['Python ≥ 3.8, < 3.12', 'Python >= 3.8, < 3.12'],
+      ['Python ≤ 3.10', 'Python <= 3.10'],
+      ['Python ≠ 3.8.*', 'Python != 3.8.*'],
+      ['BIND 9 ≥ 9.18', 'BIND 9 >= 9.18'],
+    ] as const) {
+      expect(outline(unicode), unicode).toEqual(outline(ascii));
+    }
+    expect(outline('Veeam Backup & Replication 12')).toMatchObject({
+      outcome: 'matched',
+      product: 'veeam-backup-and-replication',
+      cycle: '12',
+    });
   });
 
   it.each([
@@ -192,6 +316,8 @@ describe('a version text that allows several releases', () => {
     ['rails', 'gem "rack", ">= 6.1"'],
     ['redis', 'gem "redis", ">= 6.0"'],
     ['python', 'required_version = ">= 3.8"'],
+    ['packer', 'terraform {\n  required_version = ">= 1.5.0"\n}'],
+    ['terraform', 'packer {\n  required_version = "~> 1.14.0"\n}'],
     ['python', 'Django>=3.2; python_version >= "3.8"'],
     ['django', 'python3>=3.8'],
   ])('never applies a foreign requirement to %s: %j', (product, version) => {

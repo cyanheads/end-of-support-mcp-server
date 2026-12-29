@@ -7,6 +7,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { findOthers } from '@/services/resolver/find-others.js';
 import { splitList } from '@/services/resolver/list-parts.js';
+import { packageRows } from '@/services/resolver/package-tree.js';
 import { resolve } from '@/services/resolver/resolve.js';
 import type { CycleHit } from '@/services/resolver/resolver-types.js';
 import { tidy } from '@/services/resolver/tidy-text.js';
@@ -148,6 +149,53 @@ describe('a range or list far longer than any text the tools take', () => {
     const read = vi.fn((): CycleHit => ({ kind: 'ambiguous', cycles: python.cycles }));
     findInRange(python, `${fill('3.8, ', 995)}3.9`, read);
     expect(read.mock.calls).toEqual([['3.8'], ['3.9']]);
+  });
+
+  it('scales linearly across new range, HCL block, and lockfile scanners', { timeout: 0 }, () => {
+    const python = productNamed('python');
+    const terraform = productNamed('terraform');
+    const read = (): CycleHit => ({ kind: 'none', nearest: [] });
+    const cpuUs = (fn: () => void, calls: number) => {
+      const start = process.threadCpuUsage();
+      for (let i = 0; i < calls; i++) fn();
+      const diff = process.threadCpuUsage(start);
+      return diff.user + diff.system;
+    };
+    const cases: readonly (readonly [string, (n: number) => () => void])[] = [
+      ['range bounds', (n) => () => findInRange(python, `>=1~${'+'.repeat(n)}!`, read)],
+      [
+        'hcl block',
+        (n) => () =>
+          findInRange(terraform, `terraform { ${'required_version '.repeat(n / 20)} }`, read),
+      ],
+      ['lockfile multiline', (n) => () => packageRows(`vue@2.7.16:\n${'  \r\n'.repeat(n / 4)}`)],
+      [
+        'single line break',
+        (n) => () => findInRange(python, `${'python3 (>= 3.8~), '.repeat(n / 20)}\ny`, read),
+      ],
+      [
+        'manifest comparison',
+        (n) => () => findInRange(python, `Version: "${',<a:'.repeat(n / 4)}>"`, read),
+      ],
+    ];
+    for (const [label, build] of cases) {
+      const baseN = 5_000;
+      const baseFn = build(baseN);
+      const largeN = 320_000;
+      let cur = baseN * 2;
+      while (cur <= largeN) {
+        const curFn = build(cur);
+        const span = cur / baseN;
+        let bestRatio = Infinity;
+        for (let trial = 0; trial < 3; trial++) {
+          const basePerCall = Math.max(cpuUs(baseFn, 5) / 5, 50);
+          const curTime = cpuUs(curFn, 1);
+          bestRatio = Math.min(bestRatio, curTime / basePerCall);
+        }
+        expect(bestRatio, `${label} at ${cur}`).toBeLessThan(span * 4);
+        cur *= 2;
+      }
+    }
   });
 });
 

@@ -11,6 +11,8 @@ import type { AppleHardwareFamily, HardwareIdentifier } from './resolver-types.j
 export interface ListPart {
   /** The word or sign between this part and the one in front, when it can also stand inside a name. */
   readonly link?: string;
+  /** Whether a line break preceded this part. */
+  readonly newline?: boolean;
   readonly text: string;
 }
 
@@ -57,14 +59,103 @@ function withoutMarkers(text: string): string {
 }
 
 /**
+ * Strips `#`, `//`, and block comments from an HCL `required_version` assignment or
+ * `terraform`/`packer` block while line breaks are still intact. Leaves every other input untouched.
+ */
+function stripHclComments(input: string): string {
+  if (!input.includes('#') && !input.includes('//') && !input.includes('/*')) return input;
+  const trimmed = input.trimStart();
+  let start = 0;
+  while (start < trimmed.length) {
+    while (start < trimmed.length && /\s/.test(trimmed[start] ?? '')) start++;
+    if (trimmed[start] === '#' || (trimmed[start] === '/' && trimmed[start + 1] === '/')) {
+      const nl = trimmed.indexOf('\n', start);
+      if (nl < 0) return input;
+      start = nl + 1;
+      continue;
+    }
+    if (trimmed[start] === '/' && trimmed[start + 1] === '*') {
+      const end = trimmed.indexOf('*/', start + 2);
+      if (end < 0) return input;
+      start = end + 2;
+      continue;
+    }
+    break;
+  }
+  const rest = trimmed.slice(start);
+  if (!/^(?:(?:terraform|packer)\s*\{|required_version\s*=)/i.test(rest)) return input;
+  const out: string[] = [];
+  let chunk = 0;
+  for (let i = 0; i < rest.length; ) {
+    const ch = rest[i] ?? '';
+    if (ch === '"' || ch === "'") {
+      i++;
+      while (i < rest.length && rest[i] !== ch) {
+        i += rest[i] === '\\' && i + 1 < rest.length ? 2 : 1;
+      }
+      if (i < rest.length) i++;
+      continue;
+    }
+    if (ch === '#' || (ch === '/' && rest[i + 1] === '/')) {
+      out.push(rest.slice(chunk, i));
+      const nl = rest.indexOf('\n', i);
+      if (nl < 0) return out.join('');
+      chunk = nl;
+      i = nl + 1;
+      continue;
+    }
+    if (ch === '/' && rest[i + 1] === '*') {
+      out.push(rest.slice(chunk, i), ' ');
+      const end = rest.indexOf('*/', i + 2);
+      if (end < 0) return out.join('');
+      i = end + 2;
+      chunk = i;
+      continue;
+    }
+    i++;
+  }
+  out.push(rest.slice(chunk));
+  return out.join('');
+}
+
+/**
+ * Slices a multi-line Gemfile, bare `required_version =`, or enclosing HCL `terraform`/`packer`
+ * block to its first entry before whitespace folding merges trailing lines into it.
+ */
+function firstStandaloneBlock(text: string): string | undefined {
+  if (/^(?:gem\s+["'][\w.-]+["']\s*,|required_version\s*=)/i.test(text)) {
+    const nl = text.search(/[\r\n]/);
+    return nl < 0 ? text : text.slice(0, nl).trimEnd();
+  }
+  const open = /^(?:terraform|packer)\s*\{/i.exec(text);
+  if (!open) return;
+  let depth = 1;
+  for (let i = open[0].length; i < text.length; ) {
+    const ch = text[i] ?? '';
+    if (ch === '"' || ch === "'") {
+      i++;
+      while (i < text.length && text[i] !== ch) {
+        i += text[i] === '\\' && i + 1 < text.length ? 2 : 1;
+      }
+      if (i < text.length) i++;
+      continue;
+    }
+    if (ch === '{') depth++;
+    else if (ch === '}' && --depth === 0) return text.slice(0, i + 1);
+    i++;
+  }
+  return;
+}
+
+/**
  * A second requirement or inventory item must not turn the first one's bound into a patch.
  * Read it before folding line breaks. The notice still gets the original list.
  */
 export function firstRequirement(input: string): string {
   // NFKD followed by mark removal turns ≠ into =. Keep the original for notices.
-  const text = (input.includes('≠') ? input.replaceAll('≠', '!=') : input).trim();
-  if (/^required_version\s*=/i.test(text))
-    return `terraform${text.slice('required_version'.length)}`;
+  const text = stripHclComments(input.includes('≠') ? input.replaceAll('≠', '!=') : input).trim();
+  const block = firstStandaloneBlock(text);
+  if (block !== undefined) return block;
   const prefix = REQUIREMENT.exec(text);
   if (!prefix && !/python_(?:full_)?version\b/i.test(text)) return text;
   // A single = can start a block of environment assignments. Debian wraps it in parentheses.
@@ -119,7 +210,7 @@ const BRACKETS: ReadonlyMap<string, string> = new Map([
  * (`Mac14,2`, `iPhone11,2`) stay joined.
  */
 export function splitList(text: string): ListPart[] {
-  const [listed = ''] = withoutMarkers(text).split(LEGAL_TEXT, 1);
+  const [listed = ''] = withoutMarkers(stripHclComments(text)).split(LEGAL_TEXT, 1);
   const lines = listed
     .replace(/[^\S\n\r]+/g, ' ')
     .replace(/ ?[\n\r][\n\r ]*/g, '\n')
@@ -141,13 +232,17 @@ export function splitList(text: string): ListPart[] {
     start = marker.end;
   }
   let link: string | undefined;
+  let newline = false;
   const add = (end: number) => {
     const part = spaced
       .slice(start, end)
       .replace(MARKER, '')
       .replace(/^"([^"]*)"$/, '$1')
       .trim();
-    if (part !== '') parts.push({ text: part, ...(link && { link }) });
+    if (part !== '') {
+      parts.push({ text: part, ...(link && { link }), ...(newline && { newline }) });
+      newline = false;
+    }
   };
   for (const separator of spaced.matchAll(SEPARATOR)) {
     if (separator.index < start) continue;
@@ -155,6 +250,7 @@ export function splitList(text: string): ListPart[] {
     add(separator.index);
     start = separator.index + separator[0].length;
     link = separator.groups?.link;
+    if (separator[0] === '\n') newline = true;
   }
   add(spaced.length);
   return groupRequirements(parts, requirement);
@@ -189,11 +285,7 @@ function groupRequirements(parts: ListPart[], prefix: RegExpExecArray | null): L
     if (rule[2]) {
       const close = value.indexOf(')');
       if (close < 0) return [{ text: subject }, ...parts.slice(count + 1)];
-      value = value
-        .slice(0, close)
-        .trim()
-        .replace(/^(<|>)\1/, '$1')
-        .replace(/-\d[\w.+~]*$/, '');
+      value = normalizeDebianBound(value.slice(0, close).trim());
     }
     if (count) bounds.push(part.link === '|' ? ' or ' : ',');
     bounds.push(value);
@@ -202,6 +294,26 @@ function groupRequirements(parts: ListPart[], prefix: RegExpExecArray | null): L
   if (count && (count > 1 || name === 'python3' || prefix[2] || prefix[0].includes('[')))
     return [{ text: `${subject}${bounds.join('')}` }, ...parts.slice(count)];
   return parts;
+}
+
+/** Normalizes a parenthesized Debian bound (`<<`, `>>`, epoch `2:`, `-<rev>`, `~<pre>`, `+<meta>`). */
+function normalizeDebianBound(bound: string): string {
+  const parsed = /^(?<op><<|>>|[<>]=?|=)\s*(?:\d+:)?(?<ver>[^\s]+)$/.exec(bound)?.groups;
+  if (!parsed?.op || !parsed.ver) return bound;
+  let op = parsed.op === '<<' ? '<' : parsed.op === '>>' ? '>' : parsed.op;
+  let ver = parsed.ver;
+  const dash = ver.lastIndexOf('-');
+  if (dash > 0 && /^\d[\w.+~]*$/.test(ver.slice(dash + 1))) ver = ver.slice(0, dash);
+  const tilde = ver.indexOf('~');
+  if (tilde >= 0) {
+    ver = ver.slice(0, tilde);
+    // In Debian version order, `X~...` sorts strictly before `X`.
+    if (op === '>') op = '>=';
+    else if (op === '<=') op = '<';
+  }
+  const plus = ver.indexOf('+');
+  if (plus >= 0) ver = ver.slice(0, plus);
+  return `${op} ${ver}`;
 }
 
 /** Offsets of the internal comma in every Apple hardware identifier (`Mac14,2`) in `text`. */

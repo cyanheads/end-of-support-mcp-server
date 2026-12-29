@@ -4472,5 +4472,61 @@
   {
     "product": "python:django 3.2.25",
     "expect": { "outcome": "matched", "product": "django", "cycle": "3.2" }
+  },
+  {
+    "product": "Surface Laptop 5 Windows 11 Pro 10.0.22631",
+    "expect": { "outcome": "matched", "product": "surface", "cycle": "laptop-5" }
+  },
+  {
+    "product": "iPhone 12 iOS 17.5.1 21F90",
+    "expect": { "outcome": "matched", "product": "iphone", "cycle": "12" }
+  },
+  {
+    "product": "Galaxy S23 Android 13 (One UI 5.1)",
+    "expect": { "outcome": "matched", "product": "samsung-mobile", "cycle": "galaxy-s23" }
+  },
+  {
+    "product": "python",
+    "version": "python3 (>= 3.8~)",
+    "expect": { "outcome": "ambiguous_cycle", "product": "python" }
+  },
+  {
+    "product": "go",
+    "version": "golang-go (>= 2:1.17~)",
+    "expect": { "outcome": "ambiguous_cycle", "product": "go" }
+  },
+  {
+    "product": "kubernetes",
+    "version": "kubeVersion: \">=1.27.0-0\"",
+    "expect": { "outcome": "ambiguous_cycle", "product": "kubernetes" }
+  },
+  {
+    "product": "vue",
+    "version": "vue@2.7.16:\n    resolution: {integrity: sha512-xx}",
+    "expect": { "outcome": "matched", "product": "vue", "cycle": "2.7" }
+  },
+  {
+    "product": "hashicorp-packer",
+    "version": "required_version = \"~> 1.14.0\"",
+    "expect": { "outcome": "matched", "product": "hashicorp-packer", "cycle": "1.14" }
+  },
+  {
+    "product": "opentofu",
+    "version": "required_version = \"~> 1.12.0\"",
+    "expect": { "outcome": "matched", "product": "opentofu", "cycle": "1.12" }
+  },
+  {
+    "product": "jekyll",
+    "version": "gem \"jekyll\", \"~> 4.3\"",
+    "expect": { "outcome": "matched", "product": "jekyll", "cycle": "4" }
+  },
+  {
+    "product": "puppet",
+    "version": "gem 'puppet', '~> 7.0'",
+    "expect": { "outcome": "matched", "product": "puppet", "cycle": "7" }
+  },
+  {
+    "product": "Python ≥ 3.8",
+    "expect": { "outcome": "ambiguous_cycle", "product": "python" }
   }
 ]

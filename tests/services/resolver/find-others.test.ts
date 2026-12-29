@@ -391,6 +391,7 @@ describe('a list in the version field', () => {
     ['Ubuntu', '20.04, Alpine Linux 3.18', ['Alpine Linux 3.18']],
     ['Windows 11 Pro', '23H2, 24H2', ['Microsoft Windows 24H2']],
     ['macOS', 'Monterey, Ventura', ['Apple macOS Ventura']],
+    ['rails', 'gem "rails", "~> 7.1", require: false\ngit: 2.43', ['git: 2.43']],
   ])('%s with %j has those behind the version', (product, version, expected) => {
     expect(othersInVersion(product, version)).toEqual(expected);
   });
@@ -399,6 +400,7 @@ describe('a list in the version field', () => {
     ['Ubuntu 22.04', 'nginx 1.18', ['nginx 1.18']],
     ['nginx 1.18', 'redis 6, etcd 3.5', ['redis 6', 'etcd 3.5']],
     ['Windows 10', 'Office 2016, 22H2', ['Office 2016']],
+    ['postgresql', 'postgresql (>= 13) | mysql-server (>= 8)', ['mysql-server (>= 8)']],
   ])('%s with %j has a first one of another product', (product, version, expected) => {
     expect(othersInVersion(product, version)).toEqual(expected);
   });
@@ -482,6 +484,22 @@ describe('a list in the version field', () => {
     ],
     ['postgresql', 'psql (17.2, server 12.17)'],
     ['nuxt', 'shop@4.0.0 /srv/shop\n(empty)'],
+    ['vue', 'vue@2.7.16:\n    resolution: {integrity: sha512-xx}'],
+    [
+      'nextjs',
+      "next@12.3.4:\n    resolution: {integrity: sha512-xx}\n    engines: {node: '>=12.22.0'}",
+    ],
+    [
+      'nextjs',
+      'next@12.3.4(react-dom@18.2.0(react@18.2.0))(react@18.2.0):\n    dependencies:\n      react: 18.2.0',
+    ],
+    ['terraform', 'terraform {\n  required_version = ">= 1.5.0"\n}'],
+    ['packer', '// packer\npacker {\n  # comment with }\n  required_version = "~> 1.14.0"\n}'],
+    ['rails', 'gem "rails", ">= 6.1", "< 7.1", require: false'],
+    ['jekyll', "gem 'jekyll', '~> 4.3', :group => :development"],
+    ['Surface Laptop 5', 'Windows 11 Pro 10.0.22631'],
+    ['iPhone 12', 'iOS 17.5.1 21F90'],
+    ['Galaxy S23', 'Android 13 (One UI 5.1)'],
   ])('%s with %j has none', (product, version) => {
     expect(othersInVersion(product, version)).toEqual([]);
   });

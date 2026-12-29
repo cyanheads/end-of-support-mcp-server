@@ -153,3 +153,59 @@ it('filters cycles and expirations by the same exclusion', async () => {
   expect(names).toContain('3.9');
   expect(result.text).toContain('3.9');
 });
+
+it('matches spaced Unicode comparison signs across check, get_product, and list_expiring', async () => {
+  const product = 'Python ≥ 3.8';
+  const ascii = 'Python >= 3.8';
+  const checkU = await callTool(checkVersionsTool, { items: [{ product }] });
+  const checkA = await callTool(checkVersionsTool, { items: [{ product: ascii }] });
+  expect(checkU.data.results[0]?.outcome).toBe('ambiguous_cycle');
+  expect(checkU.data.results[0]?.candidates).toEqual(checkA.data.results[0]?.candidates);
+  expect(checkU.text).toContain('### 0. ambiguous_cycle');
+
+  const getU = await callTool(getProductTool, { product, include_ended: true, limit: 500 });
+  const getA = await callTool(getProductTool, { product: ascii, include_ended: true, limit: 500 });
+  expect(getU.data.cycles?.map((c) => c.name)).toEqual(getA.data.cycles?.map((c) => c.name));
+
+  const listU = await callTool(listExpiringTool, {
+    products: [product],
+    from: '2024-01-01',
+    to: '2028-12-31',
+  });
+  const listA = await callTool(listExpiringTool, {
+    products: [ascii],
+    from: '2024-01-01',
+    to: '2028-12-31',
+  });
+  expect(listU.data.events.map((e) => e.cycle)).toEqual(listA.data.events.map((e) => e.cycle));
+});
+
+it('resolves pnpm-lock.yaml entries with no metadata notice on both surfaces', async () => {
+  const { data, text } = await callTool(checkVersionsTool, {
+    items: [
+      { product: 'vue', version: 'vue@2.7.16:\n    resolution: {integrity: sha512-xx}' },
+      {
+        product: 'nextjs',
+        version:
+          "next@12.3.4:\n    resolution: {integrity: sha512-xx}\n    engines: {node: '>=12.22.0'}",
+      },
+    ],
+  });
+  expect(data.results).toMatchObject([
+    { outcome: 'matched', product: 'vue', cycle: { name: '2.7' }, status: 'extended_only' },
+    { outcome: 'matched', product: 'nextjs', cycle: { name: '12' }, status: 'ended' },
+  ]);
+  expect(data.notice).toBeUndefined();
+  expect(text).toContain('`2.7`');
+  expect(text).toContain('`12`');
+  expect(text).not.toContain('not checked');
+});
+
+it('reports the unchecked alternative in a pipe-separated Debian dependency', async () => {
+  const { data, text } = await callTool(checkVersionsTool, {
+    items: [{ product: 'postgresql', version: 'postgresql (>= 13) | mysql-server (>= 8)' }],
+  });
+  expect(data.results[0]).toMatchObject({ outcome: 'version_needed', product: 'postgresql' });
+  expect(data.notice).toContain('mysql-server (>= 8)');
+  expect(text).toContain('mysql-server');
+});

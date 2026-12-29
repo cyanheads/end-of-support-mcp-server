@@ -12,7 +12,7 @@ import { nearestCycles, placeCycles, sharesScale } from './cycle-numbers.js';
 import { isPurl, parsePurl } from './identifiers.js';
 import { findLeadingAppleHardwareId } from './list-parts.js';
 import { compact, compareNumbers, fold, numericParts, startsWithNumbers } from './normalize.js';
-import { PURL_PACKAGES, QUALIFIERS } from './resolver-tables.js';
+import { PURL_PACKAGES, QUALIFIERS, SYSTEM_PURL_TYPES } from './resolver-tables.js';
 import type { CycleHit } from './resolver-types.js';
 import { readVersionTokens } from './version-token.js';
 
@@ -39,11 +39,11 @@ interface Range {
 const MAX_FORMS = 3;
 
 const VERSION = String.raw`v?\d+(?:\.\d+)*(?:\.[x*])?(?:[a-z]\w*)?(?: (?:r2|sp\d))?`;
-const SIGN = '>=|=>|<=|=<|~=|~>|!=|={1,3}|[<>^~]';
+const SIGN = '<<|>>|>=|=>|<=|=<|~=|~>|!=|={1,3}|[<>^~]';
 
 /** A part of a range or list: what joins it to the one in front, its sign, and its version. */
 const PART = new RegExp(
-  `(?<joint>(?:\\s*(?:[|&,;/]|(?<!\\w)(?:or|and)(?!\\w)))*)\\s*(?<sign>${SIGN})?\\s*(?<version>${VERSION})(?=$|[\\s,;|&/<>=~^!])`,
+  `(?<joint>(?:\\s*(?:[|&,;/]|(?<!\\w)(?:or|and)(?!\\w)))*)\\s*(?:(?<sign>${SIGN})\\s*(?:\\d+:)?(?<version>${VERSION})(?<pre>-[\\da-z][\\w.-]*|~[\\w.~-]*)?(?:\\+[\\w.+~-]*)?|(?<bare>${VERSION}))(?=$|[\\s,;|&/<>=~^!])`,
   'gy',
 );
 
@@ -73,11 +73,25 @@ const SPOKEN: readonly RegExp[] = [
 
 /** Where a range can begin behind a product's name. */
 const BEGINNING =
-  /[<>=~^!≥≤]|(?<![\w.])v?\d|(?<!\w)(?:above|at (?:least|most)|before|below|between|from|later than|minimum|newer than|older than|prior to|since|under|up to) v?\d/i;
+  /[<>=~^!≥≤≠]|(?<![\w.])v?\d|(?<!\w)(?:above|at (?:least|most)|before|below|between|from|later than|minimum|newer than|older than|prior to|since|under|up to) v?\d/i;
 
 /** An entry of a manifest file: `"node": ">=18"`, `Django = ">=3.2"`, `node: '>=14'`. */
 const MANIFEST_ENTRY =
   /^(?:"(?<dqName>[^"]+)"|'(?<sqName>[^']+)'|(?<bareName>[^\s"'=:,#]+))\s*[:=]\s*(?:"(?<dqRange>[^"]+)"|'(?<sqRange>[^']+)')\s*,?(?:\s*#.*)?$/;
+
+/** Manifest key prefixes that stand for a catalog product whose own names differ. */
+const MANIFEST_KEY_ALIASES: ReadonlyMap<string, string> = new Map([['kube', 'kubernetes']]);
+
+/** HCL block names mapped to the products whose `required_version` lives inside that block. */
+const HCL_BLOCKS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+  ['packer', new Set(['hashicorp-packer'])],
+  ['terraform', new Set(['opentofu', 'terraform'])],
+]);
+
+/** Products that declare their own version constraint with HCL `required_version`. */
+const HCL_REQUIRED_VERSION_PRODUCTS: ReadonlySet<string> = new Set(
+  [...HCL_BLOCKS.values()].flatMap((products) => [...products]),
+);
 
 /** Affix words around a product's name in manifest requirement keys (`requires-python`, `rust-version`). */
 const MANIFEST_AFFIXES: ReadonlySet<string> = new Set([
@@ -132,13 +146,19 @@ export function splitRange(
   nameEnd: number,
 ): { name: string; range: string } | undefined {
   if (findLeadingAppleHardwareId(text)) return;
+  const isRangeText = (value: string) => {
+    const own = plain(value);
+    return Boolean(readAlternatives(own) || (own.includes(' - ') && readDashed(own)));
+  };
+  const hcl = readHclRequiredVersion(text);
+  if (hcl?.block && hcl.value) {
+    return isRangeText(hcl.value) ? { name: hcl.block, range: text } : undefined;
+  }
   const entry = MANIFEST_ENTRY.exec(text)?.groups;
   const manifestName = entry?.dqName ?? entry?.sqName ?? entry?.bareName;
   const manifestRange = entry?.dqRange ?? entry?.sqRange;
   if (manifestName && manifestRange) {
-    const own = plain(manifestRange);
-    const isRange = readAlternatives(own) || (own.includes(' - ') && readDashed(own));
-    return isRange ? { name: manifestName, range: manifestRange } : undefined;
+    return isRangeText(manifestRange) ? { name: manifestName, range: manifestRange } : undefined;
   }
   const joined = nameEnd === 0 ? /^[a-z.]{2,}(?=\d)/i.exec(text)?.[0].length : undefined;
   const behind = text.slice(nameEnd).search(BEGINNING);
@@ -180,7 +200,11 @@ export function findInRange(
   const source = manifest ?? text;
   const own = plain(source, product.terms.nameWords);
   const range = readAlternatives(own) ?? readDashedRange(product, own);
-  if (!range || product.cycles.some(({ name }) => name === text)) return;
+  if (!range || product.cycles.some(({ name }) => name === text)) {
+    return !range && isUnparsedComparison(own, raw, manifest !== undefined)
+      ? { kind: 'none', nearest: [] }
+      : undefined;
+  }
 
   const allowed = new Set<Cycle>();
   const entries = new Map<string, Entry>();
@@ -269,7 +293,88 @@ function isPartialOverlap(a: Entry, b: Entry): boolean {
 }
 
 /** Assignment or the start of a comparison immediately after a requirement name. */
-const REQUIREMENT_SEPARATOR = /[:=<>~^!≥≤]/;
+const REQUIREMENT_SEPARATOR = /[:=<>~^!≥≤≠]/;
+
+const LEADING_COMPARISON = /^(?:=[<>]|!=|[<>^~])/;
+const ANY_COMPARISON = /(?:^|[\s,;|&])(?:!=|=[<>]|<(?![a-z]+:[^><\s,;|&]*>)|[>~^])/i;
+const DEBIAN_COMPARISON = /^[\w.-]+(?::[\w-]+)?\s*\(\s*(?:!=|[<>~≥≤≠^])/;
+const HCL_REQUIRED_VERSION_ASSIGN = /required_version\s*=\s*(?:"([^"\r\n]+)"|'([^'\r\n]+)')/iy;
+const HCL_REQUIRED_VERSION_LINE = new RegExp(
+  `^${HCL_REQUIRED_VERSION_ASSIGN.source}(?:\\s*(?:#|//).*)?$`,
+  'i',
+);
+
+function isUnparsedComparison(own: string, raw: string, fromManifest: boolean): boolean {
+  if (LEADING_COMPARISON.test(own)) return true;
+  if (fromManifest && ANY_COMPARISON.test(own)) return true;
+  return DEBIAN_COMPARISON.test(raw.trim());
+}
+
+/** Reads an HCL `required_version` assignment or enclosing `terraform`/`packer` block. */
+function readHclRequiredVersion(
+  text: string,
+): { readonly block?: string; readonly value: string } | undefined {
+  const trimmed = text.trim();
+  const bare = HCL_REQUIRED_VERSION_LINE.exec(trimmed);
+  if (bare) return { value: (bare[1] ?? bare[2] ?? '').trim() };
+  const head = /^(terraform|packer)\s*\{/i.exec(trimmed);
+  if (!head?.[1]) return;
+  const block = head[1].toLowerCase();
+  let i = head[0].length;
+  let depth = 1;
+  let value = '';
+  const len = trimmed.length;
+  const skipQuoted = () => {
+    const quote = trimmed[i++];
+    while (i < len && trimmed[i] !== quote) i += trimmed[i] === '\\' && i + 1 < len ? 2 : 1;
+    if (i < len) i++;
+  };
+  while (i < len && depth > 0) {
+    const ch = trimmed[i] ?? '';
+    if (ch === '#' || (ch === '/' && trimmed[i + 1] === '/')) {
+      while (i < len && trimmed[i] !== '\n') i++;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      skipQuoted();
+      continue;
+    }
+    if (ch === '{') {
+      depth++;
+      i++;
+      continue;
+    }
+    if (ch === '}') {
+      depth--;
+      i++;
+      continue;
+    }
+    if (depth === 1 && (ch === 'r' || ch === 'R') && !/\w/.test(trimmed[i - 1] ?? '')) {
+      HCL_REQUIRED_VERSION_ASSIGN.lastIndex = i;
+      const assign = HCL_REQUIRED_VERSION_ASSIGN.exec(trimmed);
+      if (assign) {
+        value = (assign[1] ?? assign[2] ?? '').trim();
+        i = HCL_REQUIRED_VERSION_ASSIGN.lastIndex;
+        continue;
+      }
+    }
+    i++;
+  }
+  if (depth !== 0) return;
+  const trailing = trimmed
+    .slice(i)
+    .replace(/(?:#|\/\/)[^\n]*/g, '')
+    .trim();
+  return trailing === '' ? { block, value } : undefined;
+}
+
+function hasGemPackage(product: Product, gemName: string): boolean {
+  const pkg = `pkg:gem/${gemName.toLowerCase()}`;
+  return (
+    product.identifiers.some(({ id, type }) => type === 'purl' && id.toLowerCase() === pkg) ||
+    (PURL_PACKAGES.get(product.name)?.some((id) => id.toLowerCase() === pkg) ?? false)
+  );
+}
 
 interface ManifestEntry {
   readonly key: string;
@@ -282,12 +387,16 @@ interface ManifestEntry {
  * names `product` (or is a lone generic version key). A key naming another product is never cut.
  */
 function readManifestRange(product: Product, text: string): string | null | undefined {
+  const hcl = readHclRequiredVersion(text);
+  if (hcl) {
+    const allowed = hcl.block ? HCL_BLOCKS.get(hcl.block) : HCL_REQUIRED_VERSION_PRODUCTS;
+    return allowed?.has(product.name) && hcl.value !== '' ? hcl.value : null;
+  }
   const gem = /^gem\s+["']([\w.-]+)["']\s*,\s*(.+)$/i.exec(text);
   if (gem?.[1] && gem[2]) {
     // A foreign gem is a definite miss, even when its server shares the name.
-    const pkg = `pkg:gem/${gem[1].toLowerCase()}`;
-    if (!product.identifiers.some(({ id, type }) => type === 'purl' && id === pkg)) return null;
-    const [bounds] = gem[2].split(/,\s*[\w-]+:|#/, 1);
+    if (!hasGemPackage(product, gem[1])) return null;
+    const [bounds] = gem[2].split(/,\s*(?:[\w-]+:|:\w+\s*=>)|#/, 1);
     return bounds?.replaceAll(/["']/g, '').trim();
   }
   if (!REQUIREMENT_SEPARATOR.test(text)) return;
@@ -360,7 +469,7 @@ function parseManifestEntries(text: string): ManifestEntry[] | undefined {
       key = readQuoted();
     } else {
       const start = i;
-      while (i < len && !/[\s:=<>~^!≥≤,{}"';#]/.test(trimmed[i] ?? '')) i++;
+      while (i < len && !/[\s:=<>~^!≥≤≠,{}"';#]/.test(trimmed[i] ?? '')) i++;
       if (i > start) key = trimmed.slice(start, i);
     }
     if (!key) return;
@@ -419,9 +528,10 @@ function productPackages(product: Product): ReadonlySet<string> {
   const packages = new Set<string>();
   const add = (id: string) => {
     if (!isPurl(id)) return;
-    const { path, type } = parsePurl(id);
+    const { name, path, type } = parsePurl(id);
     if (NON_PACKAGE_PURL_TYPES.has(type)) return;
     packages.add(path);
+    if (SYSTEM_PURL_TYPES.has(type) && name) packages.add(name);
     if (type === 'maven' && path.includes('/')) packages.add(path.replaceAll('/', ':'));
   };
   for (const { id, type } of product.identifiers) if (type === 'purl') add(id);
@@ -437,15 +547,23 @@ function matchesProductKey(product: Product, key: string): boolean {
   if (packages.has(normalized) || packages.has(normalized.replace(/[_.-]+/g, '-'))) return true;
   if (normalized.includes('/') || normalized.startsWith('@')) return false;
   if (product.terms.names.includes(compact(normalized))) return true;
-  const parts = normalized
+  const parts = key
+    .trim()
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .toLowerCase()
     .split(/[-_.\s]+/)
     .filter((part) => part !== '' && !MANIFEST_AFFIXES.has(part));
-  return parts.length > 0 && product.terms.names.includes(compact(parts.join(' ')));
+  if (parts.length === 0) return false;
+  const joined = parts.join(' ');
+  return (
+    product.terms.names.includes(compact(joined)) ||
+    MANIFEST_KEY_ALIASES.get(joined) === product.name
+  );
 }
 
 /** Folds the text, writes its words as signs, and drops the product's own name and its qualifiers. */
 function plain(text: string, ownWords: ReadonlySet<string> = new Set()): string {
-  const signed = fold(text)
+  const signed = fold(text.replaceAll('≠', '!='))
     .replaceAll('≥', '>=')
     .replaceAll('≤', '<=')
     .replace(/ ?[–—] ?/g, ' - ')
@@ -475,11 +593,11 @@ function readAlternatives(text: string): Range | undefined {
   let end = 0;
   let isLoose = true;
   for (const part of text.matchAll(PART)) {
-    const { joint = '', sign, version = '' } = part.groups ?? {};
+    const { bare, joint = '', pre, sign, version = '' } = part.groups ?? {};
     end = part.index + part[0].length;
     if (alternatives.length > 0) isLoose &&= /^\s*[,;/]\s*$/.test(joint);
     const last = alternatives.at(-1);
-    const bound = toBound(sign, version);
+    const bound = toBound(sign, bare ?? version, Boolean(pre));
     const isBeside = last?.[0]?.operator !== undefined && bound.operator !== undefined;
     if (last && joint === '' && !isBeside) return;
     if (!last && joint !== '') return;
@@ -536,21 +654,29 @@ function readDashedRange(product: Product, text: string): Range | undefined {
     : undefined;
 }
 
-function toBound(sign: string | undefined, version: string): Bound {
+function toBound(sign: string | undefined, version: string, hasPre = false): Bound {
   const text = version.replace(/\.[x*]$/, '');
-  return { operator: SIGNS.get(sign ?? ''), text, isWildcard: text !== version };
+  let operator = SIGNS.get(sign ?? '');
+  if (hasPre) {
+    // A prerelease (`-0`, `-alpha.1`, `~`) sorts strictly before its bare version.
+    if (operator === '>') operator = '>=';
+    else if (operator === '<=') operator = '<';
+  }
+  return { operator, text, isWildcard: text !== version };
 }
 
 /** Every spelling of a sign. `~`, `~=`, and `~>` let the last component rise. */
 const SIGNS: ReadonlyMap<string, Operator> = new Map([
   ['!=', '!='],
   ['<', '<'],
+  ['<<', '<'],
   ['<=', '<='],
   ['=<', '<='],
   ['=', '='],
   ['==', '='],
   ['===', '='],
   ['>', '>'],
+  ['>>', '>'],
   ['>=', '>='],
   ['=>', '>='],
   ['^', '^'],

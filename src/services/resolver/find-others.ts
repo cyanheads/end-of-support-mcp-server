@@ -167,6 +167,12 @@ const MEASURE = /^\d+(?:\.\d+)?-?(?:bit|cores?|[kmgt]i?b|hz|inch|mhz|ghz|mm|nd|r
 /** A line of a system about its kernel is no other product. */
 const KERNEL = 'linux';
 
+const GEM_OPTION_KEYS =
+  'require|groups?|platforms?|source|git|branch|tag|ref|path|github|glob|install_if|type';
+
+/** Gemfile keyword or hashrocket options that follow version bounds on one `gem` line. */
+const GEM_OPTION = new RegExp(`^(?:(?:${GEM_OPTION_KEYS}):|:(?:${GEM_OPTION_KEYS})\\s*=>)`, 'i');
+
 /** What a part of the text turned out to be an entry of, for the parts behind it. */
 interface Entry {
   readonly covered: ReadonlySet<Cycle>;
@@ -219,6 +225,7 @@ function listOthers(
   const known = new Set(found.outcome === 'product_not_found' ? found.closest : answer.products);
   const parts = splitList(rows?.others ?? text);
   const first = parts[0]?.text ?? '';
+  let inGemLine = isVersion && /^gem\s+["'][\w.-]+["']/i.test(first);
   // `Python version: 3.8` in front of `Django version: 3.2`, and not of a program's `Go version: 1.20`.
   const isTable = /\bversion$/i.test(parseLine(first)?.key ?? '');
   let before = '';
@@ -226,11 +233,13 @@ function listOthers(
     parts.shift();
     before = first;
   }
-  for (const { link, text: written } of parts) {
+  for (const { link, newline, text: written } of parts) {
+    if (newline) inGemLine = false;
     const front = before;
     before = written;
     const last = others.at(-1);
 
+    if (inGemLine && GEM_OPTION.test(written)) continue;
     if (last !== undefined && VERSION.test(written)) {
       others[others.length - 1] = `${last}${/\d/.test(last) ? ', ' : ' '}${written}`;
       continue;
@@ -242,7 +251,12 @@ function listOthers(
       if (BANNER.test(front) || !(isNamed || hasVersion(written))) continue;
     }
     // `Backup & Replication 12` is one name, and `lodash 4.17 and express 4.18` are two.
-    if (link && !/\d/.test(front) && read(written).outcome === 'product_not_found') {
+    if (
+      link &&
+      link !== '|' &&
+      !/\d/.test(front) &&
+      read(written).outcome === 'product_not_found'
+    ) {
       if (last !== undefined) others[others.length - 1] = `${last} ${link} ${written}`;
       continue;
     }
