@@ -2,6 +2,10 @@
 
 All notable changes to this project. Each entry links to its full per-version file in [changelog/](changelog/).
 
+## [0.1.6](changelog/0.1.x/0.1.6.md) — 2026-12-28
+
+Fixes resolver matching for device OS builds and labels, Debian and SemVer range bounds, pnpm lockfiles, HCL required_version blocks, Gemfile lines, and spaced Unicode comparison operators.
+
 ## [0.1.5](changelog/0.1.x/0.1.5.md) — 2026-12-27
 
 Inventory checks distinguish installed versions from requirements and report extended support dates for related systems. Renewal calendars show current extensions even without an event.
