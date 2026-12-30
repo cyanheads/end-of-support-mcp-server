@@ -192,6 +192,14 @@ it('leaves unresolved releases and ambiguous brands unresolved', () => {
   expect(outline('iPhone11,2', 'iOS 17').outcome).toBe('cycle_not_found');
 });
 
+function deviceInputForms(device: string, system: string) {
+  return [
+    outline(device, system),
+    outline(`${device} ${system}`),
+    outline(`${device} on ${system}`),
+  ];
+}
+
 it.each([
   ['iPhone', 'iOS 17.4.1', 'ios 17'],
   ['iPhone', 'iOS 17 beta 2', 'ios 17'],
@@ -199,6 +207,21 @@ it.each([
   ['iPad', 'iPadOS 18', 'ipados 18'],
   ['Surface', 'Windows 10 Home 22H2', 'windows 10-22h2'],
   ['Surface', 'Windows 11 Pro 24H2', 'windows 11-24h2-w'],
+  ['Surface Laptop 5', 'Windows 11 24H2', 'windows'],
+  ['Surface Pro 7', 'Windows 10 2019', 'windows'],
+  ['Surface Pro 8', 'Windows 11 Enterprise LTSC 2024, build 26100', 'windows 11-24h2-e-lts'],
+  [
+    'Surface Pro 8',
+    'Windows 11 Enterprise LTSC 2024, OS Build: 10.0.26100.10',
+    'windows 11-24h2-e-lts',
+  ],
+  ['Galaxy S22', 'Android 12, build SP1A.210812.016', 'android 12'],
+  ['Galaxy S23', 'Android 13, build ID: TP1A.220624.014.A1', 'android 13'],
+  ['Galaxy S22', 'Android 12 (SDK 31)', 'android 12'],
+  ['Galaxy S23', 'Android 13, SDK level 33', 'android 13'],
+  ['iPhone 13', 'iOS 15 Safari 15.1', 'ios 15'],
+  ['iPhone 13', 'iOS 15, storage 128 GB', 'ios 15'],
+  ['iPhone 13', 'iOS 15, memory 6 GiB', 'ios 15'],
   ['Surface', 'Windows 11 Enterprise 23H2 (build 22631)', 'windows 11-23h2-e'],
   ['Surface Laptop 5', 'Windows 11 Pro 10.0.22631', 'windows 11-23h2-w'],
   ['Surface Laptop 5', 'Windows 11 Pro 10.0.22631.4169', 'windows 11-23h2-w'],
@@ -213,17 +236,23 @@ it.each([
   ['Apple Watch Series 9', 'watchOS 10.5 21T576', 'watchos 10'],
   ['Galaxy S23', 'Android 13 (One UI 5.1)', 'android 13'],
   ['Galaxy S23', 'Android 13 One UI 5.1', 'android 13'],
+  ['Galaxy S23', 'Android 13 One UI version 5.1', 'android 13'],
+  ['Galaxy S23', 'Android 13 Tiramisu (One UI 5.1)', 'android 13'],
+  ['Galaxy S23', 'Android 13 security patch level 2024-01-01', 'android 13'],
+  ['Galaxy S23', 'Android 13 (One UI 5.1) API 33', 'android 13'],
   ['Galaxy S23', 'Android 13, One UI 5.1', 'android 13'],
   ['Galaxy A54', 'Android 14 (One UI Core 6.0)', 'android 14'],
   ['Galaxy Tab S9', 'Android 14 (One UI 6.1)', 'android 14'],
   ['OnePlus 11', 'Android 14 (OxygenOS 14.0)', 'android 14'],
   ['Pixel', 'Android 14 (Upside Down Cake)', 'android 14'],
   ['iPhone', 'iOS 17, Redis 6', 'ios 17'],
+  ['iPhone 12', 'iOS 17, BIND 9 9.21', 'ios 17'],
+  ['iPhone 12', 'iOS 17, AWS Lambda nodejs22.x', 'ios 17'],
+  ['iPhone 12', 'iOS 17, Veeam Backup & Replication 13', 'ios 17'],
+  ['iPhone 12', 'iOS 17, Veeam Backup for Microsoft 365 8', 'ios 17'],
   ['Pixel', 'Android 14', 'android 14'],
 ])('keeps a single %s release %s across input forms', (device, release, host) => {
-  expect(outline(`${device} ${release}`).host).toBe(host);
-  expect(outline(device, release).host).toBe(host);
-  expect(outline(`${device} on ${release}`).host).toBe(host);
+  for (const result of deviceInputForms(device, release)) expect(result.host).toBe(host);
 });
 
 it.each([
@@ -267,9 +296,7 @@ it.each([
   ['Galaxy S23', 'Android 13 (iOS 17)'],
   ['Galaxy S23', 'iOS 17.5.1 21F90'],
 ])('never confirms an incompatible or ambiguous system for %s with %s', (device, release) => {
-  expect(outline(`${device} ${release}`).host).toBeUndefined();
-  expect(outline(device, release).host).toBeUndefined();
-  expect(outline(`${device} on ${release}`).host).toBeUndefined();
+  for (const result of deviceInputForms(device, release)) expect(result.host).toBeUndefined();
 });
 
 it.each([
@@ -292,6 +319,132 @@ it.each([
     }
   },
 );
+
+it('keeps a declared OS alongside numbered details and flags a separate product', async () => {
+  const check = await callTool(checkVersionsTool, {
+    items: [
+      { product: 'iPhone 12', version: 'iOS 17, Redis 6' },
+      { product: 'Galaxy S23', version: 'Android 13 API level 33' },
+      { product: 'Galaxy S23 Android 13 (One UI 5.1)' },
+    ],
+  });
+  expect(
+    check.data.results.map(
+      (row) => row.related?.find((r) => r.relation === 'installed_on')?.cycle?.name,
+    ),
+  ).toEqual(['17', '13', '13']);
+  expect(check.data.notice).toContain('Redis 6');
+  expect(check.text).toContain('Redis 6');
+  expect(check.text).toContain('installed_on: `android`');
+});
+
+it.each([
+  ['10 Enterprise LTSB 2015', '10-1507-e-lts'],
+  ['10 Enterprise 2016 LTSB', '10-1607-e-lts'],
+  ['10 Enterprise LTSC 2019', '10-1809-e-lts'],
+  ['10 2019 Enterprise LTSC', '10-1809-e-lts'],
+  ['10 Enterprise LTSC 2021', '10-21h2-e-lts'],
+  ['10 IoT Enterprise LTSC 2021', '10-21h2-iot-lts'],
+  ['11 Enterprise LTSC (2024)', '11-24h2-e-lts'],
+  ['11 Enterprise LTSC 2024 build 26100', '11-24h2-e-lts'],
+  ['11 IoT Enterprise LTSC 2024', '11-24h2-iot-lts'],
+])('confirms the servicing year of Windows %s on a named device', (edition, cycle) => {
+  for (const result of deviceInputForms('Surface Laptop 5', `Windows ${edition}`)) {
+    expect(result).toMatchObject({
+      outcome: 'matched',
+      cycle: 'laptop-5',
+      host: `windows ${cycle}`,
+    });
+  }
+});
+
+it('reports the matching LTSC edition on both surfaces', async () => {
+  const check = await callTool(checkVersionsTool, {
+    items: [{ product: 'Surface Laptop 5 Windows 11 Enterprise LTSC 2024' }],
+  });
+  expect(check.data.results[0]?.related).toMatchObject([
+    { relation: 'installed_on', product: 'windows', cycle: { name: '11-24h2-e-lts' } },
+  ]);
+  expect(check.text).toContain('installed_on: `windows` (Microsoft Windows) · `11-24h2-e-lts`');
+});
+
+it.each([
+  ['Surface Laptop 5', 'laptop-5', 'Windows 11 Enterprise LTSC 2021'],
+  ['Surface Laptop 5', 'laptop-5', 'Windows 11 Enterprise LTSC 2024 2021'],
+  ['Surface Laptop 5', 'laptop-5', 'Windows 11 Enterprise LTSC 2024 build 22631'],
+  ['Surface Laptop 5', 'laptop-5', 'Windows 11 Pro LTSC 2024'],
+  ['Surface Laptop 5', 'laptop-5', 'Windows 10 now 11'],
+  ['Surface Pro 8', 'pro-8', 'Windows 11 Enterprise LTSC 2024, build 22631'],
+  ['Surface Pro 8', 'pro-8', 'Windows 11 Enterprise LTSC 2024, OS Build: 10.0.22631.10'],
+  ['Surface Pro 8', 'pro-8', 'Windows 11 Enterprise LTSC 2024 build 26100, build 22631'],
+  ['Galaxy S23', 'galaxy-s23', 'Android 13 One UI 5.1 now-14'],
+  ['Galaxy S23', 'galaxy-s23', 'Android 13, build TP1A.220624.014 now 14'],
+  ['iPhone 13', '13', 'iOS 15 now-17'],
+  ['iPhone 13', '13', 'iOS 15 now17'],
+  ['iPhone 13', '13', 'iOS 15, storage 128 GB now 17'],
+  ['Surface Laptop 5', 'laptop-5', 'Windows 11 24H2 now 10'],
+  ['iPhone 12', '12', 'iOS 14 (now 17.5)'],
+  ['iPhone 12', '12', 'iOS 14 (now:17.5)'],
+  ['iPhone 12', '12', 'iOS 14(now:17.5)'],
+  ['iPhone 12', '12', 'iOS 14 (now v.17.5)'],
+  ['iPhone 12', '12', 'iOS 14, now:17.5'],
+  ['iPhone 12', '12', 'iOS 14, (iOS 17)'],
+  ['iPhone 12', '12', 'iOS 14.1, current 18.1'],
+  ['iPhone 12', '12', 'iOS 14.1, Redis 7 now 18.1'],
+  ['iPhone 12', '12', 'iOS 14 (unrecognized v17.5)'],
+  ['Galaxy S23', 'galaxy-s23', 'Android 13 (One UI 5.1 now 14)'],
+  ['Galaxy S23', 'galaxy-s23', 'Android 13, One UI 5.1 now 14'],
+])('keeps %s without confirming conflicting OS text %s %s', (device, cycle, system) => {
+  for (const result of deviceInputForms(device, system)) {
+    expect(result).toMatchObject({ outcome: 'matched', cycle });
+    expect(result.host).toBeUndefined();
+  }
+});
+
+it('keeps device capabilities and the unchecked OS when the installed release is unclear', async () => {
+  const check = await callTool(checkVersionsTool, {
+    items: [
+      { product: 'iPhone 12', version: 'iOS 14 (now 17.5)' },
+      { product: 'Raspberry Pi 4', version: 'Ubuntu 20.04 now 22.04' },
+    ],
+  });
+  expect(check.data.results[0]).toMatchObject({
+    outcome: 'matched',
+    cycle: { name: '12' },
+    related: [{ relation: 'runs_os', product: 'ios' }],
+  });
+  expect(check.data.results[1]).toMatchObject({
+    outcome: 'ambiguous_cycle',
+    product: 'raspberry-pi',
+  });
+  expect(check.data.results[1]?.related).toBeUndefined();
+  expect(check.text).toContain('runs_os: `ios`');
+  expect(check.text).not.toContain('installed_on:');
+  for (const detail of ['iOS 14 (now 17.5)', 'Ubuntu 20.04 now 22.04']) {
+    expect(check.data.notice).toContain(detail);
+  }
+  expect(check.text).toContain('not checked');
+});
+
+it('keeps API and build details out of the unchecked list without losing other products', async () => {
+  const { data, text } = await callTool(checkVersionsTool, {
+    items: [
+      { product: 'Galaxy S23', version: 'Android 13, API level 33, Redis 7' },
+      { product: 'Galaxy S22', version: 'Android 12, Build SP1A.210812.016' },
+      { product: 'Surface Pro 8', version: 'Windows 11 Enterprise LTSC 2024, build 22631' },
+    ],
+  });
+  expect(data.results[0]?.related?.[0]?.cycle?.name).toBe('13');
+  expect(data.results[1]?.related?.[0]?.cycle?.name).toBe('12');
+  expect(data.results[2]).toMatchObject({ outcome: 'matched', cycle: { name: 'pro-8' } });
+  expect(data.results[2]?.related).toBeUndefined();
+  expect(data.notice).not.toContain('API level');
+  expect(data.notice).not.toContain('SP1A');
+  expect(data.notice).toContain('Redis 7');
+  expect(text).toContain('installed_on: `android`');
+  expect(text).not.toContain('installed_on: `windows`');
+  expect(text).toContain('not checked');
+});
 
 it('withholds unsupported installation claims across tools', async () => {
   expect(outline('iPhone iOS 17', 'iOS 18').host).toBeUndefined();

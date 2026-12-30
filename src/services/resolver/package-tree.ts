@@ -15,6 +15,7 @@ const PIP_PIN = /^[\w.-]+==[\d?]/;
 const PIP_CHILD = /^-\s+[\w.-]+(?:\[[\w.,-]+\])?(?:==\S+\s+\[requires:|\s+\[required:)/i;
 const YARN_HEADER = /^yarn list v\d/i;
 const LOCK_HEADER = /^["']?\/?((?:@[\w.-]+\/)?[\w.-]+)@(.+?)["']?:$/;
+const IMPORTER_KEY = /^["']?((?:@[\w.-]+\/)?[\w.-]+)["']?:$/;
 const PNPM_EMPTY_SNAPSHOT = /^["']?\/?((?:@[\w.-]+\/)?[\w.-]+)@(.+?)["']?:\s*\{\s*\}$/;
 const LOCK_VERSION = /^version:?\s+["']?(v?\d[\w.+-]*)["']?$/;
 const LOCK_RESOLUTION = /^resolution:\s+["']?([^"'\s]+)["']?$/;
@@ -31,7 +32,9 @@ const UV_ROOT = /^[\w.-]+(?:\[[\w.,-]+\])? v\d/i;
  * fields are requests. A resolution, when present, owns the package even for aliases.
  */
 function lockStanzas(rawLines: readonly string[]): { tree: string; others: string } | undefined {
-  const lines = rawLines.filter((raw) => !raw.trimStart().startsWith('#'));
+  const lines = rawLines
+    .filter((raw) => !raw.trimStart().startsWith('#'))
+    .map((line) => line.replace(/[ \t]#.*$/, '').trimEnd());
   const tree: string[] = [];
   const others: string[] = [];
   for (let i = 0; i < lines.length; i++) {
@@ -51,15 +54,22 @@ function lockStanzas(rawLines: readonly string[]): { tree: string; others: strin
     const next = lines[i + 1] ?? '';
     const nextBody = next.trimStart();
     const indent = next.length - nextBody.length;
+    // pnpm importers place the requested specifier beside the resolved version, without an @ key.
+    const importer =
+      nextBody.startsWith('specifier:') || nextBody.startsWith('version:')
+        ? IMPORTER_KEY.exec(line)?.[1]
+        : undefined;
     const isLockBody =
       indent > headerIndent &&
-      (/^(?:version[: ]|resolution:)/.test(nextBody) ||
+      (importer ||
+        /^(?:version[: ]|resolution:)/.test(nextBody) ||
         (pnpmVersion !== undefined && PNPM_FIELD.test(nextBody)));
-    if ((!header && line !== '__metadata:') || !isLockBody) {
+    if ((!header && !importer && line !== '__metadata:') || !isLockBody) {
       others.push(rawLine);
       continue;
     }
     let version: string | undefined;
+    let hasSpecifier = false;
     let resolution: string | undefined;
     let pnpmResolution = false;
     let pnpmNonRegistry = false;
@@ -80,7 +90,8 @@ function lockStanzas(rawLines: readonly string[]): { tree: string; others: strin
         continue;
       }
       inResolution = false;
-      if (value.startsWith('resolution:')) {
+      if (value.startsWith('specifier:')) hasSpecifier = true;
+      else if (value.startsWith('resolution:')) {
         const rest = value.slice('resolution:'.length).trim();
         if (rest === '' || rest.startsWith('{')) {
           pnpmResolution = true;
@@ -89,9 +100,23 @@ function lockStanzas(rawLines: readonly string[]): { tree: string; others: strin
         } else {
           resolution = LOCK_RESOLUTION.exec(value)?.[1] ?? '';
         }
-      } else if (value.startsWith('version')) {
-        version = LOCK_VERSION.exec(value)?.[1];
+      } else if (value.startsWith('version:') || value.startsWith('version ')) {
+        if (!importer) version = LOCK_VERSION.exec(value)?.[1];
+        else
+          version =
+            version === undefined
+              ? value
+                  .slice('version:'.length)
+                  .trim()
+                  .replace(/^["']|["']$/g, '')
+              : '';
       }
+    }
+    if (importer && hasSpecifier) {
+      const alias = NPM_ENTRY.exec(version ?? '')?.groups;
+      const locked = PNPM_VERSION.exec(alias?.ref ?? version ?? '')?.[1];
+      tree.push(locked ? `└── ${alias?.pkg ?? importer}@npm:${locked}` : '└── (empty)');
+      continue;
     }
     if (!header) continue;
     const [, name, request] = header;
@@ -131,7 +156,22 @@ function isPipChild(line: string): boolean {
 export function packageRows(text: string): { tree: string; others: string } | undefined {
   if (!/[\r\n]/.test(text)) return;
   const lines = text.trim().split(/[\r\n]+/);
-  if (text.includes('@') && text.includes(':')) {
+  // Keep line boundaries for package fields. Later inventory rows cannot extend their values.
+  if (/^(?:Metadata-Version|Version|Name|Requires-Python):/i.test(lines[0] ?? '')) {
+    const metadata: string[] = [];
+    const others: string[] = [];
+    for (const line of lines) {
+      if (/^(?:Metadata-Version|Version|Name|Requires-Python):/i.test(line.trimStart()))
+        metadata.push(line);
+      else others.push(line);
+    }
+    if (
+      metadata.some((line) => /^(?:Name|Requires-Python):/i.test(line.trimStart())) &&
+      metadata.some((line) => /^Version:/i.test(line.trimStart()))
+    )
+      return { tree: metadata.join(' '), others: others.join('\n') };
+  }
+  if ((text.includes('@') && text.includes(':')) || text.includes('specifier:')) {
     const locks = lockStanzas(lines);
     if (locks) return locks;
   }

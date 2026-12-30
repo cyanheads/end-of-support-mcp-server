@@ -95,6 +95,7 @@ export function explainUnresolved(
   }
   if (resolution.outcome === 'cycle_not_found') {
     const { elsewhere, hardwareId, product, version } = resolution;
+    if (resolution.unreadableRequirement) return explainRequirement(product);
     if (resolution.unmatchedVersions)
       return explainMissingVersions(product, resolution.unmatchedVersions);
     if (hardwareId) return explainHardwareId(hardwareId);
@@ -197,14 +198,21 @@ function explainMissingVersions(product: Product, versions: readonly string[]): 
   return `Support is unknown for the full list. The catalog could not match ${versions.join(', ')} for ${product.label}. Check each version separately with lifecycle_check_versions.`;
 }
 
+/** Shared recovery for unrecognized or malformed comparisons in an inventory or product filter. */
+export function explainRequirement(product: Product): string {
+  return `Could not read this requirement for ${product.label}. Send the installed version alone as version to lifecycle_check_versions with product "${product.name}".`;
+}
+
 function explainCycleNotFound({
   elsewhere,
+  unreadableRequirement,
   hardwareId,
   nearest,
   product,
   unmatchedVersions,
   version,
 }: Outcome<'cycle_not_found'>): string {
+  if (unreadableRequirement) return explainRequirement(product);
   if (unmatchedVersions) return explainMissingVersions(product, unmatchedVersions);
   if (hardwareId) return explainHardwareId(hardwareId);
   if (elsewhere) {

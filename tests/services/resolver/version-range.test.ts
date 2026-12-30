@@ -15,6 +15,19 @@ const python = (from: number, to: number) =>
   Array.from({ length: to - from + 1 }, (_, i) => `3.${to - i}`);
 
 describe('a version text that allows several releases', () => {
+  it('preserves a named distributor requirement and independent exact output', () => {
+    expect(
+      outline('eclipse-temurin', 'javaVersion: ">=17"\ntemurinVersion: ">=21"').cycles?.at(-1),
+    ).toBe('21');
+    expect(outline('Python 3.8.12 (built with gcc >= 7)')).toMatchObject({
+      cycle: '3.8',
+      installed: '3.8.12',
+    });
+    expect(outline('mysql', 'mysql>8.0.34').outcome).toBe('ambiguous_cycle');
+    expect(
+      outline('mariadb', 'mariadb-server (>= 10.11) | mariadb-server (<< 10.1)').cycles,
+    ).toEqual(expect.arrayContaining(['10.11', '10.0']));
+  });
   it.each<[string, string, string[]]>([
     ['python', '>=3.8,<3.12', python(8, 11)],
     ['python', '>= 3.8, < 3.12', python(8, 11)],
@@ -703,5 +716,208 @@ describe('Apple hardware identifiers are never ranges or lists', () => {
     expect(outline('iOS 17,18')).toMatchObject({ outcome: 'ambiguous_cycle', product: 'ios' });
     expect(outline('Ubuntu20,22')).toMatchObject({ outcome: 'ambiguous_cycle', product: 'ubuntu' });
     expect(outline('php7,8')).toMatchObject({ outcome: 'ambiguous_cycle', product: 'php' });
+  });
+});
+
+describe('ownership of a comparison in pasted text', () => {
+  it.each([
+    ['redis', 'Depends: redis-server'],
+    ['redis', 'Depends: redis-server, valkey (>= 7)'],
+    ['python', 'python3 | python3 (>= 3.12)'],
+    ['postgresql', 'postgresql | mysql-server (>= 8)'],
+  ])('keeps %s open for an unqualified first package: %s', (product, version) => {
+    expect(outline(product, version).outcome).toBe('version_needed');
+  });
+  it('distinguishes a quoted package declaration from a client version banner', () => {
+    expect(outline('redis', 'ioredis: "5.0.0"').outcome).toBe('cycle_not_found');
+    expect(outline('eclipse-temurin', 'javascriptVersion: 17').outcome).toBe('cycle_not_found');
+    expect(outline('macos', 'ProductVersion: 14.2.1').installed).toBe('14.2.1');
+  });
+  it('respects duplicate importer versions in either field order', () => {
+    expect(
+      outline('vue', 'vue:\n  version: 3.4.21\n  version: 2.7.16\n  specifier: ^3.0.0').outcome,
+    ).toBe('version_needed');
+  });
+  it('accepts home paths and command prompts in version output', () => {
+    expect(outline('nodejs', '~/.nvm/versions/node/v20.11.1/bin/node').installed).toBe('20.11.1');
+  });
+  it.each([
+    '> = 3.9',
+    '< = 3.9',
+    '~ = 3.9',
+    '> junk 3.9',
+    '~ bogus 3.9',
+    '> v 3.9',
+    '^ = 3.9',
+    '! = 3.9',
+  ])('does not promote a malformed %s to an installation', (version) => {
+    expect(outline('python', version).outcome).toBe('cycle_not_found');
+    expect(outline(`Python ${version}`).outcome).not.toBe('matched');
+  });
+
+  it.each(['>=3.10 required by my app', '>= 3.9, < x', '> = 3.9'])(
+    'keeps a separate exact value beside %s',
+    (requirement) => {
+      expect(outline(`Python ${requirement}`, '3.10.8')).toMatchObject({
+        cycle: '3.10',
+        installed: '3.10.8',
+      });
+      expect(outline('Python 3.10.8', requirement)).toMatchObject({
+        cycle: '3.10',
+        installed: '3.10.8',
+      });
+    },
+  );
+
+  it.each([
+    ['python', 'Name: Django\nVersion: 3.2.25'],
+    ['redis', '"ioredis": "5.0.0"'],
+    ['redis', 'ioredis@5.0.1'],
+    ['redis', '{"dependencies":{"ioredis":"5.0.1"}}'],
+    ['mandrel', 'jdkVersion: "23.1"'],
+    ['eclipse-temurin', 'javascriptVersion: "17"'],
+  ])('rejects foreign exact version for %s from %j', (product, version) => {
+    expect(outline(product, version).outcome).toBe('cycle_not_found');
+  });
+
+  it.each([
+    'Depends',
+    'Pre-Depends',
+    'Recommends',
+    'Suggests',
+    'Build-Depends',
+    'Build-Depends-Arch',
+    'Build-Depends-Indep',
+  ])('reads positive Debian %s fields', (key) => {
+    const text = `${key}: redis-server (>= 5:7.0~)`;
+    for (const hit of [outline('redis', text), outline(text)]) {
+      expect(hit).toMatchObject({ outcome: 'ambiguous_cycle', product: 'redis' });
+      expect(hit.cycles?.at(-1)).toBe('7.0');
+    }
+  });
+
+  it.each([
+    'redis-server | redis-server (>= 5:7.0~)',
+    'redis-server:any|valkey-server (>= 7)',
+    'Depends: redis-server | other',
+    'redis-server (>= 5:7.0~) | redis-server',
+  ])('keeps unbounded alternatives open: %s', (value) => {
+    expect(outline('redis', value)).toMatchObject({ outcome: 'version_needed' });
+  });
+  it('keeps release numbers beside shell prompts, labels and matching formula names', () => {
+    for (const version of ['> python -V\nPython 3.9.2', 'Version: 3.9.2', 'python@3.9.2']) {
+      expect(outline('python', version)).toMatchObject({ cycle: '3.9', installed: '3.9.2' });
+    }
+    expect(outline('python', 'compiler: 3.8.1')).toMatchObject({ installed: '3.8.1' });
+  });
+  it('keeps interpreter bounds separate from distribution metadata with spaced comparisons', () => {
+    expect(
+      outline(
+        'python',
+        'Name: Django\nVersion: 3.2.25\nRequires-Python: >= 3.6, < 3.9\nSummary: test',
+      ).cycles,
+    ).toEqual(['3.8', '3.7', '3.6']);
+  });
+
+  it('ignores ambiguous XML records and multiple metadata records', () => {
+    expect(outline('log4j', '<version><version>2.17.1</version>').outcome).toBe('cycle_not_found');
+    expect(
+      outline('django', 'Name: Django\nVersion: 3.2.25\nName: Django\nVersion: 4.2.3').outcome,
+    ).toBe('cycle_not_found');
+  });
+  it.each([
+    ['Python >= 3.8 required', '3.12.1', '3.12.1'],
+    ['Python >= 3.8.14', '3.8', '3.8'],
+    ['Python 3.8', '>=3.8.14', '3.8'],
+  ])(
+    'never substitutes a range endpoint for the exact field %s %s',
+    (product, version, installed) => {
+      expect(outline(product, version)).toMatchObject({ outcome: 'matched', installed });
+    },
+  );
+
+  it('keeps two constraints free of patch evidence even when they intersect in one cycle', () => {
+    const hit = outline('Python >= 3.8.14', '<3.9');
+    expect(hit).toMatchObject({ outcome: 'matched', cycle: '3.8' });
+    expect(hit.installed).toBeUndefined();
+  });
+
+  it('does not assign a different distribution’s Python metadata to Django', () => {
+    expect(outline('django', 'Name: other\nVersion: 3.2.25\nRequires-Python: >=3.6').outcome).toBe(
+      'cycle_not_found',
+    );
+  });
+
+  it.each(['≥ 3.8 misunderstood', '> bogus', '~ bogus', '>= 3.8, < bogus'])(
+    'marks %s as an unreadable comparison',
+    (version) => {
+      expect(resolveText('python', version)).toMatchObject({
+        outcome: 'cycle_not_found',
+        unreadableRequirement: true,
+      });
+    },
+  );
+
+  it.each([
+    ['redis', 'redis-server (>= 5:6.0~)', '6.0'],
+    ['mariadb', 'mariadb-client (>= 1:10.11~)', '10.11'],
+    ['rails', 'spec.add_dependency "rails", ">= 6.1"', '6.1'],
+    ['rails', "s.add_runtime_dependency('railties', '>= 6.1', '< 7.1')", '6.1'],
+    ['eclipse-temurin', 'javaVersion: ">=17"', '17'],
+    ['eclipse-temurin', 'java-version: ">=17"', '17'],
+    ['amazon-corretto', 'jdkVersion: ">=17"', '17'],
+    ['python', '>= 3.8 required', '3.8'],
+  ])('reads the requirement %s %s as a range', (product, version, lower) => {
+    const result = outline(product, version);
+    expect(result.outcome).toBe('ambiguous_cycle');
+    expect(result.cycles?.at(-1)).toBe(lower);
+  });
+
+  it.each([
+    ['go', 'golang-any (>= 2:1.17~)'],
+    ['rails', 'spec.add_dependency "rack", ">= 6.1"'],
+    ['redis', '"ioredis": "^5.0.0"'],
+    ['nodejs', 'javaVersion: ">=17"'],
+    ['mandrel', 'javaVersion: ">=21"'],
+    ['eclipse-temurin', 'javascriptVersion: ">=17"'],
+    ['log4j', '<version>[2.16.0,2.18.0)</version>'],
+    ['python', 'Python >= 3.8, < bogus'],
+    ['python', 'package2 >= 3.8'],
+    ['python', 'package2 (>= 3.8)'],
+    [
+      'log4j',
+      '<dependency><groupId>foreign</groupId><artifactId>other</artifactId><version>2.17.1</version></dependency>',
+    ],
+    ['log4j', '<dependency><version>[2.16,2.18)</version></dependency>'],
+  ])('refuses a foreign or unreadable requirement %s %s', (product, version) => {
+    expect(outline(product, version).outcome).toBe('cycle_not_found');
+  });
+
+  it.each([
+    ['log4j', '<version>2.17.1</version>', '2.17.1'],
+    [
+      'log4j',
+      '<dependency><groupId>org.apache.logging.log4j</groupId><artifactId>log4j-core</artifactId><version>2.17.1</version></dependency>',
+      '2.17.1',
+    ],
+    [
+      'django',
+      '  Metadata-Version: 2.1\n  Name: Django\n  Version: 3.2.25\n  Requires-Python: >=3.6',
+      '3.2.25',
+    ],
+    [
+      'django',
+      'Name: Django\nVersion: 3.2.25\nSummary: A framework\nRequires: asgiref, pytz',
+      '3.2.25',
+    ],
+    ['mysql', 'mysql> select @@version;\n8.0.34', '8.0.34'],
+    ['nodejs', '~ % node -v\nv18.16.0', '18.16.0'],
+    ['nodejs', 'Node: 18.16.0 - ~/.nvm/versions/node/v18.16.0/bin/node', '18.16.0'],
+    ['python', ">>> import platform; platform.python_version()\n'3.8.10'", '3.8.10'],
+    ['vue', 'vue:\n  specifier: ^2.6.0\n  version: 2.7.16', '2.7.16'],
+    ['django', 'Version: 3.2.25\nRequires-Python: >=3.6', '3.2.25'],
+    ['django', 'Requires-Python: >=3.6\nVersion: 3.2.25', '3.2.25'],
+  ])('retains the exact patch in %s %j', (product, version, installed) => {
+    expect(outline(product, version)).toMatchObject({ outcome: 'matched', installed });
   });
 });

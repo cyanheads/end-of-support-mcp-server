@@ -51,6 +51,8 @@ export type CycleHit =
       readonly cycle: Cycle;
       /** The number that decided, when the text holds more than one. */
       readonly installed?: VersionToken;
+      /** Only this field supplied an exact version. Other numbers are constraints or metadata. */
+      readonly exactText?: string;
       /** Set for a range or a list, which is no installed version. */
       readonly isRange?: true;
     }
@@ -63,6 +65,8 @@ export type CycleHit =
   | { readonly kind: 'version_needed' }
   | {
       readonly kind: 'none';
+      /** A requirement whose bounds cannot be applied to this product. */
+      readonly unreadableRequirement?: true;
       /** Another product the text names. */
       readonly elsewhere?: Product;
       /** Set when the version text is an Apple hardware identifier such as `iPhone11,2`. */
@@ -153,6 +157,7 @@ export type Resolution =
   | (ProductResolution & { readonly outcome: 'version_needed' })
   | (ProductResolution & {
       readonly outcome: 'cycle_not_found';
+      readonly unreadableRequirement?: true;
       readonly unmatchedVersions?: readonly string[];
       readonly elsewhere?: Product;
       /** Set when the version text is an Apple hardware identifier such as `iPhone11,2`. */

@@ -81,6 +81,15 @@ function readFields(index: SnapshotIndex, product: Product, fields: Fields): Cyc
   const fromPhrase = findCycleIn(index, product, fields.phrase);
   const fromVersion = findCycleIn(index, product, fields.version);
   if (fromVersion.kind === 'none' && fromVersion.unmatchedVersions) return fromVersion;
+  // An unreadable requirement cannot contradict an independently supplied exact version.
+  if (fromPhrase.kind === 'none' && fromPhrase.unreadableRequirement)
+    return fromVersion.kind === 'matched' && !fromVersion.isRange
+      ? { ...fromVersion, exactText: fromVersion.exactText ?? version }
+      : fromPhrase;
+  if (fromVersion.kind === 'none' && fromVersion.unreadableRequirement)
+    return fromPhrase.kind === 'matched' && !fromPhrase.isRange
+      ? { ...fromPhrase, exactText: fromPhrase.exactText ?? phrase }
+      : fromVersion;
   const named = cyclesOf(fromPhrase);
   const sent = cyclesOf(fromVersion);
   const either = [...new Set([...named, ...sent])];
@@ -90,6 +99,23 @@ function readFields(index: SnapshotIndex, product: Product, fields: Fields): Cyc
       (cycle) => allows(fromPhrase, cycle) && allows(fromVersion, cycle),
     );
     if (shared.length === 0) return oneOf(either);
+    // Combining two fields must not let the more precise end of a range win as an installed patch.
+    if (
+      /[<>~^≥≤≠]|!=/.test(both.text) &&
+      (('isRange' in fromPhrase && fromPhrase.isRange) ||
+        ('isRange' in fromVersion && fromVersion.isRange))
+    ) {
+      if (fromPhrase.kind === 'matched' && !fromPhrase.isRange && shared.includes(fromPhrase.cycle))
+        return { ...fromPhrase, exactText: fromPhrase.exactText ?? phrase };
+      if (
+        fromVersion.kind === 'matched' &&
+        !fromVersion.isRange &&
+        shared.includes(fromVersion.cycle)
+      )
+        return { ...fromVersion, exactText: fromVersion.exactText ?? version };
+      const hit = fromCandidates(shared, 'version');
+      return hit.kind === 'matched' || hit.kind === 'ambiguous' ? { ...hit, isRange: true } : hit;
+    }
     const agreed = [together, fromVersion, fromPhrase].find(
       (hit) => hit.kind === 'matched' && shared.includes(hit.cycle),
     );

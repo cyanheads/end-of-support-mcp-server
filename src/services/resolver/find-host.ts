@@ -5,12 +5,14 @@
  */
 
 import type { Cycle, Product, SnapshotIndex } from '@/services/snapshot/snapshot-types.js';
+import { cyclesOf } from './cycle-hit.js';
 import { findCycle, mayHoldCodename, namesCodename } from './find-cycle.js';
 import { searchModels } from './find-model.js';
+import { isSystemDetail } from './known-words.js';
 import { splitList } from './list-parts.js';
 import { nameKeysAt } from './name-keys.js';
 import { compact, compactEach, joinText, looksLikeVersion } from './normalize.js';
-import { EDITION_WORDS, QUALIFIERS, WINDOWS_FAMILY } from './resolver-tables.js';
+import { LTSC_RELEASES, WINDOWS_FAMILY } from './resolver-tables.js';
 import type { CycleHit, HostSystem } from './resolver-types.js';
 import { findByYear, orServer } from './year-names.js';
 
@@ -152,26 +154,41 @@ export function deviceSystem(index: SnapshotIndex, version: string): HostSystem 
   return host?.cycle ? host : undefined;
 }
 
-/** Words that only qualify or connect an OS release, never naming separate software. */
-const SYSTEM_CONNECTORS: ReadonlySet<string> = new Set([
-  'and',
-  'from',
-  'in',
-  'installed',
-  'max',
-  'maximum',
-  'min',
-  'minimum',
-  'on',
-  'or',
-  'os',
-  'running',
-  'supported',
-  'supports',
-  'then',
-  'through',
-  'to',
-  'vs',
+/** Android software labels that do not have their own product records. */
+const ANDROID_LABELS = new Set([
+  'oneui',
+  'oneuicore',
+  'oxygenos',
+  'coloros',
+  'miui',
+  'hyperos',
+  'emui',
+  'magicos',
+  'nothingos',
+  'realmeui',
+  'funtouchos',
+  'originos',
+  'zenui',
+  'myux',
+]);
+
+/** Numbers following these labels describe the release itself. */
+const RELEASE_DETAILS = new Set([
+  'alpha',
+  'beta',
+  'rc',
+  'build',
+  'osbuild',
+  'buildid',
+  'buildnumber',
+  'patch',
+  'patchlevel',
+  'securitypatch',
+  'securitypatchlevel',
+  'api',
+  'apilevel',
+  'sdk',
+  'sdklevel',
 ]);
 
 /**
@@ -190,55 +207,111 @@ export function confirmsDeviceSystem(
     return false;
   const [first, ...rest] = splitList(system);
   if (!first) return false;
-  for (const part of rest) {
-    if (/^\d+ ?(?:gb|tb|mm)$/i.test(part.text)) continue;
-    if (!/\d/.test(part.text) && !namesCodename(host.product, part.text)) continue;
-    if (!namesOtherSoftware(index, host.product, part.text.split(' '))) return false;
+  for (const [i, part] of rest.entries()) {
+    if (isSystemDetail(part.text)) continue;
+    if (namesCodename(host.product, part.text)) return false;
+    if (!/\d/.test(part.text)) continue;
+    // A product name can contain numbers or a separator, as in Veeam Backup & Replication.
+    const previous = rest[i - 1];
+    if (namesSeparateProduct(index, part.text)) continue;
+    if (
+      part.link &&
+      previous &&
+      namesSeparateProduct(index, `${previous.text} ${part.link} ${part.text}`)
+    )
+      continue;
+    if (!explainsNumbers(index, host, part.text)) return false;
   }
   if (/[<>=~^!≥≤≠]/.test(first.text)) return false;
   const words = first.text.split(' ');
   const at = words.findIndex(looksLikeVersion);
-  const release = words.slice(Math.max(0, at)).join(' ');
+  // The hyphens in an Android patch date are not a range of OS versions.
+  const release = words
+    .slice(Math.max(0, at))
+    .join(' ')
+    .replace(/\bsecurity patch(?: level)?:? \d{4}-\d\d-\d\d\b/gi, '');
   if (/\b(?:to|or|through)\b|[|/<>+~^–—]|\.x\b|\.\.|\d-\d/i.test(release)) return false;
-  if (!host.cycle) {
-    if (at >= 0) {
-      const hit = findCycle(index, host.product, release);
-      if ('isRange' in hit && hit.isRange) return false;
-    }
-    return namesModel;
-  }
+  if (!host.cycle && (at < 0 || !namesModel)) return namesModel;
   const hit = findCycle(index, host.product, release);
-  if (hit.kind !== 'matched' || hit.isRange || hit.cycle !== host.cycle) return false;
-  // A plain second number can be an alternative even if the cycle reader took the first.
-  for (const [i, token] of words.entries()) {
-    if (i <= at || !/^\(?v?\d/i.test(token)) continue;
-    if (
-      /^\(?(?:beta|alpha|rc|build)$/i.test(words[i - 1] ?? '') ||
-      /^\d+(?:gb|tb|mm)$/i.test(token)
-    )
-      continue;
-    if (apple && /^\(?\d{1,2}[A-Z]\d{2,5}[a-z]?\)?$/i.test(token)) continue;
-    if (WINDOWS_FAMILY.has(host.product.name) && isWindowsCycleToken(host.cycle, token)) continue;
-    const label = precedingLabelWords(words, at, i);
-    if (label.length > 0 && namesOtherSoftware(index, host.product, label)) continue;
-    return false;
-  }
-  return true;
+  if (hit.kind === 'none' || hit.kind === 'version_needed' || hit.isRange) return false;
+  if (host.cycle && (hit.kind !== 'matched' || hit.cycle !== host.cycle)) return false;
+  // Windows editions can share the same release and build even when the track is unknown.
+  return explainsNumbers(index, host, release, cyclesOf(hit));
 }
 
-/** Strips leading `(` and trailing `)` characters in linear time. */
-function stripParens(token: string): string {
-  let start = 0;
-  let end = token.length;
-  while (start < end && token[start] === '(') start++;
-  while (end > start && token[end - 1] === ')') end--;
-  return token.slice(start, end);
+/**
+ * Every extra number needs its own explanation. An unknown label such as "now" may
+ * introduce a replacement OS, even after a recognized build or a separate list item.
+ */
+function explainsNumbers(
+  index: SnapshotIndex,
+  host: HostSystem,
+  text: string,
+  releases?: readonly Cycle[],
+): boolean {
+  const words = text.split(/[\s()[\]:]+/);
+  const windows = WINDOWS_FAMILY.has(host.product.name);
+  let start = releases ? 1 : 0;
+  for (const [i, token] of words.entries()) {
+    if (i < start) continue;
+    // A caller can join the label to the number, e.g. "SDK31" or "now-17".
+    const numbered = /^(\p{L}*?)[-_]?(?:v\.?)?\d/iu.exec(token);
+    if (!numbered) continue;
+    const detail = words.slice(start, i).join(' ');
+    const label = compact(joinText(detail, numbered[1])).replace(/version$/, '');
+    start = i + 1;
+    if (
+      /^\d+(?:\.\d+)?-?(?:[kmgt]i?b|mm)$/i.test(token) ||
+      (/^\d+(?:\.\d+)?$/.test(token) && /^(?:[kmgt]i?b|mm)$/i.test(words[i + 1] ?? ''))
+    )
+      continue;
+    if (isSystemDetail(joinText(detail, token))) continue;
+    if (
+      releases &&
+      host.product.tags.includes('apple') &&
+      /^\d{1,2}[A-Z]\d{2,5}[a-z]?$/i.test(token)
+    )
+      continue;
+    if (windows) {
+      // A build after a comma must agree with the same cycle as an inline build.
+      const build = /^(?:os)?build(?:id|number)?$/.test(label);
+      const candidates = releases ?? (host.cycle && [host.cycle]);
+      if (candidates?.every((cycle) => isWindowsCycleToken(cycle, token))) continue;
+      if (build) return false;
+      // A bare year can leave the edition open. It cannot select an LTSC cycle.
+      if (!host.cycle && releases && !label && /^20\d\d$/.test(token)) continue;
+    }
+    if (RELEASE_DETAILS.has(label)) continue;
+    if (host.product.tags.includes('apple') && label === 'safari') continue;
+    if (host.product.name === 'android') {
+      const code = host.cycle?.codename && compact(host.cycle.codename);
+      if (ANDROID_LABELS.has(code && label.startsWith(code) ? label.slice(code.length) : label))
+        continue;
+    }
+    const named = index.names.get(label);
+    if (!named || named.some((product) => product.category === 'os')) return false;
+  }
+  return start > 0;
+}
+
+/** A separate catalog product, optionally followed by a single release token. */
+function namesSeparateProduct(index: SnapshotIndex, text: string): boolean {
+  const last = text.lastIndexOf(' ');
+  const key = compact(text);
+  const named =
+    index.names.get(key) ?? (last < 0 ? undefined : index.names.get(compact(text.slice(0, last))));
+  return (
+    named !== undefined && named.length > 0 && named.every((product) => product.category !== 'os')
+  );
 }
 
 /** Whether `rawToken` is a cycle token or exact build number of the matched Windows cycle. */
 function isWindowsCycleToken(cycle: Cycle, rawToken: string): boolean {
-  const clean = stripParens(rawToken).toLowerCase();
+  const clean = rawToken.toLowerCase();
   if (cycle.keys.nameTokens.includes(clean)) return true;
+  const release = LTSC_RELEASES.get(clean);
+  if (release && cycle.keys.nameWords.includes('lts') && cycle.keys.nameWords.includes(release))
+    return true;
   const latest = cycle.latest?.name;
   if (!latest) return false;
   const build = latest.split('.')[2];
@@ -248,49 +321,6 @@ function isWindowsCycleToken(cycle: Cycle, rawToken: string): boolean {
     if (clean.startsWith(`${base}.`) && /^\d+$/.test(clean.slice(base.length + 1))) return true;
   }
   return false;
-}
-
-/** Non-numeric words standing between the previous version-like token and `atIndex`. */
-function precedingLabelWords(words: readonly string[], startAt: number, atIndex: number): string[] {
-  let start = atIndex;
-  while (start > startAt + 1 && !/^\(?v?\d/i.test(words[start - 1] ?? '')) start--;
-  return words
-    .slice(start, atIndex)
-    .map(stripParens)
-    .filter((word) => word !== '');
-}
-
-/** Whether words name separate non-OS software (e.g. `One UI`, `OxygenOS`, `Redis`), not an OS. */
-function namesOtherSoftware(
-  index: SnapshotIndex,
-  hostProduct: Product,
-  rawWords: readonly string[],
-): boolean {
-  const leading: string[] = [];
-  for (const raw of rawWords) {
-    const clean = stripParens(raw);
-    if (clean === '' || /^v?\d/i.test(clean)) break;
-    if (!/\p{L}/u.test(clean)) return false;
-    leading.push(clean);
-  }
-  if (leading.length === 0) return false;
-  const phrase = leading.join(' ');
-  if (namesCodename(hostProduct, phrase)) return false;
-  const spoken = readSpoken(phrase);
-  for (let start = 0; start < spoken.words.length; start++) {
-    const keys = nameKeysAt(index, spoken.keyAt, start, MAX_NAME_WORDS);
-    if (keys.some((key) => index.names.get(key)?.some((p) => p.category === 'os'))) return false;
-  }
-  const editions = EDITION_WORDS.get(hostProduct.name);
-  return leading.some((word) => {
-    const lower = word.toLowerCase();
-    return (
-      !QUALIFIERS.has(lower) &&
-      !SYSTEM_CONNECTORS.has(lower) &&
-      !hostProduct.terms.nameWords.has(lower) &&
-      !editions?.has(lower)
-    );
-  });
 }
 
 /** Reads the operating system whose name and version start at a word. */

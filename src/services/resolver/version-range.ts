@@ -12,7 +12,13 @@ import { nearestCycles, placeCycles, sharesScale } from './cycle-numbers.js';
 import { isPurl, parsePurl } from './identifiers.js';
 import { findLeadingAppleHardwareId } from './list-parts.js';
 import { compact, compareNumbers, fold, numericParts, startsWithNumbers } from './normalize.js';
-import { PURL_PACKAGES, QUALIFIERS, SYSTEM_PURL_TYPES } from './resolver-tables.js';
+import {
+  JAVA_GROUP_NAMES,
+  JAVA_TAG,
+  PURL_PACKAGES,
+  QUALIFIERS,
+  SYSTEM_PURL_TYPES,
+} from './resolver-tables.js';
 import type { CycleHit } from './resolver-types.js';
 import { readVersionTokens } from './version-token.js';
 
@@ -158,7 +164,9 @@ export function splitRange(
   const manifestName = entry?.dqName ?? entry?.sqName ?? entry?.bareName;
   const manifestRange = entry?.dqRange ?? entry?.sqRange;
   if (manifestName && manifestRange) {
-    return isRangeText(manifestRange) ? { name: manifestName, range: manifestRange } : undefined;
+    return isRangeText(manifestRange) || COMPARISON_START.test(manifestRange)
+      ? { name: manifestName, range: manifestRange }
+      : undefined;
   }
   const joined = nameEnd === 0 ? /^[a-z.]{2,}(?=\d)/i.exec(text)?.[0].length : undefined;
   const behind = text.slice(nameEnd).search(BEGINNING);
@@ -169,7 +177,10 @@ export function splitRange(
   // A hyphen without spaces can belong to the name: `claude-opus-5-6`.
   const listed = readAlternatives(own);
   const isRange = listed ? !goesDeeper(listed) : own.includes(' - ') && readDashed(own);
-  return name !== '' && isRange ? { name, range } : undefined;
+  // Keep the operator even on a malformed requirement. Phrase tokenization drops punctuation.
+  return name !== '' && (isRange || (!/["'=:]/.test(name) && COMPARISON_START.test(range)))
+    ? { name, range }
+    : undefined;
 }
 
 /**
@@ -196,14 +207,16 @@ export function findInRange(
 ): CycleHit | undefined {
   if (findLeadingAppleHardwareId(raw) || (raw !== text && findLeadingAppleHardwareId(text))) return;
   const manifest = readManifestRange(product, raw);
-  if (manifest === null) return { kind: 'none', nearest: [] };
+  if (manifest === null) return UNREADABLE;
+  if (manifest && EXACT_VERSION.test(manifest)) {
+    const hit = read(manifest);
+    return hit.kind === 'matched' ? { ...hit, exactText: manifest } : hit;
+  }
   const source = manifest ?? text;
   const own = plain(source, product.terms.nameWords);
   const range = readAlternatives(own) ?? readDashedRange(product, own);
   if (!range || product.cycles.some(({ name }) => name === text)) {
-    return !range && isUnparsedComparison(own, raw, manifest !== undefined)
-      ? { kind: 'none', nearest: [] }
-      : undefined;
+    return !range && isUnparsedComparison(source, raw) ? UNREADABLE : undefined;
   }
 
   const allowed = new Set<Cycle>();
@@ -224,7 +237,7 @@ export function findInRange(
     // A model is no number, and neither is a runtime of AWS Lambda.
     const numbers = readNumbers(product, first);
     const placed = product.hasModels ? [] : placeCycles(product.cycles, numbers);
-    if (placed.length === 0) return;
+    if (placed.length === 0) return COMPARISON.test(source) ? UNREADABLE : undefined;
     nearest = nearestCycles(placed, numbers);
     const limits = bounds.map((bound) => ({ ...bound, numbers: readNumbers(product, bound) }));
     for (const { cycle, numbers: release } of placed) {
@@ -295,8 +308,13 @@ function isPartialOverlap(a: Entry, b: Entry): boolean {
 /** Assignment or the start of a comparison immediately after a requirement name. */
 const REQUIREMENT_SEPARATOR = /[:=<>~^!≥≤≠]/;
 
-const LEADING_COMPARISON = /^(?:=[<>]|!=|[<>^~])/;
-const ANY_COMPARISON = /(?:^|[\s,;|&])(?:!=|=[<>]|<(?![a-z]+:[^><\s,;|&]*>)|[>~^])/i;
+const UNREADABLE = { kind: 'none', nearest: [], unreadableRequirement: true } as const;
+const EXACT_VERSION = /^v?\d+(?:\.\d+)*$/i;
+const BOUND_IN_TEXT = /(?:=[<>]|!=|[<>]=?|[<>]{2}|~[=>]?|[≥≤≠^])\s*["']?v?\d/i;
+const COMPARISON = new RegExp(`^${BOUND_IN_TEXT.source}`, BOUND_IN_TEXT.flags);
+const COMPARISON_START = /^(?:=[<>]|!\s*=|[<>~^≥≤≠])/;
+/** Version commands at a REPL, SQL client, or shell prompt. A sign alone is insufficient. */
+const PROMPT = /^(?:>>> |(?:mysql|mariadb)?>(?: select | \S+ (?:-v|--version)\b)|~ [>%$#] )/i;
 const DEBIAN_COMPARISON = /^[\w.-]+(?::[\w-]+)?\s*\(\s*(?:!=|[<>~≥≤≠^])/;
 const HCL_REQUIRED_VERSION_ASSIGN = /required_version\s*=\s*(?:"([^"\r\n]+)"|'([^'\r\n]+)')/iy;
 const HCL_REQUIRED_VERSION_LINE = new RegExp(
@@ -304,10 +322,13 @@ const HCL_REQUIRED_VERSION_LINE = new RegExp(
   'i',
 );
 
-function isUnparsedComparison(own: string, raw: string, fromManifest: boolean): boolean {
-  if (LEADING_COMPARISON.test(own)) return true;
-  if (fromManifest && ANY_COMPARISON.test(own)) return true;
-  return DEBIAN_COMPARISON.test(raw.trim());
+function isUnparsedComparison(own: string, raw: string): boolean {
+  if (PROMPT.test(raw) || raw.startsWith('~/')) return false;
+  if (DEBIAN_COMPARISON.test(raw.trim()) || COMPARISON_START.test(own)) return true;
+  const at = own.search(BOUND_IN_TEXT);
+  if (at < 0) return false;
+  // An earlier installed number can be followed by a build constraint or Debian suffix.
+  return !/\d/.test(own.slice(0, at));
 }
 
 /** Reads an HCL `required_version` assignment or enclosing `terraform`/`packer` block. */
@@ -387,32 +408,90 @@ interface ManifestEntry {
  * names `product` (or is a lone generic version key). A key naming another product is never cut.
  */
 function readManifestRange(product: Product, text: string): string | null | undefined {
+  if (/<version>/i.test(text)) {
+    const group = /<groupId>\s*([\w.-]+)\s*<\/groupId>/i.exec(text)?.[1];
+    const artifact = /<artifactId>\s*([\w.-]+)\s*<\/artifactId>/i.exec(text)?.[1];
+    if (
+      (group || artifact) &&
+      (!group || !artifact || !productPackages(product).has(`${group}/${artifact}`.toLowerCase()))
+    )
+      return null;
+    const exact = /<version>([^<]*)<\/version>/i.exec(text)?.[1]?.trim();
+    return exact && EXACT_VERSION.test(exact) && text.match(/<version>/gi)?.length === 1
+      ? exact
+      : null;
+  }
+  if (/(?:^| )(?:Requires-Python|Name):/i.test(text)) {
+    const fields = new Map<string, string>();
+    for (const entry of text.split(/ (?=[\w-]+:)/)) {
+      const field = /^(requires-python|version|name): *(.*)$/i.exec(entry);
+      if (!field?.[1]) continue;
+      const key = field[1].toLowerCase();
+      if (fields.has(key)) return null;
+      fields.set(key, field[2] ?? '');
+    }
+    const release = fields.get('version');
+    const requires = fields.get('requires-python');
+    const name = fields.get('name');
+    if (product.name === 'python' && requires) return requires;
+    if (
+      release &&
+      (requires || (name && (product.name === 'python' || product.terms.pypiPackages.length)))
+    ) {
+      if (name && !product.terms.pypiPackages.includes(name.toLowerCase())) return null;
+      return release;
+    }
+  }
   const hcl = readHclRequiredVersion(text);
   if (hcl) {
     const allowed = hcl.block ? HCL_BLOCKS.get(hcl.block) : HCL_REQUIRED_VERSION_PRODUCTS;
     return allowed?.has(product.name) && hcl.value !== '' ? hcl.value : null;
   }
-  const gem = /^gem\s+["']([\w.-]+)["']\s*,\s*(.+)$/i.exec(text);
+  const gem =
+    /^(?:gem\s+|(?:\w+\.)?add_(?:runtime_|development_)?dependency(?:\s*\(\s*|\s+))["']([\w.-]+)["']\s*,\s*(.+)$/i.exec(
+      text,
+    );
   if (gem?.[1] && gem[2]) {
     // A foreign gem is a definite miss, even when its server shares the name.
     if (!hasGemPackage(product, gem[1])) return null;
     const [bounds] = gem[2].split(/,\s*(?:[\w-]+:|:\w+\s*=>)|#/, 1);
-    return bounds?.replaceAll(/["']/g, '').trim();
+    return bounds?.replaceAll(/["']/g, '').trim().replace(/\)$/, '').trim();
   }
   if (!REQUIREMENT_SEPARATOR.test(text)) return;
   const entries = parseManifestEntries(text);
   if (!entries) return;
-  const own = entries.filter(({ key }) => matchesProductKey(product, key));
+  let own = entries.filter(({ key }) => matchesProductKey(product, key));
+  // Mandrel 23.1 targets JDK 21. Its cycles do not use JDK release numbers.
+  if (!own.length && product.tags.includes(JAVA_TAG) && product.name !== 'mandrel') {
+    own = entries.filter(({ key }) => JAVA_GROUP_NAMES.includes(manifestSubject(key)));
+  }
   if (own.length > 0) {
     const values = new Set(own.map(({ value }) => value));
     // A quoted comparison operand (python_version >= "3.8") retains the operator.
-    return values.size === 1 ? own[0]?.value.replaceAll(/["']/g, '') : undefined;
+    return values.size === 1 ? own[0]?.value.replaceAll(/["']/g, '') : null;
   }
   const [only, ...rest] = entries;
   if (only && rest.length === 0 && !only.nested) {
-    return GENERIC_VERSION_KEYS.has(only.key.trim().toLowerCase()) ? only.value : undefined;
+    if (GENERIC_VERSION_KEYS.has(only.key.trim().toLowerCase())) return only.value;
   }
-  return;
+  // An explicit package entry or version key owns its exact value. Incidental banner labels do not.
+  const packageEntry =
+    MANIFEST_ENTRY.test(text) ||
+    /^["']/.test(text) ||
+    /["']?(?:dependencies|devDependencies|peerDependencies|optionalDependencies)["']?\s*:\s*\{/i.test(
+      text,
+    );
+  return entries.some(
+    ({ key, value }) =>
+      !/^v?\d/i.test(key) &&
+      (COMPARISON_START.test(value) ||
+        (EXACT_VERSION.test(value) &&
+          (packageEntry ||
+            (product.tags.includes(JAVA_TAG) && /version$/i.test(key)) ||
+            JAVA_GROUP_NAMES.includes(manifestSubject(key))))),
+  )
+    ? null
+    : undefined;
 }
 
 /** Single-pass parser for JSON, TOML, YAML, and `setup.py` requirement lines or blocks. */
@@ -547,18 +626,22 @@ function matchesProductKey(product: Product, key: string): boolean {
   if (packages.has(normalized) || packages.has(normalized.replace(/[_.-]+/g, '-'))) return true;
   if (normalized.includes('/') || normalized.startsWith('@')) return false;
   if (product.terms.names.includes(compact(normalized))) return true;
-  const parts = key
+  const joined = manifestSubject(key);
+  return (
+    joined !== '' &&
+    (product.terms.names.includes(compact(joined)) ||
+      MANIFEST_KEY_ALIASES.get(joined) === product.name)
+  );
+}
+
+function manifestSubject(key: string): string {
+  return key
     .trim()
     .replace(/([a-z])([A-Z])/g, '$1 $2')
     .toLowerCase()
     .split(/[-_.\s]+/)
-    .filter((part) => part !== '' && !MANIFEST_AFFIXES.has(part));
-  if (parts.length === 0) return false;
-  const joined = parts.join(' ');
-  return (
-    product.terms.names.includes(compact(joined)) ||
-    MANIFEST_KEY_ALIASES.get(joined) === product.name
-  );
+    .filter((part) => part !== '' && !MANIFEST_AFFIXES.has(part))
+    .join(' ');
 }
 
 /** Folds the text, writes its words as signs, and drops the product's own name and its qualifiers. */
@@ -574,7 +657,10 @@ function plain(text: string, ownWords: ReadonlySet<string> = new Set()): string 
     )
     .replace(/\s+/g, ' ')
     .trim();
-  return SPOKEN.reduce(writeSigns, signed);
+  return SPOKEN.reduce(
+    writeSigns,
+    COMPARISON.test(signed) ? signed.replace(/ required$/, '') : signed,
+  );
 }
 
 /** Writes the first place where the words of a pattern stand with signs: `3.8 or later` as `>=3.8`. */

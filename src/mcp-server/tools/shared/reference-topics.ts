@@ -94,9 +94,9 @@ const OUTCOME_TEXT: Record<Resolution['outcome'], string> = {
   ambiguous_cycle:
     'Several releases fit, and candidates lists them. When all of them agree, standard_support is set and answers the question.',
   version_needed:
-    'The product was found, but the input holds no version, or only a floating tag such as latest.',
+    'The product was found, but no usable version was supplied. This includes floating tags such as latest and dependencies another package can satisfy.',
   cycle_not_found:
-    'The product has no such release, or the version text names a different product. guidance says which.',
+    'The release was not identified. The version may name another product or contain an unreadable requirement. See guidance.',
   ambiguous_product:
     'Several products use the name. When a version was sent, each candidate shows the release it means there.',
   product_not_found:

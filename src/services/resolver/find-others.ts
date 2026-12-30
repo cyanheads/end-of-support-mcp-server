@@ -10,7 +10,7 @@ import { isSameRelease } from './build-number.js';
 import { cyclesOf } from './cycle-hit.js';
 import { findCycle } from './find-cycle.js';
 import { isIdentifier, splitIdentifiers } from './identifiers.js';
-import { isKnownText } from './known-words.js';
+import { isKnownText, isSystemDetail } from './known-words.js';
 import { splitList } from './list-parts.js';
 import { words } from './normalize.js';
 import { isOsRelease } from './os-release.js';
@@ -31,10 +31,6 @@ const CLAUSE_START = /^(?:by|for|from|on|running|using|with)(?: |$)/i;
 /** A release, patch, or build detail: `build afdd53b`, `version 22H2`, `Release Candidate 1`, `CU18`. */
 const RELEASE_DETAIL =
   /^(?:(?:service pack|os build|release candidate|update rollup|security update|cumulative update|patch (?:level|set|release)|released|rtm|gdr)(?: |$|-)|(?:cu|kb|sp)[ #-]?\d|(?:build|client|patch|rel|release|rev|revision|update|ver|version)(?:(?:: |[# ."-]?)v?\d|(?: |: )(?:(?=[a-f]{0,39}\d)[\da-f]{6,40}\b|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* \d)))/i;
-
-/** Android build IDs (including pre-Oreo IDs) and Windows KB references as whole details. */
-const UPDATE_ID =
-  /^(?:build(?: id)?:? (?:[a-z][a-z\d]{3}\.\d{6}\.\d{3}(?:\.[a-z]\d)?|[a-z][a-z\d][a-z]\d{2}[a-z]?)|update:? kb[ #-]?\d+)$/i;
 
 /** A hardware spec detail: `Memory 16 GB`, `Storage 128 GB`, `Serial Number ...`, `Chip Apple M2`. */
 const SPEC_DETAIL =
@@ -223,7 +219,15 @@ function listOthers(
   let about = answer;
   // A miss names the system that the lines describe: `Description: Ubuntu 22.04.3 LTS`.
   const known = new Set(found.outcome === 'product_not_found' ? found.closest : answer.products);
-  const parts = splitList(rows?.others ?? text);
+  // Statements on a REPL prompt line can contain semicolons. Only output lines are inventory.
+  const inventory =
+    isVersion && /^>>> /.test(trimmed)
+      ? trimmed
+          .split(/[\r\n]+/)
+          .filter((line) => !line.trimStart().startsWith('>>> '))
+          .join('\n')
+      : text;
+  const parts = splitList(rows?.others ?? inventory);
   const first = parts[0]?.text ?? '';
   let inGemLine = isVersion && /^gem\s+["'][\w.-]+["']/i.test(first);
   // `Python version: 3.8` in front of `Django version: 3.2`, and not of a program's `Go version: 1.20`.
@@ -233,12 +237,16 @@ function listOthers(
     parts.shift();
     before = first;
   }
-  for (const { link, newline, text: written } of parts) {
+  for (const { link, newline, text: written, debianAlternative } of parts) {
     if (newline) inGemLine = false;
     const front = before;
     before = written;
     const last = others.at(-1);
 
+    if (debianAlternative) {
+      others.push(written);
+      continue;
+    }
     if (inGemLine && GEM_OPTION.test(written)) continue;
     if (last !== undefined && VERSION.test(written)) {
       others[others.length - 1] = `${last}${/\d/.test(last) ? ', ' : ' '}${written}`;
@@ -360,7 +368,7 @@ function isAside(part: string, text: string): boolean {
     spoken === '' ||
     isPlatform ||
     CLAUSE_START.test(spoken) ||
-    UPDATE_ID.test(spoken) ||
+    isSystemDetail(spoken) ||
     RELEASE_DETAIL.test(spoken) ||
     SPEC_DETAIL.test(spoken) ||
     DATE.test(spoken)

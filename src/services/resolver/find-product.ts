@@ -107,8 +107,16 @@ export function findProduct(index: SnapshotIndex, text: string, version: string)
   const listed = findPackageVersion(index, text, version);
   if (listed) return listed;
   // The rules for phrases take the text apart at the signs that make a range of it.
-  const ranged = version === '' ? splitRange(text, findNameEnd(index, text)) : undefined;
-  if (ranged) return findProduct(index, ranged.name, ranged.range);
+  const ranged =
+    version === '' || /[<>~^≥≤≠]|!=/.test(text)
+      ? splitRange(text, findNameEnd(index, text))
+      : undefined;
+  if (ranged && version === '') return findProduct(index, ranged.name, ranged.range);
+  if (ranged && /^[<>~^≥≤≠!]/.test(ranged.range)) {
+    const products = index.names.get(compact(ranged.name));
+    if (products)
+      return toNamedHit(index, products, text, { phrase: ranged.range, source: TEXT, version });
+  }
   const exact = index.names.get(compact(text));
   if (exact) {
     const products = exact.map((product) => orServer(index, product, version));

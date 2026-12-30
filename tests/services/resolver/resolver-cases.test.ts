@@ -12,7 +12,7 @@ import { catalogBody, productNamed } from '../../helpers/catalog.js';
 import { type Outline, outline } from '../../helpers/resolution.js';
 
 interface ResolverCase {
-  expect: { cycle?: string; outcome: Outline['outcome']; product?: string };
+  expect: Pick<Outline, 'cycle' | 'host' | 'outcome' | 'product'>;
   product: string;
   version?: string;
 }

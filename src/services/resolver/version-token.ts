@@ -48,7 +48,12 @@ export function scanPackages(product: Product, text: string): PackageScan | unde
     return;
   }
   const pkg = spec.pkg.toLowerCase();
-  if (product.terms.npmPackages.length === 0 && !pkg.startsWith('@')) return;
+  if (
+    product.terms.npmPackages.length === 0 &&
+    !pkg.startsWith('@') &&
+    product.terms.names.includes(compact(pkg))
+  )
+    return;
   const isHomebrewSlot =
     rest.length === 0 &&
     !pkg.startsWith('@') &&

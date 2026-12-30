@@ -49,7 +49,10 @@ export function findCycleIn(
   const { text } = readable;
   // The signs of a range are lost on every later rule, which would read one of its ends.
   const allowed = findInRange(product, text, (one) => findCycle(index, product, one), version.text);
-  if (allowed) return allowed;
+  if (allowed)
+    return allowed.kind === 'none' && allowed.unreadableRequirement
+      ? orOtherProduct(index, product, readable, allowed)
+      : allowed;
   if (product.hasModels)
     return orOtherProduct(index, product, version, findModel(product, version.text));
 

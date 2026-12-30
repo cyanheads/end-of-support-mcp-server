@@ -20,7 +20,7 @@ import {
   toProductFacts,
   toSupportPhases,
 } from '@/mcp-server/tools/shared/cycle-schemas.js';
-import { explainOutcome } from '@/mcp-server/tools/shared/guidance.js';
+import { explainOutcome, explainRequirement } from '@/mcp-server/tools/shared/guidance.js';
 import {
   cutPage,
   limitInput,
@@ -361,6 +361,8 @@ function explainUnusedVersion(
   }
   if (version === '') return;
   const unused = `"${version}" was not used to pick a cycle.`;
+  if (resolution.outcome === 'cycle_not_found' && resolution.unreadableRequirement)
+    return `${unused} ${explainRequirement(product)}`;
   if (resolution.outcome !== 'matched') return `${unused} Check it with lifecycle_check_versions.`;
   // A word filter for a cycle's own name can select a whole family, such as gpt-4o.
   return `${unused} For ${product.hasModels ? 'model' : 'release'} "${resolution.cycle.name}", keep product unchanged, omit cycle_filter and set offset 0. Follow next_offset if needed, or check it with lifecycle_check_versions.`;

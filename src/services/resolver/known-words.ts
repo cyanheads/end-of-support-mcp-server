@@ -15,6 +15,17 @@ import {
   QUALIFIERS,
 } from './resolver-tables.js';
 
+/** Android build IDs (including pre-Oreo IDs) and Windows KB references as whole details. */
+const UPDATE_ID =
+  /^(?:build(?: id)?:? (?:[a-z][a-z\d]{3}\.\d{6}\.\d{3}(?:\.[a-z]\d)?|[a-z][a-z\d][a-z]\d{2}[a-z]?)|update:? kb[ #-]?\d+)$/i;
+
+/** Whole build and API details can qualify a device OS without starting another inventory entry. */
+export function isSystemDetail(text: string): boolean {
+  return (
+    UPDATE_ID.test(text) || /^(?:android )?(?:api|sdk)(?: level| version)?:? ?\d+$/i.test(text)
+  );
+}
+
 /** Whether every word is a version, a detail of the install, or a word the products are named with. */
 export function isKnownText(
   text: string,

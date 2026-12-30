@@ -78,7 +78,7 @@ About 490 products, with more than 9,000 releases and models between them. Some 
 
 ### `lifecycle_check_versions` <sub>tool</sub>
 
-- Send 1–500 `items` per check. Each takes a `product` (up to 300 characters) and an optional `version` (up to 1,000), such as a build, codename, version command output, dependency tree, or Yarn lock entry
+- Send 1–500 `items` per check. Each takes a `product` (up to 300 characters) and an optional `version` (up to 1,000), such as a build, codename, version command output, dependency tree, or Yarn or pnpm lock entry
 - By default the server validates up to 5,000 entries and checks the first 500 in order, including repeats. Only checked items contribute to results and counts. If `not_checked` appears, resend its `count` items starting at zero-based `from_index`, in batches of 500
 - `outcome` is `matched`, `ambiguous_cycle`, `version_needed`, `cycle_not_found`, `ambiguous_product`, or `product_not_found`. A miss is a result with `guidance`, not an error
 - `status` is `supported`, `maintenance` (usually security fixes only), `extended_only` (what remains usually has to be bought), or `ended`

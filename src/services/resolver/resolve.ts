@@ -250,7 +250,12 @@ function toCycle(
       const { alternatives, by, cycle, isRange } = hit;
       const installed = isRange
         ? undefined
-        : readInstalled(product, cycle, [version, text], hit.installed);
+        : readInstalled(
+            product,
+            cycle,
+            hit.exactText ? [hit.exactText] : [version, text],
+            hit.installed,
+          );
       return {
         outcome: 'matched',
         ...base,
@@ -274,6 +279,7 @@ function toCycle(
       return {
         outcome: 'cycle_not_found',
         ...base,
+        ...(hit.unreadableRequirement && { unreadableRequirement: true }),
         nearest,
         ...(unmatchedVersions && { unmatchedVersions }),
         ...(elsewhere && { elsewhere }),

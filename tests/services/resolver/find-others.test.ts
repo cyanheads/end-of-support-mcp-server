@@ -401,6 +401,28 @@ describe('a list in the version field', () => {
     ['nginx 1.18', 'redis 6, etcd 3.5', ['redis 6', 'etcd 3.5']],
     ['Windows 10', 'Office 2016, 22H2', ['Office 2016']],
     ['postgresql', 'postgresql (>= 13) | mysql-server (>= 8)', ['mysql-server (>= 8)']],
+    ['redis', 'Depends: redis-server (>= 5:7.0~) | other', ['other']],
+    ['redis', 'redis-server | other', ['other']],
+    ['redis', 'redis-server (>= 5:7.0~) | other (>= 2) | third', ['other (>= 2)', 'third']],
+    ['python', ">>> import platform; platform.python_version()\n'3.11.5'\nRedis 7", ['Redis 7']],
+    ['python', ">>> import sys as s; s.version\n'3.11.5'\nRedis 7", ['Redis 7']],
+    [
+      'python',
+      ">>> import sys\n>>> sys.version_info\nsys.version_info(major=3, minor=11, micro=5, releaselevel='final', serial=0)\nRedis 7",
+      ['Redis 7'],
+    ],
+    [
+      'python',
+      ">>> import platform as p; p.python_version()\n'3.11.5'\nDjango 4.2.5",
+      ['Django 4.2.5'],
+    ],
+    ['python', '3.11.5\nRedis 7; Django 4.2.5', ['Redis 7', 'Django 4.2.5']],
+    ['python', 'Name: Django\nVersion: 3.2.25\nRequires-Python: >=3.6\nRedis 7', ['Redis 7']],
+    [
+      'django',
+      'Requires-Python: >=3.8\nVersion: 4.2.10\nPython 3.10\nRedis 7',
+      ['Python 3.10', 'Redis 7'],
+    ],
   ])('%s with %j has a first one of another product', (product, version, expected) => {
     expect(othersInVersion(product, version)).toEqual(expected);
   });

@@ -9,6 +9,8 @@ import type { AppleHardwareFamily, HardwareIdentifier } from './resolver-types.j
 
 /** One part of a text, as written. */
 export interface ListPart {
+  /** A distinct Debian alternative is unchecked even when its name resembles filler. */
+  readonly debianAlternative?: true;
   /** The word or sign between this part and the one in front, when it can also stand inside a name. */
   readonly link?: string;
   /** Whether a line break preceded this part. */
@@ -48,6 +50,27 @@ const EMPTY_SET: ReadonlySet<number> = new Set();
 /** A distribution's extras select dependencies, not another release of the distribution. */
 const REQUIREMENT =
   /^([\w.-]+)(?::[\w-]+)?(?:[ \t]*\[[\w., \t-]*\])?[ \t]*(\([ \t]*)?(?=(<<|>>|[<>~]=?|~>|!=|[≥≤≠^]|={1,3})[ \t]*["']?v?\d)/i;
+
+/** Debian binaries versioned with the upstream release. golang-any can depend on gccgo instead. */
+const DEBIAN_PRODUCTS: ReadonlyMap<string, string> = new Map([
+  ['python3', 'python'],
+  ['golang-go', 'go'],
+  ['mariadb-server', 'mariadb'],
+  ['mariadb-client', 'mariadb'],
+  ['redis-server', 'redis'],
+]);
+const DEPENDENCY_FIELD =
+  /^(?:(?:Pre-)?Depends|Recommends|Suggests|Build-Depends(?:-Arch|-Indep)?):\s*/i;
+/** No first bound means no range, even when a later alternative has one. */
+function openDependency(value: string, field: boolean): string | undefined {
+  const head = /^([\w.-]+)(?::[\w-]+)?[ \t]*(?=[|,]|$)/.exec(value);
+  if (!head?.[1]) return;
+  const name = head[1].toLowerCase();
+  const product = DEBIAN_PRODUCTS.get(name);
+  return field || (value[head[0].length] === '|' && (product || /\(\s*[<>=]/.test(value)))
+    ? (product ?? name)
+    : undefined;
+}
 
 /** Environment markers qualify a requirement. They never identify a second installed product. */
 const ENVIRONMENT_MARKER =
@@ -153,7 +176,10 @@ function firstStandaloneBlock(text: string): string | undefined {
  */
 export function firstRequirement(input: string): string {
   // NFKD followed by mark removal turns ≠ into =. Keep the original for notices.
-  const text = stripHclComments(input.includes('≠') ? input.replaceAll('≠', '!=') : input).trim();
+  const raw = stripHclComments(input.includes('≠') ? input.replaceAll('≠', '!=') : input).trim();
+  const text = raw.replace(DEPENDENCY_FIELD, '');
+  const open = openDependency(text, raw !== text);
+  if (open) return open;
   const block = firstStandaloneBlock(text);
   if (block !== undefined) return block;
   const prefix = REQUIREMENT.exec(text);
@@ -216,9 +242,12 @@ export function splitList(text: string): ListPart[] {
     .replace(/ ?[\n\r][\n\r ]*/g, '\n')
     .trim();
   // The entries of an object are no details of what is in front of it.
-  let spaced = (OBJECT.exec(lines)?.[1] ?? lines).trim();
+  const raw = (OBJECT.exec(lines)?.[1] ?? lines).trim();
+  let spaced = raw.replace(DEPENDENCY_FIELD, '');
   const requirement = REQUIREMENT.exec(spaced);
-  if (requirement?.[2] || requirement?.[1]?.toLowerCase() === 'python3') {
+  const unbounded = openDependency(spaced, raw !== spaced);
+  const debian = requirement?.[2] || unbounded;
+  if (debian || requirement?.[1]?.toLowerCase() === 'python3') {
     spaced = spaced.replace(/\bor\b/gi, '|').replace(/ *\| */g, ' | ');
   }
   const isInside = markBrackets(spaced);
@@ -240,7 +269,12 @@ export function splitList(text: string): ListPart[] {
       .replace(/^"([^"]*)"$/, '$1')
       .trim();
     if (part !== '') {
-      parts.push({ text: part, ...(link && { link }), ...(newline && { newline }) });
+      parts.push({
+        text: part,
+        ...(link && { link }),
+        ...(debian && link === '|' && { debianAlternative: true }),
+        ...(newline && { newline }),
+      });
       newline = false;
     }
   };
@@ -253,6 +287,7 @@ export function splitList(text: string): ListPart[] {
     if (separator[0] === '\n') newline = true;
   }
   add(spaced.length);
+  if (unbounded && parts[0]) parts[0] = { text: unbounded };
   return groupRequirements(parts, requirement);
 }
 
@@ -267,7 +302,7 @@ function groupRequirements(parts: ListPart[], prefix: RegExpExecArray | null): L
     }
     return parts;
   }
-  const subject = name === 'python3' ? 'python' : name;
+  const subject = prefix[2] || name === 'python3' ? (DEBIAN_PRODUCTS.get(name) ?? name) : name;
   const bounds: string[] = [];
   let count = 0;
   for (const part of parts) {

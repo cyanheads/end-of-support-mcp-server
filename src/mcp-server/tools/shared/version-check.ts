@@ -125,7 +125,7 @@ export const VersionCheckSchema = z
     outcome: z
       .enum(OUTCOMES)
       .describe(
-        'matched: one release. ambiguous_cycle: several releases fit, see candidates. version_needed: product found, but no version given. cycle_not_found: the product has no such release. ambiguous_product: several products use the name. product_not_found: not in the catalog, so support is unknown.',
+        'matched: one release. ambiguous_cycle: several releases fit, see candidates. version_needed: product found, but no usable version supplied. cycle_not_found: the release could not be identified, see guidance. ambiguous_product: several products use the name. product_not_found: not in the catalog, so support is unknown.',
       ),
     product: z
       .string()

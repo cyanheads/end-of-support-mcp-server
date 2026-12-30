@@ -4528,5 +4528,43 @@
   {
     "product": "Python ≥ 3.8",
     "expect": { "outcome": "ambiguous_cycle", "product": "python" }
+  },
+  {
+    "product": "Surface Laptop 5 Windows 11 Enterprise LTSC 2024",
+    "expect": {
+      "outcome": "matched",
+      "product": "surface",
+      "cycle": "laptop-5",
+      "host": "windows 11-24h2-e-lts"
+    }
+  },
+  {
+    "product": "mariadb",
+    "version": "mariadb-client (>= 1:10.11~)",
+    "expect": { "outcome": "ambiguous_cycle", "product": "mariadb" }
+  },
+  {
+    "product": "eclipse-temurin",
+    "version": "javaVersion: \">=17 <18\"",
+    "expect": { "outcome": "matched", "product": "eclipse-temurin", "cycle": "17" }
+  },
+  {
+    "product": "log4j",
+    "version": "<version>2.17.1</version>",
+    "expect": { "outcome": "matched", "product": "log4j", "cycle": "2" }
+  },
+  {
+    "product": "vue",
+    "version": "vue:\n  specifier: ^2.6.0\n  version: 2.7.16",
+    "expect": { "outcome": "matched", "product": "vue", "cycle": "2.7" }
+  },
+  {
+    "product": "go",
+    "version": "golang-any (>= 2:1.17~)",
+    "expect": { "outcome": "cycle_not_found", "product": "go" }
+  },
+  {
+    "product": "Python >= 3.8 required",
+    "expect": { "outcome": "ambiguous_cycle", "product": "python" }
   }
 ]

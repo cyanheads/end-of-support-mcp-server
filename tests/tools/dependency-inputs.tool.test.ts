@@ -209,3 +209,140 @@ it('reports the unchecked alternative in a pipe-separated Debian dependency', as
   expect(data.notice).toContain('mysql-server (>= 8)');
   expect(text).toContain('mysql-server');
 });
+
+it.each([
+  ['mariadb', 'mariadb-server (>= 1:10.11~)', 'default-mysql-server (>= 1.0)'],
+  ['go', 'golang-go (>= 2:1.17~)', 'gccgo-go'],
+])('keeps %s open and names every alternative', async (product, first, alternative) => {
+  const version = `${first} | ${alternative} | postgresql (>= 13)`;
+  const { data, text } = await callTool(checkVersionsTool, { items: [{ product, version }] });
+  expect(data.results[0]?.outcome).toBe('version_needed');
+  expect(text).toContain('### 0. version_needed');
+  expect(data.notice).toContain(alternative);
+  expect(data.notice).toContain('postgresql (>= 13)');
+  expect(text).toContain('not checked');
+});
+
+it('keeps Java requirements scoped to the selected distribution', async () => {
+  const { data, text } = await callTool(checkVersionsTool, {
+    items: [
+      { product: 'eclipse-temurin', version: 'javaVersion: ">=17"' },
+      { product: 'eclipse-temurin', version: 'javaVersion: ">=17 <18"' },
+      { product: 'Java', version: 'javaVersion: ">=17"' },
+      { product: 'eclipse-temurin', version: '>=17' },
+    ],
+  });
+  expect(data.results[0]?.candidates).toEqual(data.results[3]?.candidates);
+  expect(data.results[1]).toMatchObject({
+    outcome: 'matched',
+    cycle: { name: '17' },
+    behind_latest: 'unknown',
+  });
+  expect(data.results[2]?.outcome).toBe('ambiguous_product');
+  expect(text).toContain('### 0. ambiguous_cycle');
+  expect(text).toContain('### 2. ambiguous_product');
+});
+
+it('reads locked importer versions independently of specifiers and ignores foreign rows', async () => {
+  const version = 'vue:\n  specifier: ^2.6.0\n  version: 2.7.16';
+  const { data, text } = await callTool(checkVersionsTool, {
+    items: [
+      { product: 'vue', version },
+      { product: 'react', version },
+      { product: 'vue', version: 'vue:\n  specifier: ^2.6.0' },
+    ],
+  });
+  expect(data.results).toMatchObject([
+    { outcome: 'matched', cycle: { name: '2.7' }, behind_latest: 'no' },
+    { outcome: 'version_needed' },
+    { outcome: 'version_needed' },
+  ]);
+  expect(data.notice).toBeUndefined();
+  expect(text).toContain('**Cycle:** `2.7`');
+});
+
+it.each(['Python >= 3.8 required', 'Python ≥ 3.8 required'])(
+  'retains the whole bound of %s across tools',
+  async (product) => {
+    const check = await callTool(checkVersionsTool, { items: [{ product }] });
+    expect(check.data.results[0]?.outcome).toBe('ambiguous_cycle');
+    expect(check.text).toContain('### 0. ambiguous_cycle');
+    const history = await callTool(getProductTool, { product, include_ended: true });
+    expect(history.data.cycles?.map((c) => c.name)).toContain('3.9');
+    expect(history.text).toContain('3.9');
+    const list = await callTool(listExpiringTool, {
+      products: [product],
+      from: '2024-01-01',
+      to: '2025-12-31',
+    });
+    expect(list.data.events.map((e) => e.cycle)).toEqual(['3.8', '3.9']);
+    expect(list.text).toContain('3.9');
+  },
+);
+
+it('explains unreadable requirements on every surface', async () => {
+  const product = 'Python >= 3.8, < bogus';
+  const check = await callTool(checkVersionsTool, {
+    items: [
+      { product },
+      { product: 'python', version: '>= 3.8, < bogus' },
+      { product: 'redis', version: '"ioredis": "^5.0.0"' },
+    ],
+  });
+  for (const result of check.data.results) {
+    expect(result.outcome).toBe('cycle_not_found');
+    expect(result.guidance).toContain('installed version');
+  }
+  expect(check.text).toContain('installed version');
+  const history = await callTool(getProductTool, { product });
+  expect(history.data.notice).toContain('installed version');
+  expect(history.text).toContain('installed version');
+  const list = await callTool(listExpiringTool, { products: [product] });
+  expect(list.data.unresolved_products?.[0]?.guidance).toContain('installed version');
+  expect(list.text).toContain('installed version');
+});
+
+it.each(['Version: 4.2.10\nRequires-Python: >=3.8', 'Requires-Python: >=3.8\nVersion: 4.2.10'])(
+  'separates %j from later inventory',
+  async (fields) => {
+    const version = `${fields}\nRedis 7`;
+    const { data, text } = await callTool(checkVersionsTool, {
+      items: [
+        { product: 'django', version },
+        { product: 'python', version },
+      ],
+    });
+    expect(data.results[0]).toMatchObject({ outcome: 'matched', cycle: { name: '4.2' } });
+    expect(data.results[1]?.candidates?.at(-1)?.name).toBe('3.8');
+    expect(data.notice).toContain('Redis 7');
+    expect(data.notice).not.toContain('Requires-Python');
+    expect(text).toContain('### 0. matched');
+    expect(text).toContain('### 1. ambiguous_cycle');
+  },
+);
+
+it.each([
+  ['  version: 3.4.21\n  version: 2.7.16', 'version_needed'],
+  ['  version: 3.4.21 # installed', 'matched'],
+  ['  version: "3.4.21" # installed', 'matched'],
+])('distinguishes importer duplicates from inline comments in %j', async (line, outcome) => {
+  const version = `vue:\n  specifier: ^3.0.0\n${line}`;
+  const { data, text } = await callTool(checkVersionsTool, {
+    items: [{ product: 'vue', version }],
+  });
+  expect(data.results[0]?.outcome).toBe(outcome);
+  if (outcome === 'matched') expect(data.results[0]?.cycle?.name).toBe('3.4');
+  expect(text).toContain(`### 0. ${outcome}`);
+});
+
+it('reports the unchecked Debian branch on all product surfaces', async () => {
+  const product = 'Depends: redis-server (>= 5:7.0~) | other';
+  const check = await callTool(checkVersionsTool, { items: [{ product }] });
+  const history = await callTool(getProductTool, { product });
+  const list = await callTool(listExpiringTool, { products: [product] });
+  expect(check.data.results[0]?.outcome).toBe('version_needed');
+  for (const response of [check, history, list]) {
+    expect(response.data.notice).toContain('other');
+    expect(response.text).toContain('other');
+  }
+});
