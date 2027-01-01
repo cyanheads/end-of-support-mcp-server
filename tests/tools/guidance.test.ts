@@ -13,6 +13,7 @@ import type { SnapshotService } from '@/services/snapshot/snapshot-service.js';
 import { productNamed } from '../helpers/catalog.js';
 import { cycleOf } from '../helpers/lifecycle.js';
 import { loadSnapshotService } from '../helpers/loaded-service.js';
+import { expectMakerLinks, makerGuidance } from '../helpers/maker-guidance.js';
 import { callTool } from '../helpers/tool-calls.js';
 
 let service: SnapshotService;
@@ -37,13 +38,7 @@ const PICK_ONE =
   'Several products use this name. Pick from product_candidates and send its product value.';
 const JAVA_OUTPUT =
   'Or call lifecycle_check_versions with the whole output of java -version as version: its second line names the vendor.';
-const ABSENT_CHROMEOS =
-  'Chromebooks are not in the catalog. Google publishes an update end date for each model.';
-const ABSENT_GEMINI =
-  'Gemini models are not in the catalog. Anthropic Claude and OpenAI models are.';
-const ABSENT_ROUTER =
-  "Home routers are not in the catalog. MikroTik RouterOS and OpenWrt are. Check the maker's own support pages.";
-const ABSENT_MAKER = "Not in the catalog. Check the maker's own support pages.";
+const { chrome: ABSENT_CHROMEOS, gemini: ABSENT_GEMINI } = makerGuidance;
 
 describe('lifecycle_check_versions', () => {
   async function guidanceFor(product: string, version?: string) {
@@ -161,6 +156,15 @@ describe('lifecycle_check_versions', () => {
     });
   });
 
+  it('asks for the installed server version when the package is a client', async () => {
+    const result = await guidanceFor('redis', 'ioredis@5.0.1');
+    expect(result).toMatchObject({
+      outcome: 'cycle_not_found',
+      guidance:
+        'Could not read this requirement for Redis. Send the installed version alone as version to lifecycle_check_versions with product "redis".',
+    });
+  });
+
   it('quotes at most 80 characters of a long version text', async () => {
     const version = `99.${'8'.repeat(97)}`;
     const result = await guidanceFor('postgresql', version);
@@ -221,15 +225,15 @@ describe('lifecycle_check_versions', () => {
     ['absent Chrome OS (two words, no Closest)', 'Chrome OS 120', ABSENT_CHROMEOS],
     ['absent Gemini model', 'gemini-2.5-pro', ABSENT_GEMINI],
     ['absent Google Gemini', 'Google Gemini', ABSENT_GEMINI],
-    ['absent Netgear router', 'Netgear R7000', ABSENT_ROUTER],
-    ['absent TP-Link router', 'TP-Link Archer C7', ABSENT_ROUTER],
-    ['absent TP Link router', 'TP Link Archer C7', ABSENT_ROUTER],
-    ['absent Linksys router', 'Linksys WRT1900AC', ABSENT_ROUTER],
-    ['absent Synology DSM', 'Synology DSM 7.2', ABSENT_MAKER],
-    ['absent SonicOS', 'SonicOS 7.0', ABSENT_MAKER],
-    ['absent SonicWall', 'SonicWall TZ370', ABSENT_MAKER],
-    ['absent Huawei phone', 'Huawei P30', ABSENT_MAKER],
-    ['absent Xiaomi phone', 'Xiaomi 14', ABSENT_MAKER],
+    ['absent Netgear router', 'Netgear R7000', makerGuidance.netgear],
+    ['absent TP-Link router', 'TP-Link Archer C7', makerGuidance.tp],
+    ['absent TP Link router', 'TP Link Archer C7', makerGuidance.tp],
+    ['absent Linksys router', 'Linksys WRT1900AC', makerGuidance.linksys],
+    ['absent Synology DSM', 'Synology DSM 7.2', makerGuidance.synology],
+    ['absent SonicOS', 'SonicOS 7.0', makerGuidance.sonic],
+    ['absent SonicWall', 'SonicWall TZ370', makerGuidance.sonic],
+    ['absent Huawei phone', 'Huawei P30', makerGuidance.huawei],
+    ['absent Xiaomi phone', 'Xiaomi 14', makerGuidance.xiaomi],
     [
       'absent entry that also names an in-catalog host',
       'Chrome OS 120 on Ubuntu 22.04',
@@ -242,7 +246,7 @@ describe('lifecycle_check_versions', () => {
   it.each([
     ['Acer', 'Chromebook 314', ABSENT_CHROMEOS],
     ['Google', 'Gemini 2.5 Pro', ABSENT_GEMINI],
-    ['Synology', 'DSM 7.2', ABSENT_MAKER],
+    ['Synology', 'DSM 7.2', makerGuidance.synology],
   ])(
     'product_not_found across split product/version: %s / %s',
     async (product, version, guidance) => {
@@ -288,8 +292,8 @@ describe('lifecycle_get_product', () => {
     ['several products share the name', 'Proxmox', PICK_ONE],
     ['absent Chrome OS', 'Chrome OS 120', ABSENT_CHROMEOS],
     ['absent Google Gemini', 'Google Gemini', ABSENT_GEMINI],
-    ['absent TP-Link router', 'TP-Link Archer C7', ABSENT_ROUTER],
-    ['absent Synology DSM', 'Synology DSM 7.2', ABSENT_MAKER],
+    ['absent TP-Link router', 'TP-Link Archer C7', makerGuidance.tp],
+    ['absent Synology DSM', 'Synology DSM 7.2', makerGuidance.synology],
   ])('%s', async (_, product, guidance) => {
     expect((await callTool(getProductTool, { product })).data.guidance).toBe(guidance);
   });
@@ -325,14 +329,15 @@ describe('unresolved_products of lifecycle_list_expiring', () => {
     ['a service has no dates here', 'PostgreSQL 14 on Cloud SQL', UNLISTED],
     ['absent Chrome OS', 'Chrome OS 120', ABSENT_CHROMEOS],
     ['absent Google Gemini', 'Google Gemini', ABSENT_GEMINI],
-    ['absent TP-Link router', 'TP-Link Archer C7', ABSENT_ROUTER],
-    ['absent Synology DSM', 'Synology DSM 7.2', ABSENT_MAKER],
-    ['absent SonicOS', 'SonicOS 7.0', ABSENT_MAKER],
-    ['absent Huawei phone', 'Huawei P30', ABSENT_MAKER],
-    ['absent Xiaomi phone', 'Xiaomi 14', ABSENT_MAKER],
+    ['absent TP-Link router', 'TP-Link Archer C7', makerGuidance.tp],
+    ['absent Synology DSM', 'Synology DSM 7.2', makerGuidance.synology],
+    ['absent SonicOS', 'SonicOS 7.0', makerGuidance.sonic],
+    ['absent Huawei phone', 'Huawei P30', makerGuidance.huawei],
+    ['absent Xiaomi phone', 'Xiaomi 14', makerGuidance.xiaomi],
   ])('%s', async (_, input, guidance) => {
-    const { data } = await callTool(listExpiringTool, { products: [input] });
+    const { data, text } = await callTool(listExpiringTool, { products: [input] });
     expect(data.unresolved_products).toEqual([{ input, guidance }]);
+    if (guidance.includes('https://')) expectMakerLinks(text, guidance);
     expect(data.scope).toEqual([]);
   });
 

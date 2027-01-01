@@ -12,8 +12,10 @@ import { getProductTool } from '@/mcp-server/tools/definitions/get-product.tool.
 import { listExpiringTool } from '@/mcp-server/tools/definitions/list-expiring.tool.js';
 import { listReferenceTool } from '@/mcp-server/tools/definitions/list-reference.tool.js';
 import { searchProductsTool } from '@/mcp-server/tools/definitions/search-products.tool.js';
+import { initPolicyService } from '@/services/snapshot/policy-service.js';
 import { initSnapshotService, type SnapshotService } from '@/services/snapshot/snapshot-service.js';
 import { catalogBody, NOW } from '../helpers/catalog.js';
+import { ARCHIVE_URL, policyArchive } from '../helpers/policy-archive.js';
 import {
   advance,
   answer,
@@ -45,7 +47,12 @@ function catalogOf(...names: string[]) {
   return { ...catalogBody(), result, total: result.length };
 }
 
-async function start() {
+async function start(policyFor?: string) {
+  const policies = initPolicyService();
+  if (policyFor) {
+    upstream.route({ match: ARCHIVE_URL, respond: await policyArchive([policyFor]) });
+    await policies.refresh();
+  }
   service = initSnapshotService({ now: () => new Date() });
   service.start();
   await settle();
@@ -163,6 +170,7 @@ describe('with a copy that could not be refreshed', () => {
     expect(data.notice?.split('\n')).toEqual([
       '"99" was not used to pick a cycle. Check it with lifecycle_check_versions.',
       '18 ended cycles are not shown. Set include_ended to true to include them.',
+      'Policy text is unavailable for this product. See product_url for the page.',
       STALE,
     ]);
   });
@@ -196,7 +204,7 @@ describe('with a catalog of its own', () => {
       refused,
       Response.json(body),
     );
-    await start();
+    await start('python');
     const warning =
       'Partial catalog. Skipped python. See lifecycle_list_reference with topic data for details.';
     for (const [, definition, input] of CATALOG_CALLS) {
@@ -278,7 +286,7 @@ describe('with a catalog of its own', () => {
       releases: i === 0 ? releases : [release],
     }));
     answer(Response.json({ ...catalogBody(), result: products, total: 510 }));
-    await start();
+    await start('product-000');
 
     const notice = (limit: number) =>
       `limit ${limit} is above the most this tool returns in one call, so 500 was used. Continue with next_offset.`;

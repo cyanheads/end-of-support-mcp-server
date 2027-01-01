@@ -8,6 +8,7 @@ import { z } from '@cyanheads/mcp-ts-core';
 import { escapeMarkdownInline } from '@cyanheads/mcp-ts-core/utils';
 import { getSnapshotService, type SnapshotStatus } from '@/services/snapshot/snapshot-service.js';
 import type { SnapshotIndex } from '@/services/snapshot/snapshot-types.js';
+import { renderGuidance } from './maker-pages.js';
 
 const ATTRIBUTION = 'Data: endoflife.date contributors (MIT), https://endoflife.date';
 
@@ -99,6 +100,6 @@ export function buildMeta<BuiltAt extends string | null>(
 function quoteLines(text: string): string {
   return text
     .split(/\r?\n/)
-    .map((line) => `> ${escapeMarkdownInline(line)}`)
+    .map((line) => `> ${renderGuidance(line)}`)
     .join('\n>\n');
 }

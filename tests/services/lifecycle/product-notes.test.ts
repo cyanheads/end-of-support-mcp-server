@@ -15,6 +15,7 @@ import {
 import { catalogIndex, productNamed } from '../../helpers/catalog.js';
 
 const PRODUCTS_WITH_NOTE = [
+  'almalinux',
   'amazon-aurora-mysql',
   'amazon-aurora-postgresql',
   'amazon-documentdb',
@@ -39,9 +40,12 @@ const PRODUCTS_WITH_NOTE = [
   'liquibase-secure',
   'macos',
   'openai-api-models',
+  'oracle-linux',
   'pci-dss',
   'raspberry-pi',
   'red-hat-ansible-automation-platform',
+  'rhel',
+  'rocky-linux',
   'samsung-galaxy-tab',
   'samsung-galaxy-watch',
   'samsung-mobile',

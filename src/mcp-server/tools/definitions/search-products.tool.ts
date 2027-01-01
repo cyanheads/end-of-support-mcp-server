@@ -218,7 +218,7 @@ function explainUnknownText(index: SnapshotIndex, text: string): string {
     return `${miss}. ${label} is in the catalog: send its name alone, or call lifecycle_get_product with product "${name}" to see its releases.`;
   }
   const absent = findAbsentCatalogEntry(index, text);
-  if (absent) return `${miss}. ${absent.description}`;
+  if (absent) return `${miss}. ${absent.description} ${absent.url}`;
   return `${miss}. ${isPhrase ? 'Use fewer words, check' : 'Check'} the spelling, or browse with category or tag: lifecycle_list_reference lists both, and its topic coverage the device brands and AI model providers.`;
 }
 

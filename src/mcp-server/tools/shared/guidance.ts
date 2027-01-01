@@ -20,7 +20,7 @@ import type {
   VendorHint,
 } from '@/services/resolver/resolver-types.js';
 import type { Cycle, Product } from '@/services/snapshot/snapshot-types.js';
-import type { AbsentCatalogEntry } from './reference-topics.js';
+import type { AbsentCatalogEntry } from './maker-pages.js';
 
 /** A resolution that found no single cycle. */
 export type OpenResolution = Exclude<Resolution, { outcome: 'matched' }>;
@@ -112,7 +112,7 @@ export function explainUnresolved(
       `Send ${resolution.separateLifecycle.follows} instead.`,
     );
   }
-  if (absent) return absent.description;
+  if (absent) return `${absent.description} ${absent.url}`;
   const closest = resolution.closest.map(nameProduct).join(', ');
   return closest
     ? `No product in the catalog matched. Closest: ${closest}. Send that name if it is what you meant, or search with lifecycle_search_products.`
@@ -257,7 +257,7 @@ function explainProductNotFound(
       : `Check ${separateLifecycle.follows} instead.`;
     return `${explainSeparateLifecycle(separateLifecycle, nextStep)}${hostNote}`;
   }
-  if (absent) return `${absent.description}${hostNote}`;
+  if (absent) return `${absent.description} ${absent.url}${hostNote}`;
   const withVersion = takesVersion ? ' with the version' : '';
   const [first, ...others] = closest;
   const labels = closest.map(({ label }) => label).join(', ');

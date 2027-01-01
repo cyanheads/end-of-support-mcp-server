@@ -11,6 +11,7 @@ import { searchProductsTool } from '@/mcp-server/tools/definitions/search-produc
 import type { SnapshotService } from '@/services/snapshot/snapshot-service.js';
 import { catalogBody } from '../helpers/catalog.js';
 import { loadSnapshotService } from '../helpers/loaded-service.js';
+import { expectMakerLinks, makerGuidance } from '../helpers/maker-guidance.js';
 import { callTool, failTool } from '../helpers/tool-calls.js';
 
 let service: SnapshotService;
@@ -250,67 +251,67 @@ describe('a search that finds nothing says why', () => {
     [
       'absent ChromeOS',
       { text: 'ChromeOS' },
-      'No product or release contains "ChromeOS". Chromebooks are not in the catalog. Google publishes an update end date for each model.',
+      `No product or release contains "ChromeOS". ${makerGuidance.chrome}`,
     ],
     [
       'absent Chrome OS (two words)',
       { text: 'Chrome OS 120' },
-      'No product or release contains every word of "Chrome OS 120". Chromebooks are not in the catalog. Google publishes an update end date for each model.',
+      `No product or release contains every word of "Chrome OS 120". ${makerGuidance.chrome}`,
     ],
     [
       'absent Chromebook',
       { text: 'Acer Chromebook 314' },
-      'No product or release contains every word of "Acer Chromebook 314". Chromebooks are not in the catalog. Google publishes an update end date for each model.',
+      `No product or release contains every word of "Acer Chromebook 314". ${makerGuidance.chrome}`,
     ],
     [
       'absent Google Gemini',
       { text: 'Google Gemini' },
-      'No product or release contains every word of "Google Gemini". Gemini models are not in the catalog. Anthropic Claude and OpenAI models are.',
+      `No product or release contains every word of "Google Gemini". ${makerGuidance.gemini}`,
     ],
     [
       'absent gemini model ID',
       { text: 'gemini-2.5-pro' },
-      'No product or release contains every word of "gemini-2.5-pro". Gemini models are not in the catalog. Anthropic Claude and OpenAI models are.',
+      `No product or release contains every word of "gemini-2.5-pro". ${makerGuidance.gemini}`,
     ],
     [
       'absent Netgear router',
       { text: 'Netgear R7000' },
-      'No product or release contains every word of "Netgear R7000". Home routers are not in the catalog. MikroTik RouterOS and OpenWrt are. Check the maker\'s own support pages.',
+      `No product or release contains every word of "Netgear R7000". ${makerGuidance.netgear}`,
     ],
     [
       'absent TP-Link router',
       { text: 'TP-Link Archer C7' },
-      'No product or release contains every word of "TP-Link Archer C7". Home routers are not in the catalog. MikroTik RouterOS and OpenWrt are. Check the maker\'s own support pages.',
+      `No product or release contains every word of "TP-Link Archer C7". ${makerGuidance.tp}`,
     ],
     [
       'absent TP Link router (spaced)',
       { text: 'TP Link Archer C7' },
-      'No product or release contains every word of "TP Link Archer C7". Home routers are not in the catalog. MikroTik RouterOS and OpenWrt are. Check the maker\'s own support pages.',
+      `No product or release contains every word of "TP Link Archer C7". ${makerGuidance.tp}`,
     ],
     [
       'absent Linksys router',
       { text: 'Linksys WRT1900AC' },
-      'No product or release contains every word of "Linksys WRT1900AC". Home routers are not in the catalog. MikroTik RouterOS and OpenWrt are. Check the maker\'s own support pages.',
+      `No product or release contains every word of "Linksys WRT1900AC". ${makerGuidance.linksys}`,
     ],
     [
       'absent Synology DSM',
       { text: 'Synology DSM 7.2' },
-      'No product or release contains every word of "Synology DSM 7.2". Not in the catalog. Check the maker\'s own support pages.',
+      `No product or release contains every word of "Synology DSM 7.2". ${makerGuidance.synology}`,
     ],
     [
       'absent SonicOS',
       { text: 'SonicOS 7.0' },
-      'No product or release contains every word of "SonicOS 7.0". Not in the catalog. Check the maker\'s own support pages.',
+      `No product or release contains every word of "SonicOS 7.0". ${makerGuidance.sonic}`,
     ],
     [
       'absent Huawei phone',
       { text: 'Huawei P30' },
-      'No product or release contains every word of "Huawei P30". Not in the catalog. Check the maker\'s own support pages.',
+      `No product or release contains every word of "Huawei P30". ${makerGuidance.huawei}`,
     ],
     [
       'absent Xiaomi phone',
       { text: 'Xiaomi 14' },
-      'No product or release contains every word of "Xiaomi 14". Not in the catalog. Check the maker\'s own support pages.',
+      `No product or release contains every word of "Xiaomi 14". ${makerGuidance.xiaomi}`,
     ],
     [
       'an identifier no product lists',
@@ -344,9 +345,10 @@ describe('a search that finds nothing says why', () => {
       'Each filter matches products, but none matches all. Use fewer filters.',
     ],
   ])('%s', async (_, input, notice) => {
-    const result = await search(input);
-    expect(result).toMatchObject({ products: [], total: 0, notice });
-    expect(result).not.toHaveProperty('next_offset');
+    const { data, text } = await callTool(searchProductsTool, input);
+    expect(data).toMatchObject({ products: [], total: 0, notice });
+    expect(data).not.toHaveProperty('next_offset');
+    if (notice.includes('https://')) expectMakerLinks(text, notice);
   });
 
   it('two unknown filters, each with its own advice', async () => {
@@ -360,6 +362,16 @@ describe('a search that finds nothing says why', () => {
   it('and not where the page would start', async () => {
     const { notice } = await search({ category: 'nope', offset: 50 });
     expect(notice).not.toContain('offset');
+  });
+
+  it('keeps an address supplied in search text out of the maker links', async () => {
+    const address = 'https://example.org/not-a-maker';
+    const { data, text } = await callTool(searchProductsTool, {
+      text: `Synology DSM ${address} model`,
+    });
+    expect(data.notice).toContain(address);
+    expect(text).not.toContain(`](<${address}>)`);
+    expectMakerLinks(text, makerGuidance.synology);
   });
 
   it('does not interfere with non-empty searches whose text holds an absent word', async () => {

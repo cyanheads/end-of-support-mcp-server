@@ -10,6 +10,7 @@ import type { Product } from '@/services/snapshot/snapshot-types.js';
 import type { Replacement } from './move-to.js';
 import {
   explainsExtendedPhase,
+  explainsMinorRelease,
   findProductNote,
   type GeneralNoteId,
   getGeneralNote,
@@ -71,11 +72,21 @@ export function selectNotes(facts: AnswerFacts, checkedOn: string): Note[] {
   ];
 }
 
-/** Adds the system's eligibility note once, or returns a warning to attach to that system alone. */
-export function explainRelatedExtension(product: Product, notes: Note[]): string | undefined {
-  const own = explainsExtendedPhase(product.name) && findProductNote(product.name);
-  if (!own) return `Extended support for ${product.label} usually has to be bought or enrolled in.`;
-  if (!notes.some(({ id }) => id === own.id)) notes.push(own);
+/** A minor-release caveat does not establish eligibility for an extension. */
+export function explainRelatedSystem(
+  { product, relation }: RelatedRecord,
+  hasExtension: boolean,
+  notes: Note[],
+): string | undefined {
+  const eligibility = hasExtension && explainsExtendedPhase(product.name);
+  const host = relation === 'installed_on' || relation === 'base_image';
+  if (eligibility || (host && explainsMinorRelease(product.name))) {
+    const own = findProductNote(product.name);
+    if (own && !notes.some(({ id }) => id === own.id)) notes.push(own);
+  }
+  if (hasExtension && !eligibility) {
+    return `Extended support for ${product.label} usually has to be bought or enrolled in.`;
+  }
   return undefined;
 }
 

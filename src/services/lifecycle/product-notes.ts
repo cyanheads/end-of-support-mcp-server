@@ -17,6 +17,8 @@ export interface Note {
 interface ProductNote {
   /** Whether the note says what the extended phase is, so the general note on it would repeat it. */
   readonly explainsExtended?: true;
+  /** Also applies when this system is the host or image base. */
+  readonly explainsMinor?: true;
   readonly products: readonly string[];
   readonly text: string;
   /** The vendor's page. Defaults to the product page. */
@@ -24,6 +26,22 @@ interface ProductNote {
 }
 
 const PRODUCT_NOTES: readonly ProductNote[] = [
+  {
+    products: ['almalinux', 'rocky-linux'],
+    explainsMinor: true,
+    text: 'Dates cover the major release. Each minor release reaches end of life when the next one ships. Update to the latest minor release for security fixes.',
+  },
+  {
+    products: ['oracle-linux'],
+    explainsMinor: true,
+    text: 'Dates cover the major release. Oracle Linux updates are rolling snapshots. Follow the latest update within the major release instead of pinning a snapshot.',
+  },
+  {
+    products: ['rhel'],
+    explainsMinor: true,
+    text: 'Dates cover the major release. How long a minor release receives fixes depends on the release and the Red Hat subscription.',
+    url: 'https://access.redhat.com/support/policy/updates/errata',
+  },
   {
     products: ['windows'],
     explainsExtended: true,
@@ -116,7 +134,7 @@ const NOTES_BY_PRODUCT: ReadonlyMap<string, ProductNote> = new Map(
 /** Notes that depend on the answer instead of the product, by id. */
 const GENERAL_NOTES = {
   extended_support:
-    'This support usually has to be bought or enrolled in. Without it, treat the release as unsupported.',
+    'This support usually has to be bought or enrolled in. Without it, treat the release as unsupported. See lifecycle_get_product for policy details when available.',
   earliest_date: 'The source records this as the earliest end date. Support may run longer.',
   distribution_build:
     "This is a distribution's build. The distribution backports fixes, so its own support dates decide. If the release is missing from related, check it as a separate item.",
@@ -189,6 +207,11 @@ export function findProductNote(product: string): Note | undefined {
 /** Whether the product's own note already says what its extended phase is. */
 export function explainsExtendedPhase(product: string): boolean {
   return NOTES_BY_PRODUCT.get(product)?.explainsExtended ?? false;
+}
+
+/** Whether the major cycle needs a separate qualification for pinned minor releases. */
+export function explainsMinorRelease(product: string): boolean {
+  return NOTES_BY_PRODUCT.get(product)?.explainsMinor ?? false;
 }
 
 /** A note that depends on the answer. */

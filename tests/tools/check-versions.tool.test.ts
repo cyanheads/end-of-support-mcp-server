@@ -13,6 +13,7 @@ import type { SnapshotService } from '@/services/snapshot/snapshot-service.js';
 import { parseCatalog } from '@/services/snapshot/upstream-schema.js';
 import { catalogBody, TODAY } from '../helpers/catalog.js';
 import { loadSnapshotService } from '../helpers/loaded-service.js';
+import { expectMakerLinks, makerGuidance } from '../helpers/maker-guidance.js';
 import { callTool, failTool } from '../helpers/tool-calls.js';
 
 type Item = string | { product: string; version?: string };
@@ -665,32 +666,24 @@ describe('a miss', () => {
   });
 
   it.each<[string, Item, string]>([
-    [
-      'Chrome OS 120 suppresses chrome',
-      'Chrome OS 120',
-      'Chromebooks are not in the catalog. Google publishes an update end date for each model.',
-    ],
-    [
-      'Chrome OS suppresses chrome',
-      'Chrome OS',
-      'Chromebooks are not in the catalog. Google publishes an update end date for each model.',
-    ],
+    ['Chrome OS 120 suppresses chrome', 'Chrome OS 120', makerGuidance.chrome],
+    ['Chrome OS suppresses chrome', 'Chrome OS', makerGuidance.chrome],
     [
       'split Google + Gemini 2.5 Pro suppresses cloud-sql-auth-proxy',
       { product: 'Google', version: 'Gemini 2.5 Pro' },
-      'Gemini models are not in the catalog. Anthropic Claude and OpenAI models are.',
+      makerGuidance.gemini,
     ],
     [
       'split Acer + Chromebook 314',
       { product: 'Acer', version: 'Chromebook 314' },
-      'Chromebooks are not in the catalog. Google publishes an update end date for each model.',
+      makerGuidance.chrome,
     ],
   ])('suppresses product_candidates on absent-catalog misses: %s', async (_, item, guidance) => {
     const { data, text } = await callTool(checkVersionsTool, { items: [item] as never });
     const [result] = data.results;
     expect(result).toMatchObject({ outcome: 'product_not_found', guidance });
     expect(result).not.toHaveProperty('product_candidates');
-    expect(text).toContain(guidance);
+    expectMakerLinks(text, guidance);
     expect(text).not.toContain('Possible products');
   });
 

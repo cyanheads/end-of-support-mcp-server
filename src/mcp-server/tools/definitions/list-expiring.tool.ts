@@ -28,6 +28,7 @@ import {
   nextOffsetOutput,
   offsetInput,
 } from '@/mcp-server/tools/shared/list-page.js';
+import { renderGuidance } from '@/mcp-server/tools/shared/maker-pages.js';
 import { optionalText, withoutBlanks } from '@/mcp-server/tools/shared/optional-text.js';
 import { findAbsentForMiss } from '@/mcp-server/tools/shared/reference-topics.js';
 import {
@@ -383,8 +384,7 @@ export const listExpiringTool = tool(TOOL, {
         '',
         '## Products not found',
         ...unresolved_products.map(
-          ({ guidance, input }) =>
-            `- ${escapeMarkdownInline(input)}: ${escapeMarkdownInline(guidance)}`,
+          ({ guidance, input }) => `- ${escapeMarkdownInline(input)}: ${renderGuidance(guidance)}`,
         ),
       );
     }

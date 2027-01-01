@@ -16,7 +16,7 @@ import {
 } from '@/services/lifecycle/related-records.js';
 import {
   type AnswerFacts,
-  explainRelatedExtension,
+  explainRelatedSystem,
   isDistributionBuild,
   selectNotes,
 } from '@/services/lifecycle/select-notes.js';
@@ -235,7 +235,7 @@ export function checkVersion(
   checkedOn: string,
 ): VersionAnswer {
   const found = resolve(index, text, version);
-  const productOthers = findOthers(index, text, found);
+  const productOthers = findOthers(index, text, found, 'inventory');
   const versionOthers = version === undefined ? [] : findOthersInVersion(index, version, found);
   const absent = findAbsentForMiss(index, found, {
     product: text,
@@ -429,13 +429,14 @@ function describeMoveTo(
 }
 
 function toRelated(
-  { cycle, note, product, relation }: RelatedRecord,
+  record: RelatedRecord,
   checkedOn: string,
   notes: Note[],
 ): z.infer<typeof RelatedSchema> {
+  const { cycle, note, product, relation } = record;
   const support = cycle && readSupport(product, cycle, checkedOn);
   const extended = support && toExtension(support);
-  const warning = extended && explainRelatedExtension(product, notes);
+  const warning = explainRelatedSystem(record, extended !== undefined, notes);
   const detail = note && warning ? `${note} ${warning}` : (note ?? warning);
   return {
     relation,

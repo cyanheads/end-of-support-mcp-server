@@ -5,8 +5,10 @@
  */
 
 import { createFetchMock } from '@cyanheads/mcp-ts-core/testing';
+import { initPolicyService } from '@/services/snapshot/policy-service.js';
 import { initSnapshotService, type SnapshotService } from '@/services/snapshot/snapshot-service.js';
-import { CATALOG_URL, catalogText, NOW } from './catalog.js';
+import { CATALOG_URL, catalogBody, catalogText, NOW } from './catalog.js';
+import { ARCHIVE_URL, policyArchive } from './policy-archive.js';
 
 /**
  * Initializes the shared snapshot service on the fixed clock and loads a catalog into it, the fixture
@@ -16,12 +18,19 @@ import { CATALOG_URL, catalogText, NOW } from './catalog.js';
 export async function loadSnapshotService(body = catalogText()): Promise<SnapshotService> {
   const upstream = createFetchMock([
     { match: CATALOG_URL, respond: new Response(body, { headers: { etag: 'W/"1"' } }) },
+    {
+      match: ARCHIVE_URL,
+      respond: await policyArchive(catalogBody().result.map(({ name }) => name)),
+    },
   ]);
   upstream.install();
   try {
     const service = initSnapshotService({ now: () => new Date(NOW) });
     service.start();
-    await service.getSnapshot(new AbortController().signal);
+    await Promise.all([
+      service.getSnapshot(new AbortController().signal),
+      initPolicyService().refresh(),
+    ]);
     return service;
   } finally {
     upstream.restore();

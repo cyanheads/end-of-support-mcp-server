@@ -16,7 +16,7 @@ export const NOW = '2026-12-22T12:00:00Z';
 /** {@link NOW} as a check date. */
 export const TODAY = '2026-12-22';
 
-/** The one URL the server requests. */
+/** The API endpoint for the release catalog. */
 export const CATALOG_URL = 'https://endoflife.date/api/v1/products/full';
 
 /** The upstream response, before the server reads it. */

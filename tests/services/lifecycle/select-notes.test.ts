@@ -29,14 +29,14 @@ describe('extended support', () => {
   });
 
   it.each([
-    ['Debian 11', undefined],
-    ['RHEL 7', undefined],
-    ['openssl', '1.1.1k'],
-    ['OpenSSL 1.1.1k on Windows Server 2019', undefined],
-  ])('is explained when it is all that is left: %s %s', (product, version) => {
+    ['Debian 11', undefined, ['extended_support']],
+    ['RHEL 7', undefined, ['product:rhel', 'extended_support']],
+    ['openssl', '1.1.1k', ['extended_support']],
+    ['OpenSSL 1.1.1k on Windows Server 2019', undefined, ['extended_support']],
+  ] as const)('is explained when it is all that is left: %s %s', (product, version, notes) => {
     expect(noted(product, version)).toEqual({
       status: 'extended_only',
-      notes: ['extended_support'],
+      notes,
     });
   });
 
@@ -58,8 +58,11 @@ describe('extended support', () => {
   });
 
   it('is explained from the day after standard support ends', () => {
-    expect(noted('RHEL 8', undefined, '2029-05-31').notes).toEqual([]);
-    expect(noted('RHEL 8', undefined, '2029-06-01').notes).toEqual(['extended_support']);
+    expect(noted('RHEL 8', undefined, '2029-05-31').notes).toEqual(['product:rhel']);
+    expect(noted('RHEL 8', undefined, '2029-06-01').notes).toEqual([
+      'product:rhel',
+      'extended_support',
+    ]);
   });
 
   it('is explained when no single release is settled but all that fit agree', () => {
@@ -125,7 +128,7 @@ describe('a distribution', () => {
   it('that hosts the software replaces the note on extended support', () => {
     expect(noted('OpenSSL 1.1.1k on RHEL 8.10')).toEqual({
       status: 'extended_only',
-      notes: ['host_distribution'],
+      notes: ['host_distribution', 'product:rhel'],
     });
     expect(noted('nginx on Ubuntu 20.04').notes).toEqual(['host_distribution']);
   });

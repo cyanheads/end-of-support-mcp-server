@@ -7,7 +7,8 @@
 
 import { tool, z } from '@cyanheads/mcp-ts-core';
 import { JsonRpcErrorCode } from '@cyanheads/mcp-ts-core/errors';
-import { escapeMarkdownInline, markdownLink } from '@cyanheads/mcp-ts-core/utils';
+import { markdownLink } from '@cyanheads/mcp-ts-core/utils';
+import { renderGuidance } from '@/mcp-server/tools/shared/maker-pages.js';
 import {
   CATALOG_TOPICS,
   describeData,
@@ -128,7 +129,7 @@ function renderEntry({ count, description, name, url }: ReferenceEntry): string 
   // The license is the one text with paragraphs of its own.
   const text = description.includes('\n')
     ? `${labeledLiteral(name, description)}\n`
-    : `${code(name)}: ${escapeMarkdownInline(description)} `;
+    : `${code(name)}: ${renderGuidance(description)} `;
   const facts = [
     ...(count === null ? [] : [`count ${count}`]),
     ...(url === null ? [] : [markdownLink('page', url)]),

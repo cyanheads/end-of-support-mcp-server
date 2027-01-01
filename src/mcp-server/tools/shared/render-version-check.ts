@@ -5,6 +5,7 @@
  */
 
 import { escapeMarkdownInline } from '@cyanheads/mcp-ts-core/utils';
+import { renderGuidance } from './maker-pages.js';
 import {
   code,
   labeledLiteral,
@@ -23,7 +24,7 @@ export function renderVersionCheck(check: VersionCheck): string {
     labeledLiteral('Product sent', input.product),
     ...(input.version === undefined ? [] : [labeledLiteral('Version sent', input.version)]),
     ...renderAnswer(check),
-    ...(guidance === undefined ? [] : [`**Next step:** ${escapeMarkdownInline(guidance)}`]),
+    ...(guidance === undefined ? [] : [`**Next step:** ${renderGuidance(guidance)}`]),
     ...(check.note_ids ? [`**Notes:** ${check.note_ids.map(code).join(', ')}`] : []),
   ];
   return [

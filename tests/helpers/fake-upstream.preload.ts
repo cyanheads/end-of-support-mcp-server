@@ -1,14 +1,16 @@
 /**
  * @fileoverview Loaded into a server process before its entry point, so the process never reaches the
- * network: the frozen catalog answers the one request the server makes, and any other request fails.
- * With `FAKE_UPSTREAM=down` the catalog is not there either.
+ * network: the frozen catalog and a small policy archive answer its two requests.
+ * With `FAKE_UPSTREAM=down` the catalog is unavailable.
  * @module tests/helpers/fake-upstream.preload
  */
 
 import { createFetchMock } from '@cyanheads/mcp-ts-core/testing';
 import { CATALOG_URL, catalogText } from './catalog.js';
+import { ARCHIVE_URL, policyArchive } from './policy-archive.js';
 
 createFetchMock([
+  { match: ARCHIVE_URL, respond: await policyArchive(['nodejs']) },
   {
     match: CATALOG_URL,
     respond: () =>

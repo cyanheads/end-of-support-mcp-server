@@ -1,6 +1,6 @@
 /**
  * @fileoverview Loads the endoflife.date catalog into memory, revalidates it daily, and keeps serving
- * the last good copy when a refresh fails. The only network code in the server.
+ * the last good copy when a refresh fails. Product page text refreshes independently.
  * @module services/snapshot/snapshot-service
  */
 

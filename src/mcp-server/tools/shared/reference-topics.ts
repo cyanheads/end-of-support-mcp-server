@@ -19,6 +19,7 @@ import { joinedRuns, joinText, words } from '@/services/resolver/normalize.js';
 import type { MatchedBy, Resolution } from '@/services/resolver/resolver-types.js';
 import type { SnapshotStatus } from '@/services/snapshot/snapshot-service.js';
 import type { Product, SnapshotIndex } from '@/services/snapshot/snapshot-types.js';
+import { type AbsentCatalogEntry, MAKER_PAGES } from './maker-pages.js';
 
 /** One line of a topic. */
 export interface ReferenceEntry {
@@ -142,13 +143,15 @@ const RELATION_TEXT: Record<Relation, string> = {
 
 const MATCHING_RULES = {
   'whole phrases':
-    'product can hold everything at once: name, version, edition, and the system it runs on. A word before the version that neither the product nor its releases explain causes a miss, never a guess. Text after the version is ignored, since pasted output goes on to name other things, unless it names a system or a managed service: PostgreSQL 14 on RDS is read as Amazon RDS. A text that says anything else about a service, such as "no longer on RDS", is a miss that names both.',
+    'product can hold everything at once: name, version, edition, and the system it runs on. A word before the version that neither the product nor its releases explain causes a miss, never a guess. A trailing system, service or version requirement can change the answer. For example, PostgreSQL 14 on RDS is read as Amazon RDS. A text that says anything else about a service, such as "no longer on RDS", is a miss that names both.',
+  'shared names':
+    'A shared name such as PowerShell can refer to different product lines. PowerShell 5.1 selects Windows PowerShell because the newer line has no such release. Specific editions and identifiers keep their own product.',
   'both fields':
     'version is read together with the version text in product. When the two name different releases, the result is ambiguous.',
   images:
-    'In repository:tag, a leading version identifies the release. A prerelease marker on that version makes behind_latest unknown. A system named in the tag becomes base_image. A repository in an unknown namespace is not matched by its last word.',
+    'Paste one FROM or image: line, or the image itself. In repository:tag, a leading version identifies the release. A prerelease marker on that version makes behind_latest unknown. A system named in the tag becomes base_image. A repository in an unknown namespace is not matched by its last word.',
   'ranges and lists':
-    'A range such as >=18, ^3.9 or ≠3.8.* (the same as !=3.8.*), or a list such as 20.04, 22.04, stands for every release it allows. It is no installed version, so it matches only when one release is left, and behind_latest stays unknown.',
+    'A range such as >=18, 18 or later, ^3.9 or ≠3.8.* (the same as !=3.8.*), or a list such as 20.04, 22.04, stands for every release it allows. It is no installed version, so it matches only when one release is left, and behind_latest stays unknown.',
   'several products':
     'Each item is read as one product. In PostgreSQL 14, Redis 6, Adobe Reader only the first is checked, and notice names the parts left over, whether or not the catalog has them.',
   'CPE and purl':
@@ -163,45 +166,11 @@ const MATCHING_RULES = {
   'AI models':
     "Model IDs of the provider's own API, with or without a listed snapshot date. A cycle name takes priority over a listed alias. A shared alias can identify several cycles. Search and cycle_filter try a whole alias when words find nothing. IDs in a cloud platform's form are not matched, because the platform sets its own dates.",
   'systems in the text':
-    'on, from, under, or in before an operating system makes it installed_on, as in OpenSSL 1.1.1k on RHEL 8.10. So does its name with a release right after a version or a device, as in iPhone 12 iOS 18. In iPhone iOS 17, the system is known but the model is still needed.',
+    'on, from, under, or in before an operating system makes it installed_on, as in OpenSSL 1.1.1k on RHEL 8.10. So does its name with a release right after a version or a device, as in iPhone 12 iOS 18. In iPhone iOS 17, the system is known but the model is still needed. Check notice for a device OS left unchecked because its release is uncertain.',
 };
 
-const MAKER_ONLY = "Not in the catalog. Check the maker's own support pages.";
-
-/** Something people often ask about that the catalog does not track yet. */
-export interface AbsentCatalogEntry {
-  readonly description: string;
-  readonly name: string;
-  readonly words: readonly string[];
-}
-
-/** What people ask about that the catalog lacks. An entry goes away once a product has the word. */
-const ABSENT: readonly AbsentCatalogEntry[] = [
-  {
-    name: 'ChromeOS',
-    words: ['chromeos', 'chromebook', 'chromebooks'],
-    description:
-      'Chromebooks are not in the catalog. Google publishes an update end date for each model.',
-  },
-  {
-    name: 'Google Gemini',
-    words: ['gemini'],
-    description: 'Gemini models are not in the catalog. Anthropic Claude and OpenAI models are.',
-  },
-  {
-    name: 'home routers',
-    words: ['linksys', 'netgear', 'tplink'],
-    description:
-      "Home routers are not in the catalog. MikroTik RouterOS and OpenWrt are. Check the maker's own support pages.",
-  },
-  { name: 'Huawei phones', words: ['huawei'], description: MAKER_ONLY },
-  { name: 'SonicWall SonicOS', words: ['sonicos', 'sonicwall'], description: MAKER_ONLY },
-  { name: 'Synology DSM', words: ['synology', 'dsm'], description: MAKER_ONLY },
-  { name: 'Xiaomi phones', words: ['xiaomi'], description: MAKER_ONLY },
-];
-
 const ABSENT_WORDS: ReadonlyMap<string, AbsentCatalogEntry> = new Map(
-  ABSENT.flatMap((item) => item.words.map((word) => [word, item] as const)),
+  MAKER_PAGES.flatMap((item) => item.words.map((word) => [word, item] as const)),
 );
 
 /** The absent-catalog entry whose word appears in `text`, while no catalog product carries it. */
@@ -388,7 +357,7 @@ function describeIdentifiers(products: readonly Product[]): ReferenceEntry[] {
 
 function describeCoverage(products: readonly Product[]): ReferenceEntry[] {
   const releases = products.reduce((sum, { cycles }) => sum + cycles.length, 0);
-  const absent = ABSENT.filter((item) => isAbsentActive(item, products));
+  const absent = MAKER_PAGES.filter((item) => isAbsentActive(item, products));
   return [
     entry('products', `Products tracked, with ${releases} releases and models between them.`, {
       count: products.length,
@@ -405,7 +374,9 @@ function describeCoverage(products: readonly Product[]): ReferenceEntry[] {
       'not tracked: computers by model',
       'Laptops and desktops are checked by operating system. Microsoft Surface is the exception.',
     ),
-    ...absent.map(({ description, name }) => entry(`not tracked: ${name}`, description)),
+    ...absent.map(({ description, name, url }) =>
+      entry(`not tracked: ${name}`, description, { url }),
+    ),
     entry(
       'not tracked: vulnerabilities',
       'Only support dates are recorded. A supported release can still have open vulnerabilities.',

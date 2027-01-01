@@ -11,6 +11,7 @@ import { filterCycles } from '@/services/resolver/filter-cycles.js';
 import type { SnapshotService } from '@/services/snapshot/snapshot-service.js';
 import { catalogBody, catalogIndex } from '../helpers/catalog.js';
 import { loadSnapshotService } from '../helpers/loaded-service.js';
+import { expectMakerLinks, makerGuidance } from '../helpers/maker-guidance.js';
 import { callTool, failTool } from '../helpers/tool-calls.js';
 
 let service: SnapshotService;
@@ -43,6 +44,7 @@ describe('a product that is found', () => {
       tags: ['device', 'mobile-phone'],
       product_url: 'https://endoflife.date/samsung-mobile',
       release_policy_url: 'https://security.samsungmobile.com/workScope.smsb',
+      policy_text: 'Example policy.',
       calendar_url: 'https://endoflife.date/calendar/samsung-mobile.ics',
       version_command: null,
       find_version: 'Settings, About phone: the model name and Android version.',
@@ -464,23 +466,11 @@ describe('a product that is not found', () => {
   });
 
   it.each([
-    [
-      'Chrome OS 120',
-      'Chromebooks are not in the catalog. Google publishes an update end date for each model.',
-    ],
-    [
-      'Chrome OS',
-      'Chromebooks are not in the catalog. Google publishes an update end date for each model.',
-    ],
-    [
-      'Google Gemini',
-      'Gemini models are not in the catalog. Anthropic Claude and OpenAI models are.',
-    ],
-    [
-      'TP-Link Archer C7',
-      "Home routers are not in the catalog. MikroTik RouterOS and OpenWrt are. Check the maker's own support pages.",
-    ],
-    ['Synology DSM 7.2', "Not in the catalog. Check the maker's own support pages."],
+    ['Chrome OS 120', makerGuidance.chrome],
+    ['Chrome OS', makerGuidance.chrome],
+    ['Google Gemini', makerGuidance.gemini],
+    ['TP-Link Archer C7', makerGuidance.tp],
+    ['Synology DSM 7.2', makerGuidance.synology],
   ])(
     'uses absent-catalog guidance without product_candidates for %s',
     async (product, guidance) => {
@@ -488,7 +478,7 @@ describe('a product that is not found', () => {
       expect(data.outcome).toBe('product_not_found');
       expect(data).not.toHaveProperty('product_candidates');
       expect(data.guidance).toBe(guidance);
-      expect(text).toContain(guidance);
+      expectMakerLinks(text, guidance);
       expect(text).not.toContain('Product candidates');
     },
   );

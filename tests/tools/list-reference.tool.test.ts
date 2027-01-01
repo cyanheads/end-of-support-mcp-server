@@ -199,17 +199,22 @@ describe('the catalog topics', () => {
       url: 'https://endoflife.date/samsung-mobile',
     });
     expect(byName.has('claude')).toBe(true);
-    for (const absent of [
-      'ChromeOS',
-      'Google Gemini',
-      'Synology DSM',
-      'SonicWall SonicOS',
-      'home routers',
-      'Xiaomi phones',
-      'Huawei phones',
-    ]) {
-      expect(byName.has(`not tracked: ${absent}`), absent).toBe(true);
+    for (const [absent, url] of [
+      ['ChromeOS', 'https://support.google.com/chrome/a/answer/6220366'],
+      ['Google Gemini', 'https://aistudio.google.com/docs/deprecations'],
+      ['TP-Link', 'https://www.tp-link.com/us/support/faq/3562/'],
+      ['NETGEAR', 'https://www.netgear.com/about/eos/'],
+      ['Linksys', 'https://www.linksys.com/pages/linksys-product-end-of-life'],
+      ['Huawei phones', 'https://consumer.huawei.com/en/support/bulletin/'],
+      ['SonicWall SonicOS', 'https://www.sonicwall.com/support/product-lifecycle-tables/'],
+      ['Synology DSM', 'https://kb.synology.com/en-us/WP/Software_Life_Cycle_Policy/2'],
+      ['Xiaomi phones', 'https://trust.mi.com/misrc/updates/phone'],
+    ] as const) {
+      expect(byName.get(`not tracked: ${absent}`)?.url, absent).toBe(url);
     }
+    expect(byName.get('not tracked: Google Gemini')?.description).toContain(
+      'Google Cloud https://docs.cloud.google.com/gemini/platform/models/model-versions',
+    );
     for (const entry of entries) {
       expect(entry.description).not.toContain('listed above');
     }
@@ -221,17 +226,25 @@ describe('the catalog topics', () => {
     if (!template) throw new Error('The fixture has no PostgreSQL.');
     const chromeOs = { ...template, name: 'chrome-os', label: 'Chrome OS', aliases: [] };
     const synology = { ...template, name: 'synology', label: 'Synology', aliases: [] };
+    const router = { ...template, name: 'tp-link', label: 'TP-Link', aliases: [] };
     const index = buildSnapshotIndex(
       parseCatalog({
         ...body,
-        result: [...body.result, chromeOs, synology],
-        total: body.total + 2,
+        result: [...body.result, chromeOs, synology, router],
+        total: body.total + 3,
       }),
     );
     const coverageNames = CATALOG_TOPICS.coverage(index).map(({ name }) => name);
     expect(coverageNames).not.toContain('not tracked: ChromeOS');
     expect(coverageNames).not.toContain('not tracked: Synology DSM');
     expect(coverageNames).toContain('not tracked: Google Gemini');
+    expect(coverageNames).not.toContain('not tracked: TP-Link');
+    expect(coverageNames).toContain('not tracked: NETGEAR');
+    expect(coverageNames).toContain('not tracked: Linksys');
+    expect(findAbsentCatalogEntry(index, 'TP Link Archer C7')).toBeUndefined();
+    expect(findAbsentCatalogEntry(index, 'NETGEAR R7000')?.url).toBe(
+      'https://www.netgear.com/about/eos/',
+    );
     expect(findAbsentCatalogEntry(index, 'Chrome OS 120')).toBeUndefined();
     expect(findAbsentCatalogEntry(index, 'Synology DSM 7.2')).toBeUndefined();
     expect(findAbsentCatalogEntry(index, 'Google Gemini')?.name).toBe('Google Gemini');
