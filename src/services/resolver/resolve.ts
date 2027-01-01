@@ -11,13 +11,15 @@ import { confirmsDeviceSystem, deviceSystem, type HostSplit, splitHost } from '.
 import { findProduct } from './find-product.js';
 import { type FindProduct, findManaged } from './find-service.js';
 import { isIdentifier, splitIdentifiers } from './identifiers.js';
+import { inventoryRows } from './inventory-rows.js';
 import { firstRequirement, type ListPart, splitList } from './list-parts.js';
 import { joinText, words } from './normalize.js';
-import { packageRows } from './package-tree.js';
 import { withSystem } from './product-hit.js';
+import { productLine } from './product-line.js';
 import { readCycle, readCycles } from './read-cycle.js';
 import { LINUX_TAG, SEPARATE_MAC_EDITIONS, WINDOWS_FAMILY } from './resolver-tables.js';
 import type { HostSystem, ProductHit, Resolution } from './resolver-types.js';
+import { siblingRelease } from './shared-name.js';
 import { suggestName } from './suggest-name.js';
 import { tidy } from './tidy-text.js';
 import { readInstalled } from './version-token.js';
@@ -28,12 +30,17 @@ import { readInstalled } from './version-token.js';
  * version, codename, build, edition, or pasted command output.
  */
 export function resolve(index: SnapshotIndex, product: string, version = ''): Resolution {
-  const found = resolveWhole(index, product, version);
+  const found = resolveWhole(index, productLine(product), version);
   if (isIdentifier(product.trim())) return found;
   const [first, ...rest] = splitList(product);
   if (!first || rest.length === 0) return found;
   const alone = resolveWhole(index, first.text, version);
-  return chooseFirst(index, { alone, found, first, rest }, version) ?? withoutRest(found, alone);
+  const result =
+    chooseFirst(index, { alone, found, first, rest }, version) ?? withoutRest(found, alone);
+  if (!result.uncheckedSystem) return result;
+  // The full read checks all numbers for conflicting versions. Later inventory items have their own notices.
+  const system = alone.uncheckedSystem ?? splitHost(index, tidy(first.text)).system;
+  return system ? { ...result, uncheckedSystem: system } : result;
 }
 
 /** A text with several parts, read as a whole and by its first part alone. */
@@ -116,12 +123,42 @@ function releasesOf(found: Resolution): readonly Cycle[] {
 function resolveWhole(index: SnapshotIndex, product: string, version: string): Resolution {
   const whole = tidy(firstRequirement(product));
   const isScanned = isIdentifier(whole);
-  const [productText = whole] = isScanned ? splitIdentifiers(whole) : [whole];
+  const [productText = whole] = isScanned ? splitIdentifiers(whole) : [normalizeStream(whole)];
   const named: HostSplit = isScanned ? { text: productText } : splitHost(index, productText);
-  const versionText = tidy(packageRows(version)?.tree ?? firstRequirement(version));
+  const versionText = normalizeStream(
+    tidy(inventoryRows(version, index, productText)?.tree ?? firstRequirement(version)),
+  );
   const sent = splitHost(index, versionText);
 
+  const found = resolveFields(index, productText, versionText, named, sent);
+  if (found.outcome !== 'cycle_not_found' && found.outcome !== 'product_not_found') return found;
+  const sibling = siblingRelease(index, named.text || productText, sent.text, found);
+  if (!sibling) return found;
+  const alternate = toCycle(
+    index,
+    { ...sibling, kind: 'product', phrase: '', source: { kind: 'text' } },
+    found.host ? { host: found.host } : {},
+  );
+  return namesRelease(alternate) ? alternate : found;
+}
+
+/** Put the release qualifier inside the name before the text is split into software and host. */
+function normalizeStream(text: string): string {
+  return text.replace(
+    /(^| )centos (?:release )?(?:(\d+)[ -]stream\b|stream(?: release |-| ?)(\d+)\b)/gi,
+    '$1CentOS Stream $2$3',
+  );
+}
+
+function resolveFields(
+  index: SnapshotIndex,
+  productText: string,
+  versionText: string,
+  named: HostSplit,
+  sent: HostSplit,
+): Resolution {
   const text = named.text || productText;
+  const isScanned = isIdentifier(productText);
   const find = findOnce(index);
   const managed = isScanned
     ? undefined
@@ -131,7 +168,17 @@ function resolveWhole(index: SnapshotIndex, product: string, version: string): R
         { text: sent.text, whole: versionText, host: sent.host?.product },
         find,
       );
-  const hit = managed ?? find(text, sent.text);
+  const stream =
+    /^centos(?: \d+)?$/i.test(text) &&
+    /^(?:(?:centos )?stream(?: |$|-?\d)|\d+[ -]stream\b)/i.test(sent.text);
+  const hit =
+    managed ??
+    (stream
+      ? find(
+          text.replace(/^centos/i, 'CentOS Stream'),
+          sent.text.replace(/^(?:centos )?stream[ -]?/i, ''),
+        )
+      : find(text, sent.text));
   if (hit.kind === 'product' && hit.product.category === 'device') {
     const separate =
       sent.text &&
@@ -143,7 +190,8 @@ function resolveWhole(index: SnapshotIndex, product: string, version: string): R
       const confirmed =
         !conflict && confirmsDeviceSystem(index, hit.product, host, system, hit.phrase !== '');
       const device = named.host || sent.host || hit.phrase ? hit : { ...hit, version: '' };
-      return toCycle(index, device, confirmed ? { host } : {});
+      const result = toCycle(index, device, confirmed ? { host } : {});
+      return !confirmed && named.system ? { ...result, uncheckedSystem: named.system } : result;
     }
   }
   const own = readOwnSystem(index, hit, sent);

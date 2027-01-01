@@ -356,6 +356,18 @@ export const NAMED_PURL_TYPES: ReadonlySet<string> = new Set([
 /** Image repositories whose last path segment does not name the product. */
 export const IMAGE_REPOSITORIES: ReadonlyMap<string, string> = new Map([
   ['calico/node', 'calico'],
+  ['dependencytrack/apiserver', 'dependency-track'],
+  ['longhornio/longhorn-engine', 'longhorn'],
+  ['longhornio/longhorn-manager', 'longhorn'],
+  ['mysql/mysql-server', 'mysql'],
+  ['opensuse/leap', 'opensuse'],
+  ['quay.io/jetstack/cert-manager-acmesolver', 'cert-manager'],
+  ['quay.io/jetstack/cert-manager-cainjector', 'cert-manager'],
+  ['quay.io/jetstack/cert-manager-controller', 'cert-manager'],
+  ['quay.io/jetstack/cert-manager-webhook', 'cert-manager'],
+  ['quay.io/metallb/controller', 'metallb'],
+  ['quay.io/metallb/speaker', 'metallb'],
+  ['sonatype/nexus3', 'nexus'],
   ['gitlab/gitlab-ce', 'gitlab'],
   ['gitlab/gitlab-ee', 'gitlab'],
   ['grafana/grafana-enterprise', 'grafana'],

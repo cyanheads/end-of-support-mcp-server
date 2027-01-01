@@ -158,6 +158,8 @@ export function deviceSystem(index: SnapshotIndex, version: string): HostSystem 
 const ANDROID_LABELS = new Set([
   'oneui',
   'oneuicore',
+  'samsungoneui',
+  'samsungoneuicore',
   'oxygenos',
   'coloros',
   'miui',
@@ -265,7 +267,7 @@ function explainsNumbers(
       (/^\d+(?:\.\d+)?$/.test(token) && /^(?:[kmgt]i?b|mm)$/i.test(words[i + 1] ?? ''))
     )
       continue;
-    if (isSystemDetail(joinText(detail, token))) continue;
+    if (isSystemDetail(token) || isSystemDetail(joinText(detail, token))) continue;
     if (
       releases &&
       host.product.tags.includes('apple') &&

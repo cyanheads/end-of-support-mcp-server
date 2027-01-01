@@ -346,3 +346,102 @@ it('reports the unchecked Debian branch on all product surfaces', async () => {
     expect(response.text).toContain('other');
   }
 });
+
+it.each(['Python 3.8 or later required', 'Python 3.8 or greater required'])(
+  'keeps %s across checks, history and expiry scope',
+  async (product) => {
+    const check = await callTool(checkVersionsTool, { items: [{ product }] });
+    const history = await callTool(getProductTool, { product, include_ended: true, limit: 500 });
+    const list = await callTool(listExpiringTool, { products: [product] });
+    expect(check.data.results[0]?.outcome).toBe('ambiguous_cycle');
+    expect(history.data.cycles?.map((c) => c.name)).toContain('3.9');
+    expect(list.data.scope?.[0]?.cycles).toContain('3.9');
+    for (const reply of [check, history, list]) expect(reply.text).toContain('3.9');
+  },
+);
+
+it('separates consumed prompt and repository columns from unchecked records', async () => {
+  const { data, text } = await callTool(checkVersionsTool, {
+    items: [
+      { product: 'python', version: 'root@host:~# python3 --version\nPython 3.8.10' },
+      {
+        product: 'redis',
+        version:
+          'redis-server | 5:6.0.16-1ubuntu1 | http://archive.ubuntu.com/ubuntu focal/main amd64 Packages',
+      },
+      {
+        product: 'django',
+        version: 'Name: Django\nVersion: 3.2.25\n---\nName: Flask\nVersion: 2.0.1',
+      },
+      { product: 'react', version: '"node_modules/react": { "version": "17.0.2" }' },
+    ],
+  });
+  expect(data.results.map((row) => row.cycle?.name)).toEqual(['3.8', '6.0', '3.2', '17']);
+  expect(data.results[1]?.behind_latest).toBe('unknown');
+  for (const output of [data.notice, text]) {
+    expect(output).toContain('Flask');
+    expect(output).toContain('2.0.1');
+  }
+  expect(data.notice).not.toMatch(/Python|ubuntu|react/);
+  expect(text.match(/### \d\. matched/g)).toHaveLength(4);
+});
+
+it('asks for the version when only a client or another dependency has one', async () => {
+  const { data, text } = await callTool(checkVersionsTool, {
+    items: [
+      { product: 'mongodb', version: 'mongodb@7.3.0' },
+      {
+        product: 'log4j',
+        version:
+          '<dependency><groupId>org.apache.logging.log4j</groupId><artifactId>log4j-core</artifactId></dependency><dependency><groupId>commons-io</groupId><artifactId>commons-io</artifactId><version>2.11.0</version></dependency>',
+      },
+    ],
+  });
+  for (const row of data.results) {
+    expect(row.outcome).toBe('cycle_not_found');
+    expect(row.guidance).toContain('installed version');
+  }
+  expect(text.match(/installed version/g)).toHaveLength(2);
+});
+
+it('reports other packages and independent output under their own names', async () => {
+  const { data, text } = await callTool(checkVersionsTool, {
+    items: [
+      {
+        product: 'react',
+        version:
+          '"node_modules/react": { "version": "18.2.0", "resolved":"file:abc" },\n"node_modules/test": {"version":"16.1.0"}',
+      },
+      { product: 'nodejs', version: 'v12.0.0\n-> v20.1.0\nPython 3.8.5' },
+      { product: 'mysql', version: 'test> db.version()\n8.0.21' },
+    ],
+  });
+  expect(data.results.map((r) => r.cycle?.name)).toEqual(['18', '20', undefined]);
+  for (const result of [data.notice, text]) {
+    expect(result).toContain('node_modules/test');
+    expect(result).toContain('16.1.0');
+    expect(result).toContain('Python 3.8.5');
+  }
+  expect(data.notice).not.toMatch(/React|resolved|file:abc|v12\.0\.0/);
+});
+
+it('consumes the resolution of a standalone lock entry', async () => {
+  const version = '"node_modules/react": {\n "version": "18.2.0",\n "resolved": "file:abc"\n}';
+  const { data, text } = await callTool(checkVersionsTool, {
+    items: [{ product: 'react', version }],
+  });
+  expect(data.results[0]?.cycle?.name).toBe('18');
+  expect(data.notice).toBeUndefined();
+  expect(text).not.toContain('not checked');
+});
+
+it('does not report the tags of a Maven dependency as unchecked products', async () => {
+  const version =
+    '<dependency>\n<groupId>org.apache.logging.log4j</groupId>\n<artifactId>log4j-core</artifactId>\n<version>2.17.1</version>\n</dependency>';
+  const { data, text } = await callTool(checkVersionsTool, {
+    items: [{ product: 'log4j', version }],
+  });
+  expect(data.results[0]?.cycle?.name).toBe('2');
+  expect(data.notice).toBeUndefined();
+  expect(text).not.toContain('not checked');
+});

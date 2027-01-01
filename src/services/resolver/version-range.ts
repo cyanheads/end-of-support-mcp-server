@@ -10,7 +10,8 @@ import { isSameRelease, newestPatch } from './build-number.js';
 import { cyclesOf } from './cycle-hit.js';
 import { nearestCycles, placeCycles, sharesScale } from './cycle-numbers.js';
 import { isPurl, parsePurl } from './identifiers.js';
-import { findLeadingAppleHardwareId } from './list-parts.js';
+import { availablePackage, findLeadingAppleHardwareId } from './list-parts.js';
+import { mavenVersion } from './maven-version.js';
 import { compact, compareNumbers, fold, numericParts, startsWithNumbers } from './normalize.js';
 import {
   JAVA_GROUP_NAMES,
@@ -69,17 +70,17 @@ const SPOKEN_SIGNS: ReadonlyMap<string, string> = new Map([
 const SPOKEN: readonly RegExp[] = [
   `(?= )(?<=(?<before>(?:between |from )?(?<from>${VERSION})))(?: to | through )(?<to>${VERSION})$`,
   `between (?<from>${VERSION}) and (?<to>${VERSION})$`,
-  `(?=[ +])(?<=(?<before>(?<from>${VERSION})))(?:\\+| (?:or|and) (?:above|higher|later|newer|up))(?![\\w.])`,
-  `(?= )(?<=(?<before>(?<to>${VERSION}))) (?:or|and) (?:below|earlier|lower|older)(?!\\w)`,
-  `(?:at least|from|minimum|since) (?<from>${VERSION})`,
-  `(?:at most|up to) (?<to>${VERSION})`,
-  `(?:above|(?:later|newer) than) (?<above>${VERSION})`,
-  `(?:before|below|older than|prior to|under) (?<below>${VERSION})`,
+  `(?=[ +])(?<=(?<before>(?<from>${VERSION})))(?:\\+| (?:or|and) (?:above|greater|higher|later|more|newer|up))(?![\\w.])`,
+  `(?= )(?<=(?<before>(?<to>${VERSION}))) (?:or|and) (?:below|earlier|fewer|less|lower|older)(?!\\w)`,
+  `(?:at least|from|minimum|since|greater than or equal to) (?<from>${VERSION})`,
+  `(?:at most|up to|less than or equal to) (?<to>${VERSION})`,
+  `(?:above|(?:greater|higher|later|more|newer) than) (?<above>${VERSION})`,
+  `(?:before|below|(?:earlier|less|lower|older) than|prior to|under) (?<below>${VERSION})`,
 ].map((pattern) => new RegExp(pattern));
 
 /** Where a range can begin behind a product's name. */
 const BEGINNING =
-  /[<>=~^!≥≤≠]|(?<![\w.])v?\d|(?<!\w)(?:above|at (?:least|most)|before|below|between|from|later than|minimum|newer than|older than|prior to|since|under|up to) v?\d/i;
+  /[<>=~^!≥≤≠]|(?<![\w.])v?\d|(?<!\w)(?:above|at (?:least|most)|before|below|between|from|(?:earlier|greater|higher|later|less|lower|more|newer|older) than(?: or equal to)?|minimum|prior to|since|under|up to) v?\d/i;
 
 /** An entry of a manifest file: `"node": ">=18"`, `Django = ">=3.2"`, `node: '>=14'`. */
 const MANIFEST_ENTRY =
@@ -206,6 +207,16 @@ export function findInRange(
   raw = text,
 ): CycleHit | undefined {
   if (findLeadingAppleHardwareId(raw) || (raw !== text && findLeadingAppleHardwareId(text))) return;
+  const available = availablePackage(raw);
+  if (available) {
+    if (
+      !product.terms.names.includes(compact(available.name)) &&
+      !productPackages(product).has(available.name)
+    )
+      return UNREADABLE;
+    const hit = read(available.version);
+    return hit.kind === 'matched' ? { ...hit, isRange: true } : hit;
+  }
   const manifest = readManifestRange(product, raw);
   if (manifest === null) return UNREADABLE;
   if (manifest && EXACT_VERSION.test(manifest)) {
@@ -216,7 +227,10 @@ export function findInRange(
   const own = plain(source, product.terms.nameWords);
   const range = readAlternatives(own) ?? readDashedRange(product, own);
   if (!range || product.cycles.some(({ name }) => name === text)) {
-    return !range && isUnparsedComparison(source, raw) ? UNREADABLE : undefined;
+    return !range &&
+      (isUnparsedComparison(source, raw) || (!product.hasModels && COMPARISON.test(own)))
+      ? UNREADABLE
+      : undefined;
   }
 
   const allowed = new Set<Cycle>();
@@ -399,7 +413,8 @@ function hasGemPackage(product: Product, gemName: string): boolean {
 
 interface ManifestEntry {
   readonly key: string;
-  readonly nested: boolean;
+  /** Undefined at top level, empty for an object without a node_modules package name. */
+  readonly parent: string | undefined;
   readonly value: string;
 }
 
@@ -408,19 +423,8 @@ interface ManifestEntry {
  * names `product` (or is a lone generic version key). A key naming another product is never cut.
  */
 function readManifestRange(product: Product, text: string): string | null | undefined {
-  if (/<version>/i.test(text)) {
-    const group = /<groupId>\s*([\w.-]+)\s*<\/groupId>/i.exec(text)?.[1];
-    const artifact = /<artifactId>\s*([\w.-]+)\s*<\/artifactId>/i.exec(text)?.[1];
-    if (
-      (group || artifact) &&
-      (!group || !artifact || !productPackages(product).has(`${group}/${artifact}`.toLowerCase()))
-    )
-      return null;
-    const exact = /<version>([^<]*)<\/version>/i.exec(text)?.[1]?.trim();
-    return exact && EXACT_VERSION.test(exact) && text.match(/<version>/gi)?.length === 1
-      ? exact
-      : null;
-  }
+  if (/<(?:version|dependency|groupId|artifactId)\b/i.test(text))
+    return mavenVersion(text, productPackages(product));
   if (/(?:^| )(?:Requires-Python|Name):/i.test(text)) {
     const fields = new Map<string, string>();
     for (const entry of text.split(/ (?=[\w-]+:)/)) {
@@ -434,11 +438,13 @@ function readManifestRange(product: Product, text: string): string | null | unde
     const requires = fields.get('requires-python');
     const name = fields.get('name');
     if (product.name === 'python' && requires) return requires;
-    if (
-      release &&
-      (requires || (name && (product.name === 'python' || product.terms.pypiPackages.length)))
-    ) {
-      if (name && !product.terms.pypiPackages.includes(name.toLowerCase())) return null;
+    if (release && (requires || name)) {
+      if (
+        name &&
+        !product.terms.pypiPackages.includes(name.toLowerCase()) &&
+        (/(?:^| )Metadata-Version:/i.test(text) || !product.terms.names.includes(compact(name)))
+      )
+        return null;
       return release;
     }
   }
@@ -459,6 +465,17 @@ function readManifestRange(product: Product, text: string): string | null | unde
   }
   if (!REQUIREMENT_SEPARATOR.test(text)) return;
   const entries = parseManifestEntries(text);
+  if (text.includes('node_modules/')) {
+    if (!entries) return null;
+    const versions = new Set<string>();
+    for (const { key, parent, value } of entries) {
+      if (!parent || !product.terms.npmPackages.includes(parent)) continue;
+      if (key === 'name' && value !== parent) return null;
+      if (key === 'version') versions.add(value);
+    }
+    const [version] = versions;
+    return versions.size === 1 && version && EXACT_VERSION.test(version) ? version : null;
+  }
   if (!entries) return;
   let own = entries.filter(({ key }) => matchesProductKey(product, key));
   // Mandrel 23.1 targets JDK 21. Its cycles do not use JDK release numbers.
@@ -471,8 +488,15 @@ function readManifestRange(product: Product, text: string): string | null | unde
     return values.size === 1 ? own[0]?.value.replaceAll(/["']/g, '') : null;
   }
   const [only, ...rest] = entries;
-  if (only && rest.length === 0 && !only.nested) {
+  if (only && rest.length === 0 && only.parent === undefined) {
     if (GENERIC_VERSION_KEYS.has(only.key.trim().toLowerCase())) return only.value;
+    if (
+      /^(?:engineVersion|gitVersion|installedVersion|ansible_distribution_version|tag)$/i.test(
+        only.key,
+      ) &&
+      EXACT_VERSION.test(only.value)
+    )
+      return only.value;
   }
   // An explicit package entry or version key owns its exact value. Incidental banner labels do not.
   const packageEntry =
@@ -494,13 +518,28 @@ function readManifestRange(product: Product, text: string): string | null | unde
     : undefined;
 }
 
-/** Single-pass parser for JSON, TOML, YAML, and `setup.py` requirement lines or blocks. */
-function parseManifestEntries(text: string): ManifestEntry[] | undefined {
+/** Preserve each unrelated lockfile record as a whole, including its path and version. */
+export function uncheckedLockEntries(text: string, product: Product): string[] | undefined {
+  if (!text.includes('node_modules/')) return;
+  const rows: string[] = [];
+  let sawPackage = false;
+  const entries = parseManifestEntries(text, (name, row) => {
+    sawPackage = true;
+    if (!product.terms.npmPackages.includes(name)) rows.push(row);
+  });
+  return entries && sawPackage ? rows : undefined;
+}
+
+/** Single-pass parser for JSON, TOML, YAML, and setup.py requirement lines or blocks. */
+function parseManifestEntries(
+  text: string,
+  onPackage?: (name: string, row: string) => void,
+): ManifestEntry[] | undefined {
   const trimmed = text.trim();
   const len = trimmed.length;
   const entries: ManifestEntry[] = [];
+  const parents: { name: string; start: number }[] = [];
   let i = 0;
-  let depth = 0;
   const skipSpace = () => {
     while (i < len) {
       if (/\s/.test(trimmed[i] ?? '')) {
@@ -528,7 +567,8 @@ function parseManifestEntries(text: string): ManifestEntry[] | undefined {
 
   skipSpace();
   while (i < len && trimmed[i] === '{') {
-    if (++depth > MAX_MANIFEST_DEPTH) return;
+    if (parents.length === MAX_MANIFEST_DEPTH) return;
+    parents.push({ name: '', start: i });
     i++;
     skipSpace();
   }
@@ -536,13 +576,15 @@ function parseManifestEntries(text: string): ManifestEntry[] | undefined {
     skipSpace();
     if (i >= len) break;
     if (trimmed[i] === '}') {
-      if (depth === 0) return;
-      depth--;
+      const parent = parents.pop();
+      if (!parent) return;
       i++;
+      if (parent.name) onPackage?.(parent.name, trimmed.slice(parent.start, i));
       skipSpace();
       if (trimmed[i] === ',' || trimmed[i] === ';') i++;
       continue;
     }
+    const keyStart = i;
     let key: string | undefined;
     if (trimmed[i] === '"' || trimmed[i] === "'") {
       key = readQuoted();
@@ -563,7 +605,15 @@ function parseManifestEntries(text: string): ManifestEntry[] | undefined {
     if (i >= len) return;
 
     if (trimmed[i] === '{') {
-      if (++depth > MAX_MANIFEST_DEPTH) return;
+      if (parents.length === MAX_MANIFEST_DEPTH) return;
+      parents.push({
+        name:
+          key
+            .split(/(?:^|\/)node_modules\//)
+            .slice(1)
+            .at(-1) ?? '',
+        start: keyStart,
+      });
       i++;
       continue;
     }
@@ -574,7 +624,7 @@ function parseManifestEntries(text: string): ManifestEntry[] | undefined {
       if (value === undefined) return;
       skipSpace();
       if (trimmed[i] === ',' || trimmed[i] === ';') i++;
-    } else if (depth === 0) {
+    } else if (parents.length === 0) {
       const start = i;
       while (i < len && trimmed[i] !== '\n' && trimmed[i] !== '\r' && trimmed[i] !== '#') i++;
       const rest = trimmed.slice(start, i).trimEnd();
@@ -596,9 +646,9 @@ function parseManifestEntries(text: string): ManifestEntry[] | undefined {
       if (trimmed[i] === ',' || trimmed[i] === ';') i++;
     }
     if (!value) return;
-    entries.push({ key, value, nested: depth > 0 });
+    entries.push({ key, value, parent: parents.at(-1)?.name });
   }
-  return depth === 0 && entries.length > 0 ? entries : undefined;
+  return parents.length === 0 && entries.length > 0 ? entries : undefined;
 }
 
 function productPackages(product: Product): ReadonlySet<string> {
@@ -657,10 +707,8 @@ function plain(text: string, ownWords: ReadonlySet<string> = new Set()): string 
     )
     .replace(/\s+/g, ' ')
     .trim();
-  return SPOKEN.reduce(
-    writeSigns,
-    COMPARISON.test(signed) ? signed.replace(/ required$/, '') : signed,
-  );
+  const spoken = SPOKEN.reduce(writeSigns, signed);
+  return COMPARISON.test(spoken) ? spoken.replace(/ (?:required|needed)$/, '') : spoken;
 }
 
 /** Writes the first place where the words of a pattern stand with signs: `3.8 or later` as `>=3.8`. */

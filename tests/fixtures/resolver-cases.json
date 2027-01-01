@@ -4566,5 +4566,83 @@
   {
     "product": "Python >= 3.8 required",
     "expect": { "outcome": "ambiguous_cycle", "product": "python" }
+  },
+  {
+    "product": "Raspberry Pi 4 running Debian 12 aarch64",
+    "expect": { "outcome": "ambiguous_cycle", "product": "raspberry-pi", "host": "debian 12" }
+  },
+  {
+    "product": "Pixel 6 Android 13 (TQ3A.230805.001)",
+    "expect": { "outcome": "matched", "product": "pixel", "cycle": "6", "host": "android 13" }
+  },
+  {
+    "product": "centos:stream8",
+    "expect": { "outcome": "matched", "product": "centos-stream", "cycle": "8" }
+  },
+  {
+    "product": "PostgreSQL 13 on CentOS 8 Stream",
+    "expect": {
+      "outcome": "matched",
+      "product": "postgresql",
+      "cycle": "13",
+      "host": "centos-stream 8"
+    }
+  },
+  {
+    "product": ".NET 4.8",
+    "expect": { "outcome": "matched", "product": "dotnetfx", "cycle": "4.8" }
+  },
+  {
+    "product": "ros jazzy",
+    "expect": { "outcome": "matched", "product": "ros-2", "cycle": "jazzy" }
+  },
+  {
+    "product": "FROM node:18-alpine AS build",
+    "expect": { "outcome": "matched", "product": "nodejs", "cycle": "18" }
+  },
+  {
+    "product": "Server: Apache/2.4.41 (Ubuntu)",
+    "expect": { "outcome": "matched", "product": "apache-http-server", "cycle": "2.4" }
+  },
+  {
+    "product": "mcr.microsoft.com/openjdk/jdk:17-ubuntu",
+    "expect": { "outcome": "matched", "product": "microsoft-build-of-openjdk", "cycle": "17" }
+  },
+  {
+    "product": "quay.io/jetstack/cert-manager-controller:v1.12.0",
+    "expect": { "outcome": "matched", "product": "cert-manager", "cycle": "1.12" }
+  },
+  {
+    "product": "dependencytrack/frontend:4.8.1",
+    "expect": { "outcome": "matched", "product": "dependency-track", "cycle": "4.8" }
+  },
+  {
+    "product": "Python 3.8 or later required",
+    "expect": { "product": "python", "outcome": "ambiguous_cycle" }
+  },
+  {
+    "product": "log4j",
+    "version": "<dependency><groupId>org.apache.logging.log4j</groupId><artifactId>log4j-core</artifactId><version>2.17.1</version></dependency>",
+    "expect": { "product": "log4j", "outcome": "matched", "cycle": "2" }
+  },
+  {
+    "product": "postgresql",
+    "version": "\"EngineVersion\": \"13.4\"",
+    "expect": { "product": "postgresql", "outcome": "matched", "cycle": "13" }
+  },
+  {
+    "product": "nodejs",
+    "version": "user@host:~$ node -v\nv18.16.0",
+    "expect": { "product": "nodejs", "outcome": "matched", "cycle": "18" }
+  },
+  {
+    "product": "python",
+    "version": "Name: Python\nVersion: 3.8.10",
+    "expect": { "product": "python", "outcome": "matched", "cycle": "3.8" }
+  },
+  {
+    "product": "python",
+    "version": "python3 | 3.8.2-0ubuntu2 | http://archive.ubuntu.com/ubuntu focal/main amd64 Packages",
+    "expect": { "product": "python", "outcome": "matched", "cycle": "3.8" }
   }
 ]

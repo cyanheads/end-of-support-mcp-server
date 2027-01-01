@@ -129,6 +129,8 @@ export interface HostSystem {
 
 interface ResolutionBase {
   readonly host?: HostSystem;
+  /** Inline OS text cut from a device name but unsafe to report as installed. */
+  readonly uncheckedSystem?: string;
 }
 
 interface ProductResolution extends ResolutionBase {

@@ -14,6 +14,13 @@ import { readVendorImage } from './vendor-image.js';
 const REFERENCE =
   /^(?<path>[a-z0-9][a-z0-9._-]*(?::\d+(?=\/))?(?:\/[a-z0-9._-]+)*)(?::(?<tag>\w[\w.-]*))?(?<digest>@sha256:[0-9a-f]+)?$/;
 
+/** A tag, digest or path distinguishes a labeled image from a build-stage name. */
+export function isImageReference(value: string): boolean {
+  if (!/[:/]/.test(value)) return false;
+  const path = REFERENCE.exec(value.toLowerCase())?.groups?.path;
+  return !!path && !looksLikeVersion(path.slice(path.lastIndexOf('/') + 1));
+}
+
 /**
  * Finds the product of an image reference. Returns undefined when the text is not one: a bare word
  * could be any name, and `nginx/1.22.1` is a server banner. `isCertain` skips those checks for text
@@ -38,11 +45,24 @@ export function findImage(
   const repository = segments.join('/');
   const fullPath = host && !DOCKER_HUB_HOSTS.has(host) ? `${host}/${repository}` : repository;
   const source = { kind: 'image', ...(tag && { tag }) } as const;
-  const details = (products: readonly Product[]) => ({
-    phrase: readTag(tag ?? '', products),
-    source,
-    version,
-  });
+  const identify = (products: readonly Product[]) => {
+    if (tag && products.some((p) => p.name === 'centos')) {
+      const stream = /^(?:stream-?(\d*)|(\d+)-?stream)(?:[.-]|$)/.exec(tag);
+      if (stream) {
+        const product = index.byName.get('centos-stream');
+        return toIdentifierHit(index, product ? [product] : [], {
+          phrase: stream[1] ?? stream[2] ?? '',
+          source,
+          version,
+        });
+      }
+    }
+    return toIdentifierHit(index, products, {
+      phrase: readTag(tag ?? '', products),
+      source,
+      version,
+    });
+  };
 
   const base = readVendorImage(fullPath, tag ?? '', version);
   const product = base && index.byName.get(base.product);
@@ -55,7 +75,7 @@ export function findImage(
   }
 
   const registered = findRepository(index, fullPath) ?? findRepository(index, repository);
-  if (registered) return toIdentifierHit(index, registered, details(registered));
+  if (registered) return identify(registered);
 
   const namespaces = segments.slice(0, -1);
   const named = index.names.get(compact(name));
@@ -66,7 +86,7 @@ export function findImage(
       ({ tags, terms }) => terms.names.includes(compact(namespace)) || tags.includes(namespace),
     );
   return namespaces.every(isKnownNamespace)
-    ? toIdentifierHit(index, named, details(named))
+    ? identify(named)
     : { kind: 'none', closest: named.length === 1 ? named : [] };
 }
 

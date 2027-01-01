@@ -156,21 +156,6 @@ function isPipChild(line: string): boolean {
 export function packageRows(text: string): { tree: string; others: string } | undefined {
   if (!/[\r\n]/.test(text)) return;
   const lines = text.trim().split(/[\r\n]+/);
-  // Keep line boundaries for package fields. Later inventory rows cannot extend their values.
-  if (/^(?:Metadata-Version|Version|Name|Requires-Python):/i.test(lines[0] ?? '')) {
-    const metadata: string[] = [];
-    const others: string[] = [];
-    for (const line of lines) {
-      if (/^(?:Metadata-Version|Version|Name|Requires-Python):/i.test(line.trimStart()))
-        metadata.push(line);
-      else others.push(line);
-    }
-    if (
-      metadata.some((line) => /^(?:Name|Requires-Python):/i.test(line.trimStart())) &&
-      metadata.some((line) => /^Version:/i.test(line.trimStart()))
-    )
-      return { tree: metadata.join(' '), others: others.join('\n') };
-  }
   if ((text.includes('@') && text.includes(':')) || text.includes('specifier:')) {
     const locks = lockStanzas(lines);
     if (locks) return locks;

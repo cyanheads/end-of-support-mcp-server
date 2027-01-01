@@ -1,6 +1,5 @@
 /**
- * @fileoverview Vendors' own base images, whose path says part of the version: Red Hat's `ubi9` and the
- * language of an AWS Lambda runtime.
+ * @fileoverview Vendor images whose repository and tag jointly identify a product or release line.
  * @module services/resolver/vendor-image
  */
 
@@ -27,6 +26,21 @@ export function readVendorImage(
   version: string,
 ): VendorImage | undefined {
   const [number = ''] = tag.split('-');
+  if (path === 'mcr.microsoft.com/openjdk/jdk') {
+    const phrase = looksLikeVersion(number) ? number : '';
+    const temurin = /^v?8(?:[.-]|$)/i.test(phrase || version);
+    return { product: temurin ? 'eclipse-temurin' : 'microsoft-build-of-openjdk', phrase, version };
+  }
+  if (path === 'dependencytrack/frontend') {
+    // Only the major and minor track the API server, starting at 4.2.
+    const line = /^v?(\d+)\.(\d+)(?:\.|$)/i.exec(number || version);
+    if (!line || Number(line[1]) < 4 || (Number(line[1]) === 4 && Number(line[2]) < 2)) return;
+    return {
+      product: 'dependency-track',
+      phrase: `${line[1]}.${line[2]}`,
+      version: number ? version.replace(/^v?(\d+\.\d+)\.\d+$/i, '$1') : '',
+    };
+  }
   const major = RED_HAT.exec(path)?.groups?.major;
   if (major) {
     const isOfMajor = number === major || number.startsWith(`${major}.`);

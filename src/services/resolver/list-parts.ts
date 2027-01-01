@@ -61,8 +61,29 @@ const DEBIAN_PRODUCTS: ReadonlyMap<string, string> = new Map([
 ]);
 const DEPENDENCY_FIELD =
   /^(?:(?:Pre-)?Depends|Recommends|Suggests|Build-Depends(?:-Arch|-Indep)?):\s*/i;
+
+/** A madison repository row names an available build. Digits alone can also start a package name. */
+export function availablePackage(text: string): { name: string; version: string } | undefined {
+  if (!text.includes('|')) return;
+  const fields = text.split('|');
+  if (fields.length !== 3) return;
+  const [pkg, build, repository] = fields.map((field) => field.trim());
+  if (
+    !pkg ||
+    !build ||
+    !repository ||
+    !/^[\w.+-]+(?::[\w-]+)?$/.test(pkg) ||
+    !/^(?:[a-z][\w+.-]*:|\/)\S* .+\b(?:Packages|Sources)$/i.test(repository)
+  )
+    return;
+  const name = pkg.split(':', 1)[0]?.toLowerCase();
+  const version = /^(?:\d+:)?(\d+(?:\.\d+)*)(?:[+~-][\w.+~-]*)?$/.exec(build)?.[1];
+  return name && version ? { name: DEBIAN_PRODUCTS.get(name) ?? name, version } : undefined;
+}
+
 /** No first bound means no range, even when a later alternative has one. */
 function openDependency(value: string, field: boolean): string | undefined {
+  if (availablePackage(value)) return;
   const head = /^([\w.-]+)(?::[\w-]+)?[ \t]*(?=[|,]|$)/.exec(value);
   if (!head?.[1]) return;
   const name = head[1].toLowerCase();
@@ -177,8 +198,11 @@ function firstStandaloneBlock(text: string): string | undefined {
 export function firstRequirement(input: string): string {
   // NFKD followed by mark removal turns ≠ into =. Keep the original for notices.
   const raw = stripHclComments(input.includes('≠') ? input.replaceAll('≠', '!=') : input).trim();
-  const text = raw.replace(DEPENDENCY_FIELD, '');
-  const open = openDependency(text, raw !== text);
+  const field = raw.replace(DEPENDENCY_FIELD, '');
+  const text = field
+    .replace(/^requires? +(?=\S)/i, '')
+    .replace(/^python3 +(?=[<>=≥≤≠]|\d)/i, 'python ');
+  const open = openDependency(text, raw !== field);
   if (open) return open;
   const block = firstStandaloneBlock(text);
   if (block !== undefined) return block;
@@ -236,6 +260,7 @@ const BRACKETS: ReadonlyMap<string, string> = new Map([
  * (`Mac14,2`, `iPhone11,2`) stay joined.
  */
 export function splitList(text: string): ListPart[] {
+  if (availablePackage(text)) return [{ text }];
   const [listed = ''] = withoutMarkers(stripHclComments(text)).split(LEGAL_TEXT, 1);
   const lines = listed
     .replace(/[^\S\n\r]+/g, ' ')

@@ -10,14 +10,15 @@ import { isSameRelease } from './build-number.js';
 import { cyclesOf } from './cycle-hit.js';
 import { findCycle } from './find-cycle.js';
 import { isIdentifier, splitIdentifiers } from './identifiers.js';
+import { inventoryRows } from './inventory-rows.js';
 import { isKnownText, isSystemDetail } from './known-words.js';
 import { splitList } from './list-parts.js';
 import { words } from './normalize.js';
 import { isOsRelease } from './os-release.js';
-import { packageRows } from './package-tree.js';
 import { resolve } from './resolve.js';
 import { DEVICE_ATTRIBUTES, MODEL_NOISE, NETWORK_WORDS } from './resolver-tables.js';
 import type { Resolution } from './resolver-types.js';
+import { uncheckedLockEntries } from './version-range.js';
 
 /** A version and nothing else: `22.04 LTS`, `v3.2`. */
 const VERSION = /^v?\d+(?:\.(?:\d+|x))*[a-z]?(?: (?:lts|r2|sp\d))*$/i;
@@ -177,10 +178,15 @@ interface Entry {
 
 /**
  * The parts of a list, as written, that `found` says nothing about. A version that stands alone gets
- * the name of the product it belongs to.
+ * the name of the product it belongs to. Only inventory checks report installed systems.
  */
-export function findOthers(index: SnapshotIndex, text: string, found: Resolution): string[] {
-  return listOthers(index, text, found, false);
+export function findOthers(
+  index: SnapshotIndex,
+  text: string,
+  found: Resolution,
+  source: 'product' | 'inventory' = 'product',
+): string[] {
+  return listOthers(index, text, found, source);
 }
 
 /**
@@ -192,19 +198,27 @@ export function findOthersInVersion(
   version: string,
   found: Resolution,
 ): string[] {
-  return listOthers(index, version, found, true);
+  return listOthers(index, version, found, 'version');
 }
 
 function listOthers(
   index: SnapshotIndex,
   text: string,
   found: Resolution,
-  isVersion: boolean,
+  source: 'product' | 'inventory' | 'version',
 ): string[] {
+  const isVersion = source === 'version';
   const trimmed = text.trim();
   if (isIdentifier(trimmed)) return [...new Set(splitIdentifiers(trimmed).slice(1))];
   if (isOsRelease(trimmed)) return [];
-  const rows = isVersion ? packageRows(trimmed) : undefined;
+  if (isVersion && 'product' in found) {
+    const locks = uncheckedLockEntries(trimmed, found.product);
+    if (locks) return locks;
+  }
+  const rows = isVersion
+    ? inventoryRows(trimmed, index, 'product' in found ? found.product.name : undefined)
+    : undefined;
+  if (rows?.unchecked) return rows.unchecked;
   if (rows?.others === '') return [];
 
   const answer = toEntry(found);
@@ -237,6 +251,8 @@ function listOthers(
     parts.shift();
     before = first;
   }
+  // Unchecked OS text can have a second version after a comma, just like any other list entry.
+  if (source === 'inventory' && found.uncheckedSystem) others.push(found.uncheckedSystem);
   for (const { link, newline, text: written, debianAlternative } of parts) {
     if (newline) inGemLine = false;
     const front = before;

@@ -50,7 +50,9 @@ export function findCycleIn(
   // The signs of a range are lost on every later rule, which would read one of its ends.
   const allowed = findInRange(product, text, (one) => findCycle(index, product, one), version.text);
   if (allowed)
-    return allowed.kind === 'none' && allowed.unreadableRequirement
+    return allowed.kind === 'none' &&
+      allowed.unreadableRequirement &&
+      !version.text.includes('node_modules/')
       ? orOtherProduct(index, product, readable, allowed)
       : allowed;
   if (product.hasModels)
@@ -141,9 +143,14 @@ function findInstalledCycles(
   const scanned = scanPackages(product, version.text);
   if (!scanned) return;
   if (scanned.kind === 'standalone') {
-    if (scanned.matched) return findCycle(index, product, scanned.version);
+    if (scanned.matched) {
+      const hit = findCycle(index, product, scanned.version);
+      return scanned.formula && hit.kind === 'matched' ? { ...hit, isRange: true } : hit;
+    }
     const [other, ...extra] = index.purl.get(`pkg:npm/${scanned.pkg}`) ?? [];
-    return elsewhere(other && extra.length === 0 && other !== product ? other : undefined);
+    return other && extra.length === 0 && other !== product
+      ? elsewhere(other)
+      : { kind: 'none', nearest: [], unreadableRequirement: true };
   }
   return combineInstalls(product, scanned.versions, (value) => findCycle(index, product, value));
 }

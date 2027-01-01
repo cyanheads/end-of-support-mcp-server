@@ -17,12 +17,18 @@ import {
 
 /** Android build IDs (including pre-Oreo IDs) and Windows KB references as whole details. */
 const UPDATE_ID =
-  /^(?:build(?: id)?:? (?:[a-z][a-z\d]{3}\.\d{6}\.\d{3}(?:\.[a-z]\d)?|[a-z][a-z\d][a-z]\d{2}[a-z]?)|update:? kb[ #-]?\d+)$/i;
+  /^(?:(?:build(?: id| number)?:? )?[a-z][a-z\d]{3}\.\d{6}\.\d{3}(?:\.[a-z]\d)?|build(?: id| number)?:? [a-z][a-z\d][a-z]\d{2}[a-z]?|(?:update:? )?kb[ #-]?\d+)$/i;
+
+const ARCHITECTURE =
+  /^(?:x64|x86(?:_64)?|amd64|aarch64|arm64(?:-v8a)?|armeabi(?:-v7a)?|armv[678]l?|i[3-6]86|ppc64le|s390x|riscv64)$/i;
 
 /** Whole build and API details can qualify a device OS without starting another inventory entry. */
 export function isSystemDetail(text: string): boolean {
   return (
-    UPDATE_ID.test(text) || /^(?:android )?(?:api|sdk)(?: level| version)?:? ?\d+$/i.test(text)
+    UPDATE_ID.test(text) ||
+    ARCHITECTURE.test(text) ||
+    /^samsung one ui(?: core)? \d+(?:\.\d+)*$/i.test(text) ||
+    /^(?:android )?(?:api|sdk)(?: level| version)?:? ?\d+$/i.test(text)
   );
 }
 

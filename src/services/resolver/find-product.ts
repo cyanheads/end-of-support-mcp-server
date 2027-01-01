@@ -108,7 +108,7 @@ export function findProduct(index: SnapshotIndex, text: string, version: string)
   if (listed) return listed;
   // The rules for phrases take the text apart at the signs that make a range of it.
   const ranged =
-    version === '' || /[<>~^≥≤≠]|!=/.test(text)
+    version === '' || /[<>~^≥≤≠+]|!=|\b(?:or|and|at least|at most)\b/i.test(text)
       ? splitRange(text, findNameEnd(index, text))
       : undefined;
   if (ranged && version === '') return findProduct(index, ranged.name, ranged.range);
@@ -436,7 +436,7 @@ function splitPieces(index: SnapshotIndex, text: string): string[] {
       if (numbered?.name && numbered.rest && isName(numbered.name)) {
         return [numbered.name, numbered.rest];
       }
-      const joined = /^(?<name>[a-z]{2,})(?<rest>\d.*)$/i.exec(piece)?.groups;
+      const joined = /^(?<name>\.?[a-z]{2,})(?<rest>\d.*)$/i.exec(piece)?.groups;
       if (!joined?.name || !joined.rest || isName(piece)) return [piece];
       const isJoined = isName(joined.name) || isYearName(joined.name, joined.rest);
       return isJoined ? [joined.name, joined.rest] : [piece];

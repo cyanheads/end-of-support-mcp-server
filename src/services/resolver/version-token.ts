@@ -21,6 +21,7 @@ type PackageScan =
   | { readonly kind: 'tree'; readonly versions: readonly string[] }
   | {
       readonly kind: 'standalone';
+      readonly formula: boolean;
       readonly matched: boolean;
       readonly pkg: string;
       readonly version: string;
@@ -28,6 +29,21 @@ type PackageScan =
 
 const STANDALONE_NPM_SPEC = /^(?<pkg>(?:@[a-z0-9._-]+\/)?[a-z0-9._-]+)@(?<ver>v?\d\S*)$/i;
 const HOMEBREW_VERSION = /^\d+(?:\.\d+)?$/;
+/** These npm clients share the name of the server whose version they cannot establish. */
+const NPM_CLIENTS = new Set([
+  'mongodb',
+  'redis',
+  'couchbase',
+  'gitlab',
+  'consul',
+  'elasticsearch',
+  'mysql',
+  'postgres',
+]);
+const FORMULAS = new Map([
+  ['mongodb-community', 'mongodb'],
+  ['mysql-client', 'mysql'],
+]);
 const NPM_LIST_FLAGS: ReadonlySet<string> = new Set(['deduped', 'extraneous', 'overridden']);
 
 /** Package ownership takes precedence over a number in the project header or another entry. */
@@ -50,6 +66,7 @@ export function scanPackages(product: Product, text: string): PackageScan | unde
   const pkg = spec.pkg.toLowerCase();
   if (
     product.terms.npmPackages.length === 0 &&
+    !NPM_CLIENTS.has(pkg) &&
     !pkg.startsWith('@') &&
     product.terms.names.includes(compact(pkg))
   )
@@ -58,9 +75,10 @@ export function scanPackages(product: Product, text: string): PackageScan | unde
     rest.length === 0 &&
     !pkg.startsWith('@') &&
     HOMEBREW_VERSION.test(spec.ver) &&
-    product.terms.names.includes(compact(pkg));
+    (product.terms.names.includes(compact(pkg)) || FORMULAS.get(pkg) === product.name);
   return {
     kind: 'standalone',
+    formula: isHomebrewSlot && !product.terms.npmPackages.includes(pkg),
     pkg,
     version: spec.ver,
     matched: product.terms.npmPackages.includes(pkg) || isHomebrewSlot,
