@@ -32,7 +32,7 @@ Tailor suggestions to what's actually missing or stale — don't recite the full
 
 - **Logic throws, framework catches.** Tool handlers are pure — throw on failure, no `try/catch`. Plain `Error` is fine; the framework catches, classifies, and formats. Use error factories (`notFound()`, `validationError()`, etc.) when the error code matters.
 - **Use `ctx.log`** for request-scoped logging. No `console` calls.
-- **Keep nothing per caller.** The catalog is one in-memory snapshot shared by every call, so no handler uses `ctx.state` or `ctx.requestInput`, and `sessionMode` stays `'stateless'`.
+- **Keep nothing per caller.** The catalog and policy pages are shared in memory, so no handler uses `ctx.state` or `ctx.requestInput`, and `sessionMode` stays `'stateless'`.
 - **Secrets in env vars only** — never hardcoded.
 - **Cut noise.** Add only what earns its place: no speculative generality, no guards for states the framework already prevents (Zod-validated params, classified errors), no abstraction until a third caller proves it, no option nothing sets.
 - **Close the loop on issues.** When implementing work tracked by a GitHub issue, comment on the issue with what landed and close it. Do both — a comment without a close leaves stale issues open; a close without a comment leaves no record of what shipped. The comment is for future readers — state the concrete changes, not the conversation that produced them.
@@ -53,11 +53,11 @@ Five read-only tools over the [endoflife.date](https://endoflife.date) catalog. 
 
 | Service | Role |
 |:--------|:-----|
-| `services/snapshot` | Loads, validates, indexes, and refreshes the catalog. The only network code |
+| `services/snapshot` | Loads and indexes the catalog. Refreshes product policy pages independently. The only network code |
 | `services/resolver` | Text to product and release cycle. Pure |
 | `services/lifecycle` | Status, `behind_latest`, `move_to`, related records, notes. Pure |
 
-The pure modules take the index and a `checkedOn` date (`YYYY-MM-DD`) and never read a clock. A wrong match is worse than a miss: loosening a resolver rule needs a case in `tests/fixtures/resolver-cases.json` for what it lets in.
+The pure modules take the index and a `checkedOn` date (`YYYY-MM-DD`) and never read a clock. A wrong match is worse than a miss: loosening a resolver rule needs a case in `tests/fixtures/resolver-cases.json` for what it lets in. Tightening one needs cases for what it must still read: run pasted text no issue mentions (shell prompts, lockfiles, inventory rows) through the last release and the tree, and keep every correct answer.
 
 ---
 
@@ -141,10 +141,11 @@ await createApp({
   usageReporting: { endpoint: 'https://telemetry.cyanheads.com/v1/reports' },
   setup() {
     getServerConfig();
-    initSnapshotService().start(); // does not await the first load
+    initSnapshotService().start();
+    initPolicyService().start();
   },
   async teardown() {
-    await getSnapshotService().stop();
+    await Promise.all([getSnapshotService().stop(), getPolicyService().stop()]);
   },
 });
 ```
@@ -204,7 +205,7 @@ src/
   config/
     server-config.ts                    # LIFECYCLE_CLAMP_LIMITS
   services/
-    snapshot/                           # load, validate, index, refresh
+    snapshot/                           # independent catalog and policy loads
     resolver/                           # text to product and cycle
     lifecycle/                          # status, dates, related records, notes
   mcp-server/

@@ -36,7 +36,7 @@ End-of-support dates for phones, operating systems, databases, cloud services, a
 | Tool | Description |
 |:---|:---|
 | `lifecycle_check_versions` | Check whether up to 500 devices, systems, or packages are still supported, until when, and what to move to |
-| `lifecycle_get_product` | Get one product's releases or models, with support status, dates, and latest patch |
+| `lifecycle_get_product` | Get one product’s support policy text, releases or models, dates and latest patch |
 | `lifecycle_search_products` | Find products by words, category, tag, CPE, or purl |
 | `lifecycle_list_expiring` | List what loses support in a period, across the catalog or only the products and versions you run |
 | `lifecycle_list_reference` | Look up what a status means, where to find a version number, and what the catalog covers |
@@ -72,7 +72,7 @@ About 490 products, with more than 9,000 releases and models between them. Some 
 - Not in the catalog: Huawei and Xiaomi phones, Chromebooks, Synology, most home routers, Gemini models, and most libraries. `product_not_found` means support is unknown, not that it has ended
 - Laptops and desktops are checked by operating system, not by model. Microsoft Surface is the exception
 - The dates are the endoflife.date contributors' reading of vendor pages. The vendor's own policy, linked for most products, is the authority
-- Support dates only: a supported release can still have open vulnerabilities
+- Check vulnerabilities separately. Even a supported release can have open vulnerabilities
 
 ## Capability reference
 
@@ -80,12 +80,14 @@ About 490 products, with more than 9,000 releases and models between them. Some 
 
 - Send 1–500 `items` per check. Each takes a `product` (up to 300 characters) and an optional `version` (up to 1,000), such as a build, codename, version command output, dependency tree, or Yarn or pnpm lock entry
 - By default the server validates up to 5,000 entries and checks the first 500 in order, including repeats. Only checked items contribute to results and counts. If `not_checked` appears, resend its `count` items starting at zero-based `from_index`, in batches of 500
+- You can paste a single line such as `FROM node:18-alpine AS build`, `image: postgres:13` or `X-Powered-By: PHP/7.4.3` into `product`. Send command output, `Name` and `Version` records or a Maven dependency in `version` alongside the product name
 - `outcome` is `matched`, `ambiguous_cycle`, `version_needed`, `cycle_not_found`, `ambiguous_product`, or `product_not_found`. A miss is a result with `guidance`, not an error
 - `status` is `supported`, `maintenance` (usually security fixes only), `extended_only` (what remains usually has to be bought), or `ended`
 - A match also has the end date of each support phase, the `latest` patch with `behind_latest`, and `move_to` where there is a release to upgrade to
 - When several releases fit, `candidates` lists up to 20, and `standard_support` is set if they all agree. A range such as `>=18` describes allowed releases. Use the locked or installed version for a patch comparison. Prerelease image tags give `behind_latest: unknown`
 - `related` names the Linux distribution, base image, or host system in the text, and the newest system an iPhone, iPad, or Apple Watch runs. `iPhone iOS 17` identifies the OS but still needs a model
 - `related[].extended` gives the related release’s extended phase when offered. Read `note` and the notes linked by `note_ids` for eligibility. A date alone says nothing about enrollment
+- Rocky Linux, AlmaLinux, Oracle Linux and RHEL dates cover major releases. Read the product note before relying on fixes for a pinned minor release
 - Send one product per item. In `PostgreSQL 14, Redis 6` only the first is checked, and `notice` names the rest
 - A phone, an image, and a build number in one call: `{ "items": [{ "product": "Galaxy S21" }, { "product": "node:20-alpine" }, { "product": "SQL Server", "version": "15.0.4335.1" }] }`
 
@@ -98,6 +100,7 @@ About 490 products, with more than 9,000 releases and models between them. Some 
 - Ended releases are hidden by default except for a specific match or when all releases named in `product` have ended. For the full history use the bare product name, `include_ended: true`, no `cycle_filter`, and `offset: 0`. Follow `next_offset`
 - 25 releases per page by default, `limit` up to 500
 - `outcome` is `found`, `ambiguous_product`, or `product_not_found`. A found product comes with `cycle_counts` by status, the vendor's `release_policy_url`, and `calendar_url`, an iCalendar feed of its end dates
+- `product.policy_text` contains the contributor-written explanation from the product page. Check `notice` for stale or missing text. The field is `null` until a copy is available. The vendor’s policy decides eligibility
 - Galaxy S24 models: `{ "product": "Samsung Mobile", "cycle_filter": "s24" }`
 
 ---
@@ -127,6 +130,7 @@ About 490 products, with more than 9,000 releases and models between them. Some 
 
 - One `topic` per call: `status`, `matching`, `find_version`, `product_notes`, `categories`, `tags`, `identifiers`, `coverage`, or `data`
 - `find_version` says where to read a version or model on each system, `coverage` lists the device brands, AI models, and known gaps, and `data` reports how fresh the catalog is
+- For known gaps such as a Chromebook or Synology DSM, the lookup tools point to the maker’s page. For Gemini, choose the Gemini API or Google Cloud link according to where the model runs
 
 ## Features
 
@@ -174,7 +178,7 @@ For other clients, add this to the MCP config file:
 }
 ```
 
-The server downloads the catalog from `endoflife.date` when it starts, so it needs outbound HTTPS. For Docker or a source build, see [Running the server](#running-the-server).
+Allow outbound HTTPS to `endoflife.date` for the catalog and `codeload.github.com` for the optional policy text. Both load at startup and refresh daily. Catalog lookups work while the policy archive is unavailable. For Docker or a source build, see [Running the server](#running-the-server).
 
 ## Configuration
 
@@ -242,9 +246,9 @@ The image defaults to HTTP transport, stateless session mode, and logs to `/var/
 
 | Directory | Purpose |
 |:---|:---|
-| `src/index.ts` | `createApp()` entry point: registers the five tools and starts the catalog load. |
+| `src/index.ts` | Registers the five tools and starts both background loads. |
 | `src/mcp-server/tools` | Tool definitions (`*.tool.ts`) and their shared schemas and rendering. |
-| `src/services/snapshot` | Loads, validates, indexes, and refreshes the endoflife.date catalog. The only code that calls it. |
+| `src/services/snapshot` | Loads, validates and refreshes the catalog and product policies independently. |
 | `src/services/resolver` | Turns text into a product and a release. |
 | `src/services/lifecycle` | Status, dates, upgrade targets, related systems, and notes. |
 | `src/config` | Server-specific environment variable parsing and validation with Zod. |
@@ -271,7 +275,7 @@ bun run test
 
 ## Data and credit
 
-Every product, release, date, and identifier comes from [endoflife.date](https://endoflife.date) ([source](https://github.com/endoflife-date/endoflife.date)), MIT, Copyright 2020 endoflife.date contributors. See [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md).
+The catalog and policy text come from [endoflife.date](https://endoflife.date) ([source](https://github.com/endoflife-date/endoflife.date)), MIT, Copyright 2020 endoflife.date contributors. See [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md).
 
 ## License
 

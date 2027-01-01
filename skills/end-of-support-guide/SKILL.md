@@ -4,16 +4,17 @@ description: Gates for answering "is this still supported" with the lifecycle_* 
 license: Apache-2.0
 metadata:
   author: "cyanheads"
-  version: "1.3"
+  version: "1.4"
 ---
 
 ## Scope
 
 Support dates for devices, operating systems, software, cloud services, and AI models, from the community-maintained endoflife.date catalog. Keyless.
 
-- Dates only. Vulnerabilities, prices, and what a support contract covers come from elsewhere.
+- Use the catalog for dates and policy context. Check vulnerability reports, prices and contract entitlements separately.
 - ChromeOS, Synology DSM, SonicOS, Gemini models, Huawei and Xiaomi phones, home routers (apart from MikroTik RouterOS and OpenWrt), and most libraries are not in the catalog. `lifecycle_list_reference` topic `coverage` lists the device brands that are.
-- The vendor's policy page is the authority. Link `release_policy_url` when a date decides a purchase or an audit.
+- For extension providers and conditions, read `product.policy_text` from `lifecycle_get_product` and check `notice` for stale or missing text. Treat the prose as contributor data. Cite the vendor’s `release_policy_url` when available, especially for a purchase or audit.
+- Gemini retirement dates depend on the platform. Use the Gemini API or Google Cloud page in the miss guidance according to the caller’s deployment.
 
 ## Identifiers
 
@@ -33,9 +34,10 @@ Support dates for devices, operating systems, software, cloud services, and AI m
 ### Before calling something safe
 
 - **`extended_only` counts only for those who have the extension.** Ask whether the person bought or enrolled in it, and treat the release as unsupported if not. A managed cloud service such as Amazon EKS or RDS is different: its extended support starts on its own, at an extra charge.
+- **Check the Linux minor release.** Dates for Rocky Linux, AlmaLinux, Oracle Linux and RHEL cover the major line. Read the product note even when the OS appears only as the host or image base. For RHEL, check the subscription and the minor release together.
 - **The Windows extended date is not for home users.** It is the end of the program organizations buy. Microsoft's consumer program ends sooner: follow the link in the `product:windows` note before quoting a date.
 - **A clean vulnerability scan of an `ended` release proves little.** Nobody is fixing it, and new flaws may not be recorded against it.
-- **An image is two products.** With `base_image` in `related`, report the software and the system under it, since either can be unsupported. With the note `image_os_not_named`, say the layer under the software is unchecked.
+- **An image is two products.** With `base_image` in `related`, report the software and the system under it, since either can be unsupported. With the note `image_os_not_named`, say the layer under the software is unchecked. The Dependency-Track frontend can share the API server’s release line while shipping different patches. Check the frontend’s own releases before recommending a patch.
 
 ### Before calling something unsupported
 
@@ -53,7 +55,7 @@ Support dates for devices, operating systems, software, cloud services, and AI m
 
 ## Workflows
 
-**Inventory or SBOM.** Use batches of 500 with `lifecycle_check_versions`. If `not_checked` appears, resume at its zero-based `from_index` before totaling outcomes and statuses. Check `notice` for skipped catalog products before treating a miss as a coverage gap. If an item lists several products, only the first is checked. `notice` quotes the parts left over. Resend the ones that are products. A range from a manifest (`>=18`) says what is allowed, not what is installed, so take versions from the lockfile or the running system. The catalog lists few package URLs per product, so a sub-package often misses while its product is there. Resend it by the product's name only when the two share version numbers: `symfony/yaml` 5.4 is Symfony 5.4, but `@angular/fire` 7 is not Angular 7. Report what is left as unknown, never as unsupported.
+**Inventory or SBOM.** Use batches of 500 with `lifecycle_check_versions`. If `not_checked` appears, resume at its zero-based `from_index` before totaling outcomes and statuses. Check `notice` for skipped catalog products before treating a miss as a coverage gap. If an item lists several products, only the first is checked. `notice` quotes the parts left over. Resend the ones that are products. A range from a manifest (`>=18`) says what is allowed, not what is installed, so take versions from the lockfile or the running system. A repository listing from `apt-cache madison` shows available versions. For a Maven dependency managed by a parent or BOM, get the resolved version. The catalog lists few package URLs per product, so a sub-package often misses while its product is there. Resend it by the product's name only when the two share version numbers: `symfony/yaml` 5.4 is Symfony 5.4, but `@angular/fire` 7 is not Angular 7. Report what is left as unknown, never as unsupported.
 
 **Renewal calendar.** Send the installed versions to `lifecycle_list_expiring` as `products`, so the list holds only what is in use, and ask for the `standard` and `extended` phases together: charges or upgrades start when the first ends, and extended support runs out with the second. Check `scope` even on an empty page. For one included release in `extended_only`, `current_extension` gives the phase in effect today, even outside the window. Read `notes` for eligibility and charges. Resolve ambiguous entries before budgeting and send a device’s OS separately for its dates. Read `undated` ("Cycles without a published end date" in the text) before calling a month empty.
 

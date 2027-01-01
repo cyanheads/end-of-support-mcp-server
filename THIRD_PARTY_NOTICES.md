@@ -6,7 +6,7 @@
 
 - **Project:** <https://endoflife.date>
 - **Source:** <https://github.com/endoflife-date/endoflife.date>
-- **Used for:** every product, release, date, label, link, and identifier the tools return. The server downloads the catalog from the project's public API at runtime and keeps it in memory. The repository also holds one unmodified copy as a test fixture.
+- **Used for** product records, release dates, labels, identifiers and the Markdown in `product.policy_text`. The server keeps the API catalog and product pages from the repository in memory. It strips site templates and resolves relative links to endoflife.date. Tests include an unmodified catalog response.
 - **License:** MIT
 
 Copyright 2020 endoflife.date contributors

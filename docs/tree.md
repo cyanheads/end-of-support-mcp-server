@@ -1,6 +1,6 @@
 # end-of-support-mcp-server - Directory Structure
 
-Generated on: 2026-12-28 03:03:02
+Generated on: 2027-01-01 04:41:56
 
 ```text
 end-of-support-mcp-server/
@@ -154,6 +154,7 @@ end-of-support-mcp-server/
 │   │           ├── cycle-schemas.ts
 │   │           ├── guidance.ts
 │   │           ├── list-page.ts
+│   │           ├── maker-pages.ts
 │   │           ├── optional-text.ts
 │   │           ├── reference-topics.ts
 │   │           ├── render-lifecycle.ts
@@ -185,15 +186,19 @@ end-of-support-mcp-server/
 │   │   │   ├── find-runtime.ts
 │   │   │   ├── find-service.ts
 │   │   │   ├── identifiers.ts
+│   │   │   ├── inventory-rows.ts
 │   │   │   ├── known-words.ts
 │   │   │   ├── list-parts.ts
 │   │   │   ├── locate-services.ts
+│   │   │   ├── maven-version.ts
 │   │   │   ├── name-keys.ts
 │   │   │   ├── normalize.ts
 │   │   │   ├── os-release.ts
 │   │   │   ├── other-product.ts
 │   │   │   ├── package-tree.ts
+│   │   │   ├── powershell-table.ts
 │   │   │   ├── product-hit.ts
+│   │   │   ├── product-line.ts
 │   │   │   ├── python-marker.ts
 │   │   │   ├── read-cycle.ts
 │   │   │   ├── resolve.ts
@@ -201,6 +206,7 @@ end-of-support-mcp-server/
 │   │   │   ├── resolver-types.ts
 │   │   │   ├── search-catalog.ts
 │   │   │   ├── service-tables.ts
+│   │   │   ├── shared-name.ts
 │   │   │   ├── spelled-text.ts
 │   │   │   ├── suggest-name.ts
 │   │   │   ├── tidy-text.ts
@@ -210,6 +216,8 @@ end-of-support-mcp-server/
 │   │   │   ├── windows-cycles.ts
 │   │   │   └── year-names.ts
 │   │   └── snapshot/
+│   │       ├── policy-archive.ts
+│   │       ├── policy-service.ts
 │   │       ├── snapshot-index.ts
 │   │       ├── snapshot-service.ts
 │   │       ├── snapshot-types.ts
@@ -231,6 +239,8 @@ end-of-support-mcp-server/
 │   │   ├── lifecycle.ts
 │   │   ├── loaded-service.test.ts
 │   │   ├── loaded-service.ts
+│   │   ├── maker-guidance.ts
+│   │   ├── policy-archive.ts
 │   │   ├── rendered-fields.ts
 │   │   ├── resolution.ts
 │   │   ├── scripted-upstream.ts
@@ -255,6 +265,7 @@ end-of-support-mcp-server/
 │   │   │   ├── find-others.test.ts
 │   │   │   ├── hostile-input.test.ts
 │   │   │   ├── installed-version.test.ts
+│   │   │   ├── inventory.test.ts
 │   │   │   ├── normalize.test.ts
 │   │   │   ├── os-release.test.ts
 │   │   │   ├── resolve-cycle.test.ts
@@ -268,6 +279,7 @@ end-of-support-mcp-server/
 │   │   │   ├── version-range.test.ts
 │   │   │   └── windows-cycles.test.ts
 │   │   └── snapshot/
+│   │       ├── policy-service.test.ts
 │   │       ├── snapshot-index.test.ts
 │   │       └── snapshot-service.test.ts
 │   ├── smoke/
@@ -285,9 +297,11 @@ end-of-support-mcp-server/
 │       ├── list-expiring.tool.test.ts
 │       ├── list-reference.tool.test.ts
 │       ├── long-calls.test.ts
+│       ├── minor-support.test.ts
 │       ├── product-identity.test.ts
 │       ├── related-support.test.ts
 │       ├── rendered-text.test.ts
+│       ├── resolver-inputs.test.ts
 │       ├── response-weight.test.ts
 │       ├── search-products.tool.test.ts
 │       └── upstream-text.test.ts
