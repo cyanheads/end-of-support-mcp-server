@@ -226,4 +226,33 @@ describe('no system is reported', () => {
       closest: ['nginx', 'ubuntu'],
     });
   });
+
+  it('pins CentOS Linux host controls', () => {
+    expect(outline('PostgreSQL 13 on CentOS 8')).toMatchObject({
+      outcome: 'matched',
+      product: 'postgresql',
+      cycle: '13',
+      host: 'centos 8',
+    });
+    expect(outline('PostgreSQL 13 on CentOS 7')).toMatchObject({
+      outcome: 'matched',
+      product: 'postgresql',
+      cycle: '13',
+      host: 'centos 7',
+    });
+  });
+
+  it.each([
+    ['PostgreSQL 13 on centos8-stream', 'postgresql', '13', 'centos-stream 8'],
+    ['PostgreSQL 13 on CentOS-8-Stream', 'postgresql', '13', 'centos-stream 8'],
+    ['PostgreSQL 13 on CentOS 8 (Stream)', 'postgresql', '13', 'centos-stream 8'],
+    ['PostgreSQL 13 on centos-stream-9', 'postgresql', '13', 'centos-stream 9'],
+    ['PostgreSQL 13 on centos_stream_8', 'postgresql', '13', 'centos-stream 8'],
+    ['Apache 2.4.6 centos8-stream', 'apache-http-server', '2.4', 'centos-stream 8'],
+    ['PostgreSQL 14 on CentOS 8 Stream.', 'postgresql', '14', 'centos-stream 8'],
+    ['PostgreSQL 14 on CentOS 9 Stream!', 'postgresql', '14', 'centos-stream 9'],
+    ['Apache 2.4.6 CentOS-8-Stream', 'apache-http-server', '2.4', 'centos-stream 8'],
+  ])('reads CentOS Stream host in %s', (text, product, cycle, host) => {
+    expect(outline(text)).toMatchObject({ outcome: 'matched', product, cycle, host });
+  });
 });

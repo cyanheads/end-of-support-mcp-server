@@ -39,7 +39,7 @@ const SPEC_DETAIL =
 
 /** Words of a banner about how a program was built or may be used. */
 const BANNER =
-  /\b(?:arguments|built|compiled|configure[ds]?|disabled|enabled|licensed?|warranty)\b|\bruntime environment\b|\b(?:client|j9|openj9|server) vm\b/i;
+  /\b(?:arguments|built|compiled|configure[ds]?|disabled|enabled|licensed?|warranty)\b|\bruntime environment\b|\b(?:client|j9|openj9|server) vm\b|\bzend (?:engine|opcache)\b/i;
 
 /** A line with a name in front: `Redis: 6`, `Release: 22.04`, `"serverVersion":{...}`. */
 const LINE = /^(?:"(?<quotedKey>[^":\n]{1,40})": ?|(?<plainKey>[^:]{1,40}): )(?<value>.*)$/;
@@ -121,7 +121,9 @@ const FILLER: ReadonlySet<string> = new Set([
   'all',
   'also',
   'any',
+  'before',
   'below',
+  'better',
   'both',
   'co',
   'corp',
@@ -146,11 +148,13 @@ const FILLER: ReadonlySet<string> = new Set([
   'other',
   'others',
   'please',
+  'since',
   'some',
   'thanks',
   'that',
   'this',
   'too',
+  'under',
   'up',
 ]);
 
@@ -201,6 +205,13 @@ export function findOthersInVersion(
   return listOthers(index, version, found, 'version');
 }
 
+function directOthers(text: string, found: Resolution, isVersion: boolean): string[] | undefined {
+  if (isIdentifier(text)) return [...new Set(splitIdentifiers(text).slice(1))];
+  if (isOsRelease(text)) return [];
+  if (isVersion && 'product' in found) return uncheckedLockEntries(text, found.product);
+  return;
+}
+
 function listOthers(
   index: SnapshotIndex,
   text: string,
@@ -209,17 +220,26 @@ function listOthers(
 ): string[] {
   const isVersion = source === 'version';
   const trimmed = text.trim();
-  if (isIdentifier(trimmed)) return [...new Set(splitIdentifiers(trimmed).slice(1))];
-  if (isOsRelease(trimmed)) return [];
-  if (isVersion && 'product' in found) {
-    const locks = uncheckedLockEntries(trimmed, found.product);
-    if (locks) return locks;
-  }
+  const direct = directOthers(trimmed, found, isVersion);
+  if (direct) return direct;
   const rows = isVersion
-    ? inventoryRows(trimmed, index, 'product' in found ? found.product.name : undefined)
+    ? inventoryRows(
+        trimmed,
+        index,
+        'product' in found
+          ? [found.product]
+          : found.outcome === 'ambiguous_product'
+            ? found.candidates.map(({ product }) => product)
+            : undefined,
+      )
     : undefined;
   if (rows?.unchecked) return rows.unchecked;
   if (rows?.others === '') return [];
+  const fullOutput = rows?.fullOutput ? rows.others : undefined;
+  if (fullOutput !== undefined) {
+    const outputDirect = directOthers(fullOutput, found, true);
+    if (outputDirect) return outputDirect;
+  }
 
   const answer = toEntry(found);
   const others: string[] = [];
@@ -233,21 +253,17 @@ function listOthers(
   let about = answer;
   // A miss names the system that the lines describe: `Description: Ubuntu 22.04.3 LTS`.
   const known = new Set(found.outcome === 'product_not_found' ? found.closest : answer.products);
-  // Statements on a REPL prompt line can contain semicolons. Only output lines are inventory.
-  const inventory =
-    isVersion && /^>>> /.test(trimmed)
-      ? trimmed
-          .split(/[\r\n]+/)
-          .filter((line) => !line.trimStart().startsWith('>>> '))
-          .join('\n')
-      : text;
-  const parts = splitList(rows?.others ?? inventory);
+  const contextText = fullOutput ?? trimmed;
+  const parts = splitList(fullOutput ?? (rows ? rows.others : text));
   const first = parts[0]?.text ?? '';
   let inGemLine = isVersion && /^gem\s+["'][\w.-]+["']/i.test(first);
   // `Python version: 3.8` in front of `Django version: 3.2`, and not of a program's `Go version: 1.20`.
   const isTable = /\bversion$/i.test(parseLine(first)?.key ?? '');
   let before = '';
-  if (!rows && !(isVersion && namesOther(index, first, read(first), answer, found))) {
+  if (
+    (!rows || fullOutput !== undefined) &&
+    !(isVersion && namesOther(index, first, read(first), answer, found))
+  ) {
     parts.shift();
     before = first;
   }
@@ -285,7 +301,7 @@ function listOthers(
       continue;
     }
     const line = readLine(written, isTable, known, read);
-    if (!line || isAside(line.value, trimmed)) continue;
+    if (!line || isAside(line.value, contextText)) continue;
     const { quoted, value } = line;
     const other = read(value);
     const isUnknown = other.outcome === 'product_not_found';

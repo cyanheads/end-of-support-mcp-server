@@ -522,8 +522,106 @@ describe('a list in the version field', () => {
     ['Surface Laptop 5', 'Windows 11 Pro 10.0.22631'],
     ['iPhone 12', 'iOS 17.5.1 21F90'],
     ['Galaxy S23', 'Android 13 (One UI 5.1)'],
+    [
+      'java',
+      '$ java --version\nopenjdk 17.0.9 2023-10-17\nOpenJDK Runtime Environment Temurin-17.0.9+9 (build 17.0.9+9)',
+    ],
+    [
+      'java',
+      '$ java --version\nopenjdk 17.0.9 2023-10-17\nOpenJDK 64-Bit Server VM (build 17.0.9+9, mixed mode, sharing)',
+    ],
+    [
+      'php',
+      'user@host:~$ php -v\nPHP 8.1.2 (cli) (built: Jan 2 2022 10:11:12) (NTS)\nCopyright (c) The PHP Group\nZend Engine v4.1.2, Copyright (c) Zend Technologies',
+    ],
+    ['php', 'user@host:~$ php -v\nPHP 8.1.2 (cli) (built: Jan 2 2022)\nZend Engine v4.1.2'],
+    [
+      'macos',
+      'user@mac ~ % sw_vers\nProductName:\t\tmacOS\nProductVersion:\t\t13.4\nBuildVersion:\t\t22F66',
+    ],
+    ['ubuntu', 'user@host:~$ cat /etc/os-release\nNAME="Ubuntu"\nVERSION_ID="20.04"'],
+    ['gradle', '$ gradle -v\n\n-----\nGradle 7.4.2\n-----'],
+    [
+      'kubernetes',
+      'user@host:~$ kubectl version\nClient Version: v1.31.0\nServer Version: v1.28.3',
+    ],
+    [
+      'postgresql',
+      'user@host:~$ psql -c "SELECT version();"\n                                                 version\n----------------------------------------------------------------------------------------------------------\n PostgreSQL 14.12 on x86_64-pc-linux-gnu, compiled by gcc (Debian 12.2.0-14) 12.2.0, 64-bit\n(1 row)',
+    ],
+    ['mariadb', '$ mysql --version\nmysql  Ver 15.1 Distrib 10.6.16-MariaDB'],
+    [
+      'mssqlserver',
+      '1> select @@version\n2> go\nMicrosoft SQL Server 2019 (RTM-CU18) - 15.0.4261.1 (X64)',
+    ],
+    [
+      'log4j',
+      '<groupId>org.apache.logging.log4j</groupId>\n<artifactId>log4j-core</artifactId>\n<version>2.17.1</version>',
+    ],
+    [
+      'log4j',
+      '$ cat pom-snippet.xml\n<groupId>org.apache.logging.log4j</groupId>\n<artifactId>log4j-core</artifactId>\n<version>2.17.1</version>',
+    ],
+    [
+      'react',
+      '{"lockfileVersion":3,"packages":{"":{"name":"app","dependencies":{"react":"^17.0.2"}},"node_modules/react":{"version":"17.0.2"}}}',
+    ],
+    [
+      'react',
+      '$ cat package-lock.json\n{"lockfileVersion":3,"packages":{"":{"name":"app","dependencies":{"react":"^17.0.2"}},"node_modules/react":{"version":"17.0.2"}}}',
+    ],
+    [
+      'react',
+      '{"lockfileVersion":3,"packages":{"":{"name":"app","dependencies":{"react":"^17.0.2"}}}}',
+    ],
+    ['elasticsearch', '$ curl -s localhost:9200\n{"name": "es", "version": {"number": "7.17.9"}}'],
   ])('%s with %j has none', (product, version) => {
     expect(othersInVersion(product, version)).toEqual([]);
+  });
+
+  it.each([
+    ['nodejs', 'user@host:~$ node -v\nv18.16.0\nPython 3.8.10', ['Python 3.8.10']],
+    [
+      'firefox',
+      'Name: Mozilla Firefox (x64 en-US)\nVersion: 115.0.2\n\nName: Redis\nVersion: 7.0.12',
+      ['Name: Redis\nVersion: 7.0.12'],
+    ],
+    [
+      'postgresql',
+      'Name: PostgreSQL 13\nVersion: 13.4\n---\nName: Redis\nVersion: 7.0.12',
+      ['Name: Redis\nVersion: 7.0.12'],
+    ],
+    ['mysql', 'test> db.version()\n8.0.21', ['test> db.version()\n8.0.21']],
+    ['nginx', 'mydb=> SHOW server_version;\n1.22.1', ['mydb=> SHOW server_version;\n1.22.1']],
+    ['nginx', 'mysql> select @@version;\n1.22.1', ['mysql> select @@version;\n1.22.1']],
+    ['python', 'user@host:~$ node -v\nv3.10.0', ['user@host:~$ node -v\nv3.10.0']],
+    [
+      'nodejs',
+      'user@host:~$ python3 --version\n3.10.0',
+      ['user@host:~$ python3 --version\n3.10.0'],
+    ],
+    [
+      'log4j',
+      '<dependency>\n<groupId>org.apache.logging.log4j</groupId>\n<artifactId>log4j-core</artifactId>\n<version>2.17.1</version>\n</dependency>\nRedis 7',
+      ['Redis 7'],
+    ],
+    [
+      'log4j',
+      '<groupId>org.apache.logging.log4j</groupId>\n<artifactId>log4j-core</artifactId>\n<version>2.17.1</version>\nRedis 7',
+      ['Redis 7'],
+    ],
+    [
+      'react',
+      '{"packages":{"node_modules/other":{"version":"18.2.0"},"node_modules/react":{"version":"17.0.2"}}}',
+      ['"node_modules/other":{"version":"18.2.0"}'],
+    ],
+    [
+      'react',
+      '{"lockfileVersion":3,"packages":{"":{"name":"app","dependencies":{"react":"^17.0.2"}},"node_modules/other":{"version":"18.2.0"},"node_modules/react":{"version":"17.0.2"}}}',
+      ['"node_modules/other":{"version":"18.2.0"}'],
+    ],
+  ])('reports exact unchecked items for %s in %j', (product, version, expected) => {
+    expect(othersInVersion(product, version)).toEqual(expected);
   });
 
   it('is what no recorded case has', { timeout: 0 }, () => {
@@ -533,5 +631,59 @@ describe('a list in the version field', () => {
       ({ product, version = '' }) => othersInVersion(product, version).length > 0,
     );
     expect(listed).toEqual([]);
+  });
+
+  it.each([
+    ['Compatible with PHP under 8.3', 'php'],
+    ['Works with Node.js from 18', 'nodejs'],
+  ])('keeps prose wrapper with bare preposition clean in version for %s', (version, product) => {
+    expect(othersInVersion(product, version)).toEqual([]);
+    expect(others(version)).toEqual([]);
+  });
+
+  it('keeps product-omitted preposition wrappers clean in version', () => {
+    expect(othersInVersion('python', 'Compatible with before 3.12')).toEqual([]);
+    expect(othersInVersion('php', 'Works with under 8.3')).toEqual([]);
+  });
+
+  it('extracts Maven XML after prose headings without leaking tags or losing separate products', () => {
+    const xml =
+      '<groupId>org.apache.logging.log4j</groupId>\n<artifactId>log4j-core</artifactId>\n<version>2.17.1</version>';
+    expect(othersInVersion('log4j', `pom.xml:\n${xml}`)).toEqual([]);
+    expect(othersInVersion('log4j', `pom.xml:\n<!-- logging -->\n${xml}`)).toEqual([]);
+    expect(othersInVersion('log4j', `Python 3.11\n${xml}`)).toEqual(['Python 3.11']);
+    expect(othersInVersion('log4j', `Python 3.11\n${xml}\nRedis 7`)).toEqual([
+      'Python 3.11',
+      'Redis 7',
+    ]);
+    expect(othersInVersion('log4j', `pom.xml:\n${xml}\nRedis 7`)).toEqual(['Redis 7']);
+  });
+
+  it('keeps prose requirement comparatives and device OS build/arch details out of unchecked items', () => {
+    for (const text of [
+      'Python 3.8 and better',
+      'Compatible with Python 3.8 or later',
+      'Works with Python 3.8+',
+      'Pixel 8 Android 14; Build/UP1A.231005.007',
+      'Galaxy S21 Android 13, G991BXXU7EWCA',
+      'Surface Pro 9 Windows 11 Pro 23H2, 64-bit',
+      'iPhone 15 iOS 17.5.1, arm64e',
+    ]) {
+      expect(others(text), text).toEqual([]);
+    }
+    for (const [product, version] of [
+      ['Pixel 8', 'Android 14; Build/UP1A.231005.007'],
+      ['Galaxy S21', 'Android 13, G991BXXU7EWCA'],
+      ['Surface Pro 9', 'Windows 11 Pro 23H2, 64-bit'],
+      ['iPhone 15', 'iOS 17.5.1, arm64e'],
+    ] as const) {
+      expect(othersInVersion(product, version), `${product} ${version}`).toEqual([]);
+    }
+    expect(others('Android 14, Build/UP1A.231005.007\nStorage Explorer 1.2')).toEqual([
+      'Storage Explorer 1.2',
+    ]);
+    expect(othersInVersion('Surface Pro 9', 'Windows 11 Pro 23H2, Office 2019')).toEqual([
+      'Office 2019',
+    ]);
   });
 });

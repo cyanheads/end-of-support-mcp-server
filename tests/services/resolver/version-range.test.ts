@@ -772,10 +772,19 @@ describe('ownership of a comparison in pasted text', () => {
   it.each([
     ['python', 'Name: Django\nVersion: 3.2.25'],
     ['redis', '"ioredis": "5.0.0"'],
+    ['redis', '{"ioredis": "5.0.0"}'],
+    ['redis', '"ioredis": "5.0.0-beta.1"'],
     ['redis', 'ioredis@5.0.1'],
     ['redis', '{"dependencies":{"ioredis":"5.0.1"}}'],
+    ['redis', '{"dependencies":{"ioredis":"5.0.0-beta.1"}}'],
+    ['nginx', '"opensslVersion": "1.1.1k"'],
+    ['nginx', 'opensslVersion: 1.1.1'],
     ['mandrel', 'jdkVersion: "23.1"'],
     ['eclipse-temurin', 'javascriptVersion: "17"'],
+    [
+      'react',
+      '{"lockfileVersion":3,"packages":{"":{"name":"app","dependencies":{"react":"^17.0.2"}}}}',
+    ],
   ])('rejects foreign exact version for %s from %j', (product, version) => {
     expect(outline(product, version).outcome).toBe('cycle_not_found');
   });
@@ -920,4 +929,237 @@ describe('ownership of a comparison in pasted text', () => {
   ])('retains the exact patch in %s %j', (product, version, installed) => {
     expect(outline(product, version)).toMatchObject({ outcome: 'matched', installed });
   });
+
+  it('pins pre-change prose ranges, catalog model/minimal names, and FFmpeg codename', () => {
+    for (const [product, version, lower] of [
+      ['python', 'at least Python 3.8', '3.8'],
+      ['python', 'minimum Python 3.8', '3.8'],
+      ['python', 'Requires at least Python 3.8', '3.8'],
+      ['python', 'Requires Python >= 3.8', '3.8'],
+      ['python', 'Python 3.8 or later is required', '3.8'],
+      ['python', 'Python 3.8+ is required', '3.8'],
+    ] as const) {
+      const hit = outline(product, version);
+      expect(hit.outcome, `${product} ${version}`).toBe('ambiguous_cycle');
+      expect(hit.cycles?.at(-1), `${product} ${version}`).toBe(lower);
+    }
+    expect(outline('python', 'up to Python 3.11').cycles?.[0]).toBe('3.11');
+    for (const [product, version, cycle] of [
+      ['python', '3.8.12 (minimum required by plugin is 3.8)', '3.8'],
+      ['python', '3.11.4 (needs upgrade)', '3.11'],
+      ['Ubuntu 22.04 minimal', undefined, '22.04'],
+      ['Oracle Linux 9 minimal', undefined, '9'],
+      ['PostgreSQL 14 supported', undefined, '14'],
+      ['Python 3.12 (supported)', undefined, '3.12'],
+      ['iPhone 12 mini', undefined, '12-mini'],
+      ['iPhone 15 Pro Max', undefined, '15-pro-max'],
+      ['Galaxy J7 Max', undefined, 'galaxy-j7-max'],
+      ['openai-api-models', 'GPT-5.1-Codex-Max', 'gpt-5.1-codex-max'],
+      ['Galaxy S21+', undefined, 'galaxy-s21+-5g'],
+      ['ffmpeg', 'Works with HTML5', '0.6'],
+    ] as const) {
+      expect(outline(product, version), `${product} ${version ?? ''}`).toMatchObject({
+        outcome: 'matched',
+        cycle,
+      });
+    }
+  });
+
+  it.each<[string, string | undefined, string, string]>([
+    ['python', 'This package requires Python 3.8 or later', 'python', '3.8'],
+    ['python', 'Supports Python 3.8 or later', 'python', '3.8'],
+    ['python', 'Supports Python >= 3.8', 'python', '3.8'],
+    ['python', 'This package requires Python >= 3.8', 'python', '3.8'],
+    ['python', 'Minimum version: 3.8', 'python', '3.8'],
+    ['python', 'Minimum: 3.8', 'python', '3.8'],
+    ['python', 'min: 3.8', 'python', '3.8'],
+    ['python', 'min_version: 3.8', 'python', '3.8'],
+    ['python', 'minimum_version: 3.8', 'python', '3.8'],
+    ['python', 'minimum-version: 3.8', 'python', '3.8'],
+    ['python', 'min version: 3.8', 'python', '3.8'],
+    ['python', 'Minimum Python version: 3.8', 'python', '3.8'],
+    ['python', 'Minimum Python: 3.8', 'python', '3.8'],
+    ['python', 'min Python 3.8', 'python', '3.8'],
+    ['python', 'min_python_version: 3.8', 'python', '3.8'],
+    ['python', '3.8 minimum', 'python', '3.8'],
+    ['python', '3.8 min', 'python', '3.8'],
+    ['python', '3.8 minimum required', 'python', '3.8'],
+    ['python', '3.8 or better', 'python', '3.8'],
+    ['python', 'v3.8 or better', 'python', '3.8'],
+    ['python', 'Python 3.8 or better required', 'python', '3.8'],
+    ['python', 'Python 3.8 and better', 'python', '3.8'],
+    ['python', '3.8 or later is supported', 'python', '3.8'],
+    ['python', 'Compatible with Python 3.8 or later', 'python', '3.8'],
+    ['python', 'Works with Python 3.8+', 'python', '3.8'],
+    ['python', 'Tested with Python 3.8 or later', 'python', '3.8'],
+    ['python', 'Must be Python 3.8 or newer', 'python', '3.8'],
+    ['python', '$ cat req.txt\nSupports Python 3.8 or later', 'python', '3.8'],
+    ['nodejs', 'needs Node.js 16 or later', 'nodejs', '16'],
+    ['nodejs', 'Needs Node.js >= 18', 'nodejs', '18'],
+    ['nodejs', 'This app requires Node.js 18+', 'nodejs', '18'],
+    ['Python 3.8 minimum', undefined, 'python', '3.8'],
+    ['Python 3.8 min', undefined, 'python', '3.8'],
+    ['Python 3.8 or better', undefined, 'python', '3.8'],
+    ['Python 3.8 and better', undefined, 'python', '3.8'],
+    ['Python 3.8 or better required', undefined, 'python', '3.8'],
+    ['Python 3.8 minimum required', undefined, 'python', '3.8'],
+    ['Python 3.8 or later is supported', undefined, 'python', '3.8'],
+    ['This package requires Python 3.8 or later', undefined, 'python', '3.8'],
+    ['Supports Python 3.8 or later', undefined, 'python', '3.8'],
+    ['Supports Python >= 3.8', undefined, 'python', '3.8'],
+    ['Supports Python 3.8+', undefined, 'python', '3.8'],
+    ['needs Node.js 16 or later', undefined, 'nodejs', '16'],
+    ['Needs Node.js 16+', undefined, 'nodejs', '16'],
+    ['Compatible with Python 3.8 or later', undefined, 'python', '3.8'],
+    ['Works with Python 3.8+', undefined, 'python', '3.8'],
+    ['Tested with Python 3.8 or later', undefined, 'python', '3.8'],
+    ['Must be Python 3.8 or newer', undefined, 'python', '3.8'],
+    ['This app requires Node.js 18+', undefined, 'nodejs', '18'],
+    ['Python minimum version: 3.8', undefined, 'python', '3.8'],
+    ['Minimum Python version: 3.8', undefined, 'python', '3.8'],
+    ['Minimum Python: 3.8', undefined, 'python', '3.8'],
+    ['min Python 3.8', undefined, 'python', '3.8'],
+    ['minimum Python 3.8', undefined, 'python', '3.8'],
+    ['at least Python 3.8', undefined, 'python', '3.8'],
+  ])('reads spoken lower bound %s %j as a range from %s %s', (product, version, name, lower) => {
+    const found = outline(product, version);
+    expect(found).toMatchObject({ outcome: 'ambiguous_cycle', product: name });
+    expect(found.cycles?.at(-1)).toBe(lower);
+    expect(found.installed).toBeUndefined();
+    expect(resolveText(product, version)).toMatchObject({ isRange: true });
+  });
+
+  it.each<[string, string | undefined, string, string]>([
+    ['python', 'Maximum version: 3.11', 'python', '3.11'],
+    ['python', 'max version: 3.11', 'python', '3.11'],
+    ['python', 'max_version: 3.11', 'python', '3.11'],
+    ['python', 'maximum-version: 3.11', 'python', '3.11'],
+    ['python', 'max Python 3.11', 'python', '3.11'],
+    ['python', 'max_python_version: 3.11', 'python', '3.11'],
+    ['python', '3.11 maximum', 'python', '3.11'],
+    ['python', '3.11 or earlier only', 'python', '3.11'],
+    ['Python 3.11 maximum', undefined, 'python', '3.11'],
+    ['Python 3.11 or earlier only', undefined, 'python', '3.11'],
+    ['up to Python 3.11', undefined, 'python', '3.11'],
+    ['max Python 3.11', undefined, 'python', '3.11'],
+    ['Maximum Python version: 3.11', undefined, 'python', '3.11'],
+  ])('reads spoken upper bound %s %j as a range up to %s %s', (product, version, name, upper) => {
+    const found = outline(product, version);
+    expect(found).toMatchObject({ outcome: 'ambiguous_cycle', product: name });
+    expect(found.cycles?.[0]).toBe(upper);
+    expect(found.installed).toBeUndefined();
+    expect(resolveText(product, version)).toMatchObject({ isRange: true });
+  });
+
+  it.each<[string, string | undefined, string, string, boolean]>([
+    ['python', 'Supports Python before 3.12', 'python', '3.12', false],
+    ['python', 'Supports Python above 3.8', 'python', '3.8', false],
+    ['python', 'Supports Python from 3.8', 'python', '3.8', true],
+    ['python', 'Supports Python since 3.8', 'python', '3.8', true],
+    ['python', 'Supports Python below 3.12', 'python', '3.12', false],
+    ['python', 'Supports Python under 3.12', 'python', '3.12', false],
+    ['python', 'Needs Python above 3.8', 'python', '3.8', false],
+    ['python', 'This package requires Python before 3.12', 'python', '3.12', false],
+    ['python', 'This package supports Python before 3.12', 'python', '3.12', false],
+    ['python', 'This library works with Python from 3.8', 'python', '3.8', true],
+    ['python', 'This package is compatible with Python under 3.12', 'python', '3.12', false],
+    ['nodejs', 'Works with Node.js from 18', 'nodejs', '18', true],
+    ['php', 'Compatible with PHP under 8.3', 'php', '8.3', false],
+    ['Supports Python before 3.12', undefined, 'python', '3.12', false],
+    ['Supports Python above 3.8', undefined, 'python', '3.8', false],
+    ['Supports Python from 3.8', undefined, 'python', '3.8', true],
+    ['Supports Python since 3.8', undefined, 'python', '3.8', true],
+    ['Supports Python below 3.12', undefined, 'python', '3.12', false],
+    ['Supports Python under 3.12', undefined, 'python', '3.12', false],
+    ['Needs Python above 3.8', undefined, 'python', '3.8', false],
+    ['This package requires Python before 3.12', undefined, 'python', '3.12', false],
+    ['This package supports Python before 3.12', undefined, 'python', '3.12', false],
+    ['This library works with Python from 3.8', undefined, 'python', '3.8', true],
+    ['Works with Node.js from 18', undefined, 'nodejs', '18', true],
+    ['Compatible with PHP under 8.3', undefined, 'php', '8.3', false],
+  ])(
+    'reads prose wrapper with bare preposition %s %j as a range',
+    (product, version, name, bound, inclusive) => {
+      const found = outline(product, version);
+      expect(found).toMatchObject({ outcome: 'ambiguous_cycle', product: name });
+      expect(found.installed).toBeUndefined();
+      expect(resolveText(product, version)).toMatchObject({ isRange: true });
+      if (inclusive) expect(found.cycles).toContain(bound);
+      else expect(found.cycles).not.toContain(bound);
+    },
+  );
+
+  it('keeps non-range preposition and model negative controls intact', () => {
+    expect(outline('ffmpeg', 'Works with HTML5')).toMatchObject({
+      outcome: 'matched',
+      cycle: '0.6',
+    });
+    expect(outline('Windows', 'laptop from 2019')).toMatchObject({
+      outcome: 'cycle_not_found',
+      elsewhere: 'windows-server',
+    });
+    expect(outline('openjdk-builds-from-oracle', '21')).toMatchObject({
+      outcome: 'matched',
+      product: 'openjdk-builds-from-oracle',
+      cycle: '21',
+    });
+    expect(outline('iPhone 15 Pro Max')).toMatchObject({
+      outcome: 'matched',
+      product: 'iphone',
+      cycle: '15-pro-max',
+    });
+    expect(outline('openai-api-models', 'GPT-5.1-Codex-Max')).toMatchObject({
+      outcome: 'matched',
+      cycle: 'gpt-5.1-codex-max',
+    });
+    expect(outline('Python 3.8.12 (built with gcc >= 7)')).toMatchObject({
+      outcome: 'matched',
+      product: 'python',
+      cycle: '3.8',
+      installed: '3.8.12',
+    });
+  });
+
+  it('reads prose-wrapped bounded ranges and rejects unparsed wrappers or foreign min keys', () => {
+    for (const [product, version] of [
+      ['python', 'Supports Python 3.8 through 3.11'],
+      ['Supports Python 3.8 through 3.11', undefined],
+    ] as const) {
+      expect(outline(product, version)).toEqual({
+        outcome: 'ambiguous_cycle',
+        product: 'python',
+        cycles: ['3.11', '3.10', '3.9', '3.8'],
+      });
+    }
+    for (const version of [
+      'Only tested in CI with Python 3.8 or later',
+      'Our widget wants Python 3.8 or better',
+      'Legacy harness requires Python >= 3.8',
+      'Python 3.8 or later (recommended)',
+      'min_node_version: 18',
+    ]) {
+      expect(resolveText('python', version), version).toMatchObject({
+        outcome: 'cycle_not_found',
+        unreadableRequirement: true,
+      });
+    }
+  });
+
+  it.each([
+    ['Python 3.8', '3.8.14 or later', '3.8'],
+    ['Python 3.8.14 or later', '3.8', '3.8'],
+    ['Python 3.8', '3.8.14 minimum', '3.8'],
+    ['Python 3.8.14 minimum', '3.8', '3.8'],
+    ['Python minimum 3.8.14', '3.8', '3.8'],
+  ])(
+    'preserves the exact field as installed beside a spoken range: %s | %s',
+    (product, version, installed) => {
+      expect(outline(product, version)).toMatchObject({
+        outcome: 'matched',
+        product: 'python',
+        cycle: '3.8',
+        installed,
+      });
+    },
+  );
 });

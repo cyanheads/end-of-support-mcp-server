@@ -62,10 +62,30 @@ const DEBIAN_PRODUCTS: ReadonlyMap<string, string> = new Map([
 const DEPENDENCY_FIELD =
   /^(?:(?:Pre-)?Depends|Recommends|Suggests|Build-Depends(?:-Arch|-Indep)?):\s*/i;
 
+/** Prose requirement wrappers stripped only when a range or bound follows them. */
+const PROSE_REQUIREMENT =
+  /^(?:this (?:package|app(?:lication)?|library|module|plugin|project|tool) (?:requires?|needs?|supports?|works with|is compatible with)|supports?|needs?|compatible with|works with|tested with|must be)[ \t]+(?=\S)/i;
+
+/** Zero-quantifier bound markers confirming a prose wrapper introduces a requirement, not a codename. */
+const PROSE_BOUND =
+  /(?:[<>=~^!≥≤≠]|\d\+(?![\w.])|\b(?:or|and) (?:above|better|greater|higher|later|more|newer|up|below|earlier|fewer|less|lower|older)\b|\b(?:between|through|at least|at most|up to|prior to|minimum|min|maximum|max)\b|\b(?:greater|higher|later|more|newer|earlier|less|lower|older) than\b|\b(?:from|since|above|before|below|under)[ \t]+v?\d|\d (?:to|-) v?\d)/i;
+
+/** Strips trailing version digits and separators from a package name (`postgresql-13`, `python3.10`). */
+export function withoutPackageVersion(name: string): string {
+  let end = name.length;
+  while (end > 0 && /[\d.-]/.test(name[end - 1] ?? '')) end--;
+  return name.slice(0, end);
+}
+
+/** Maps Debian binary package names (including versioned stems like `mariadb-client-10.6`) to their catalog slug. */
+export function resolveDebianAlias(name: string): string {
+  return DEBIAN_PRODUCTS.get(name) ?? DEBIAN_PRODUCTS.get(withoutPackageVersion(name)) ?? name;
+}
+
 /** A madison repository row names an available build. Digits alone can also start a package name. */
 export function availablePackage(text: string): { name: string; version: string } | undefined {
   if (!text.includes('|')) return;
-  const fields = text.split('|');
+  const fields = text.split('|', 4);
   if (fields.length !== 3) return;
   const [pkg, build, repository] = fields.map((field) => field.trim());
   if (
@@ -78,7 +98,7 @@ export function availablePackage(text: string): { name: string; version: string 
     return;
   const name = pkg.split(':', 1)[0]?.toLowerCase();
   const version = /^(?:\d+:)?(\d+(?:\.\d+)*)(?:[+~-][\w.+~-]*)?$/.exec(build)?.[1];
-  return name && version ? { name: DEBIAN_PRODUCTS.get(name) ?? name, version } : undefined;
+  return name && version ? { name: resolveDebianAlias(name), version } : undefined;
 }
 
 /** No first bound means no range, even when a later alternative has one. */
@@ -199,9 +219,13 @@ export function firstRequirement(input: string): string {
   // NFKD followed by mark removal turns ≠ into =. Keep the original for notices.
   const raw = stripHclComments(input.includes('≠') ? input.replaceAll('≠', '!=') : input).trim();
   const field = raw.replace(DEPENDENCY_FIELD, '');
-  const text = field
-    .replace(/^requires? +(?=\S)/i, '')
-    .replace(/^python3 +(?=[<>=≥≤≠]|\d)/i, 'python ');
+  const unwrapped = field.replace(/^requires? +(?=\S)/i, '');
+  const prose = PROSE_REQUIREMENT.exec(unwrapped);
+  const body =
+    prose && PROSE_BOUND.test(unwrapped.slice(prose[0].length))
+      ? unwrapped.slice(prose[0].length)
+      : unwrapped;
+  const text = body.replace(/^python3 +(?=[<>=≥≤≠]|\d)/i, 'python ');
   const open = openDependency(text, raw !== field);
   if (open) return open;
   const block = firstStandaloneBlock(text);

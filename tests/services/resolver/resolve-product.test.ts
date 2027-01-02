@@ -988,3 +988,93 @@ describe('Apple hardware identifiers', () => {
     });
   });
 });
+
+describe('CentOS Linux and CentOS Stream identity', () => {
+  it('pins CentOS Linux negative controls and image source retention for Stream images', () => {
+    for (const [text, cycle] of [
+      ['centos:7', '7'],
+      ['centos:centos7.9.2009', '7'],
+      ['CentOS Linux release 8.5.2111', '8'],
+      ['CentOS 7 AppStream', '7'],
+      ['CentOS 8 AppStream nodejs:18 module stream', '8'],
+      ['centos 8', '8'],
+      ['centos8', '8'],
+      ['CentOS-8', '8'],
+      ['CentOS Linux 8', '8'],
+      ['CentOS 7', '7'],
+      ['centos7', '7'],
+      ['CentOS 8 downstream', '8'],
+      ['CentOS 8 upstream', '8'],
+    ] as const) {
+      expect(outline(text), text).toMatchObject({ outcome: 'matched', product: 'centos', cycle });
+    }
+    for (const [text, cycle, tag] of [
+      ['centos-stream:9', '9', '9'],
+      ['FROM quay.io/centos/centos:8-stream', '8', '8-stream'],
+      ['centos:stream8', '8', 'stream8'],
+      ['quay.io/centos/centos:stream10-minimal', '10', 'stream10-minimal'],
+    ] as const) {
+      expect(resolveText(text), text).toMatchObject({
+        outcome: 'matched',
+        product: { name: 'centos-stream' },
+        cycle: { name: cycle },
+        source: { kind: 'image', tag },
+      });
+    }
+  });
+
+  it.each<[string, string | undefined, string]>([
+    ['centos8-stream', undefined, '8'],
+    ['CentOS-8-Stream', undefined, '8'],
+    ['CentOS 8 (Stream)', undefined, '8'],
+    ['centos9-stream', undefined, '9'],
+    ['centos10-stream', undefined, '10'],
+    ['centos-stream8', undefined, '8'],
+    ['centos-stream9', undefined, '9'],
+    ['centos-stream10', undefined, '10'],
+    ['centos-stream-9', undefined, '9'],
+    ['centos_stream_8', undefined, '8'],
+    ['centos_8_stream', undefined, '8'],
+    ['centos8stream', undefined, '8'],
+    ['CentOS Linux 8 Stream', undefined, '8'],
+    ['CentOS Linux 8 (Stream)', undefined, '8'],
+    ['CentOS 8 (Stream) x86_64', undefined, '8'],
+    ['CentOS 8.5 Stream', undefined, '8'],
+    ['CentOS 8 Stream.', undefined, '8'],
+    ['CentOS 9 Stream.', undefined, '9'],
+    ['CentOS 8 Stream!', undefined, '8'],
+    ['CentOS 8 Stream?', undefined, '8'],
+    ['(CentOS 8 Stream)', undefined, '8'],
+    ['"CentOS 8 Stream"', undefined, '8'],
+    ["'CentOS 8 Stream'", undefined, '8'],
+    ['CentOS 8 (Stream).', undefined, '8'],
+    ['centos8-stream.', undefined, '8'],
+    ['centos', '8 (Stream)', '8'],
+    ['centos', '9 (Stream)', '9'],
+    ['centos', 'centos8-stream', '8'],
+    ['centos', 'CentOS-8-Stream', '8'],
+    ['centos', 'centos-stream-9', '9'],
+  ])('resolves CentOS Stream spelling %s %j to centos-stream %s', (product, version, cycle) => {
+    expect(outline(product, version)).toMatchObject({
+      outcome: 'matched',
+      product: 'centos-stream',
+      cycle,
+    });
+  });
+
+  it.each<[string, string, string]>([
+    ['centos:8_stream', '8', '8_stream'],
+    ['centos:stream_9', '9', 'stream_9'],
+    ['centos:centos8-stream', '8', 'centos8-stream'],
+  ])(
+    'resolves CentOS Stream image tag %s to centos-stream %s with image source',
+    (image, cycle, tag) => {
+      expect(resolveText(image)).toMatchObject({
+        outcome: 'matched',
+        product: { name: 'centos-stream' },
+        cycle: { name: cycle },
+        source: { kind: 'image', tag },
+      });
+    },
+  );
+});

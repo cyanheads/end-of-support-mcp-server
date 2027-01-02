@@ -18,7 +18,7 @@ import {
   parseCpe,
   parsePurl,
 } from './identifiers.js';
-import { findLeadingAppleHardwareId } from './list-parts.js';
+import { findLeadingAppleHardwareId, withoutPackageVersion } from './list-parts.js';
 import { nameKeysAt } from './name-keys.js';
 import {
   compact,
@@ -85,6 +85,10 @@ const HOMEBREW_VERSION = /^\d+(?:\.\d+)?$/;
 
 const MISS: ProductHit = { kind: 'none', closest: [] };
 
+/** Leading spoken bound words that may precede a product name: `Minimum Python version: 3.8`. */
+const LEADING_RANGE_WORD =
+  /^(?<bound>at (?:least|most)|up to|minimum|min|maximum|max) (?<rest>.+)$/i;
+
 /** Apple hardware identifier families whose device products are tracked in the catalog. */
 const TRACKED_HARDWARE_PRODUCTS: ReadonlyMap<AppleHardwareFamily, string> = new Map([
   ['ipad', 'ipad'],
@@ -108,11 +112,18 @@ export function findProduct(index: SnapshotIndex, text: string, version: string)
   if (listed) return listed;
   // The rules for phrases take the text apart at the signs that make a range of it.
   const ranged =
-    version === '' || /[<>~^≥≤≠+]|!=|\b(?:or|and|at least|at most)\b/i.test(text)
-      ? splitRange(text, findNameEnd(index, text))
+    version === '' ||
+    /[<>~^≥≤≠+]|!=|\b(?:or|and|at least|at most|up to|minimum|min|maximum|max|through)\b/i.test(
+      text,
+    )
+      ? (splitRange(text, findNameEnd(index, text)) ??
+        (version === '' ? splitLeadingBound(index, text) : undefined))
       : undefined;
   if (ranged && version === '') return findProduct(index, ranged.name, ranged.range);
-  if (ranged && /^[<>~^≥≤≠!]/.test(ranged.range)) {
+  if (
+    ranged &&
+    /^(?:[<>~^≥≤≠!]|(?:at (?:least|most)|up to|minimum|min|maximum|max)\b)/i.test(ranged.range)
+  ) {
     const products = index.names.get(compact(ranged.name));
     if (products)
       return toNamedHit(index, products, text, { phrase: ranged.range, source: TEXT, version });
@@ -162,6 +173,22 @@ function findNameEnd(index: SnapshotIndex, text: string): number {
   const keys = nameKeysAt(index, keyAt, 0, pieces.length);
   const last = pieces[keys.findLastIndex((key) => index.names.has(key))];
   return last ? last.index + last[0].length : 0;
+}
+
+/** Splits a bound-led requirement phrase (`Minimum Python version: 3.8`, `at least Python 3.8`). */
+function splitLeadingBound(
+  index: SnapshotIndex,
+  text: string,
+): { name: string; range: string } | undefined {
+  const match = LEADING_RANGE_WORD.exec(text)?.groups;
+  if (!match?.bound || !match.rest) return;
+  const nameEnd = findNameEnd(index, match.rest);
+  if (nameEnd <= 0) return;
+  const name = match.rest.slice(0, nameEnd).trim();
+  const tail = match.rest.slice(nameEnd).trim();
+  if (!tail) return;
+  const combined = `${name} ${match.bound}${tail.startsWith(':') ? tail : ` ${tail}`}`;
+  return splitRange(combined, name.length);
 }
 
 /* ---------- identifiers ---------- */
@@ -243,7 +270,7 @@ function findPurl(index: SnapshotIndex, text: string, version: string): ProductH
   if (listed) return toIdentifierHit(index, listed, details);
 
   if (SYSTEM_PURL_TYPES.has(type)) {
-    for (const spelling of new Set([name, withoutVersion(name)])) {
+    for (const spelling of new Set([name, withoutPackageVersion(name)])) {
       const named = index.names.get(compact(spelling)) ?? index.packages.get(spelling);
       if (named?.length === 1) return toProductHit(named, details);
     }
@@ -258,13 +285,6 @@ function joinReference(image: string, { tag, type, version }: PackageUrl): strin
   if (isTag) return `${image}:${version}`;
   const named = type === 'oci' && tag && IMAGE_TAG.test(tag) ? `:${tag}` : '';
   return `${image}${named}${version && `@${version}`}`;
-}
-
-/** `postgresql-15` and `python3.10` without the number. */
-function withoutVersion(name: string): string {
-  let end = name.length;
-  while (end > 0 && /[\d.-]/.test(name[end - 1] ?? '')) end--;
-  return name.slice(0, end);
 }
 
 /* ---------- names ---------- */

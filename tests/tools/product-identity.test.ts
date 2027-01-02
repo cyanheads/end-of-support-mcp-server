@@ -461,3 +461,183 @@ it('withholds unsupported installation claims across tools', async () => {
   expect(list.data.scope?.some((item) => item.input === 'Redis 6')).toBe(true);
   expect(list.text).not.toContain('Apple iOS 17');
 });
+
+it('pins pre-change device OS detail confirmation and separate-product notice', async () => {
+  const { data, text } = await callTool(checkVersionsTool, {
+    items: [
+      { product: 'Surface Pro 9', version: 'Windows 11 Pro 23H2, Office 2019' },
+      { product: 'Surface Pro 9 Windows 11 Pro 23H2, Office 2019' },
+    ],
+  });
+  for (const row of data.results) {
+    expect(row.related).toContainEqual(
+      expect.objectContaining({
+        relation: 'installed_on',
+        product: 'windows',
+        cycle: expect.objectContaining({ name: '11-23h2-w' }),
+      }),
+    );
+  }
+  expect(data.notice).toContain('Office 2019');
+  expect(text).toContain('Office 2019');
+  expect(text).toContain('installed_on: `windows`');
+});
+
+it('resolves CentOS Stream spellings across checks, hosts, purl distro, get_product, and list_expiring', async () => {
+  const check = await callTool(checkVersionsTool, {
+    items: [
+      { product: 'centos8-stream' },
+      { product: 'CentOS-8-Stream' },
+      { product: 'CentOS 8 (Stream)' },
+      { product: 'centos9-stream' },
+      { product: 'centos-stream9' },
+      { product: 'centos', version: '8 (Stream)' },
+      { product: 'PostgreSQL 13 on centos8-stream' },
+      { product: 'PostgreSQL 13 on CentOS 8 (Stream)' },
+      { product: 'pkg:rpm/centos/openssl@1.1.1k-7.el8?distro=centos8-stream' },
+      { product: 'centos:8_stream' },
+    ],
+  });
+  for (const [i, cycle] of [
+    [0, '8'],
+    [1, '8'],
+    [2, '8'],
+    [3, '9'],
+    [4, '9'],
+    [5, '8'],
+    [9, '8'],
+  ] as const) {
+    expect(check.data.results[i], `item ${i}`).toMatchObject({
+      outcome: 'matched',
+      product: 'centos-stream',
+      cycle: { name: cycle },
+    });
+  }
+  expect(check.data.results[0]?.support?.find((p) => p.phase === 'standard')?.until).toBe(
+    '2024-05-31',
+  );
+  expect(check.data.results[6]?.related).toContainEqual(
+    expect.objectContaining({
+      relation: 'installed_on',
+      product: 'centos-stream',
+      cycle: expect.objectContaining({ name: '8' }),
+    }),
+  );
+  expect(check.data.results[7]?.related).toContainEqual(
+    expect.objectContaining({
+      relation: 'installed_on',
+      product: 'centos-stream',
+      cycle: expect.objectContaining({ name: '8' }),
+    }),
+  );
+  expect(check.data.results[8]?.related).toContainEqual(
+    expect.objectContaining({
+      relation: 'packaged_by',
+      product: 'centos-stream',
+      cycle: expect.objectContaining({ name: '8' }),
+    }),
+  );
+  expect(check.data.notice).toBeUndefined();
+  expect(check.text).toContain('`centos-stream`');
+  expect(check.text).toContain('installed_on: `centos-stream`');
+  expect(check.text).toContain('packaged_by: `centos-stream`');
+
+  for (const product of [
+    'centos8-stream',
+    'CentOS 8 (Stream)',
+    'centos-stream9',
+    'CentOS 8 Stream.',
+    'CentOS 9 Stream.',
+    '(CentOS 8 Stream)',
+    '"CentOS 8 Stream"',
+  ]) {
+    const get = await callTool(getProductTool, { product, include_ended: true });
+    expect(get.data.product?.name, product).toBe('centos-stream');
+    expect(get.text, product).toContain('centos-stream');
+    const list = await callTool(listExpiringTool, { products: [product] });
+    expect(list.data.scope?.[0]?.products, product).toEqual(['centos-stream']);
+    expect(list.text, product).toContain('centos-stream');
+  }
+});
+
+it.each([
+  ['Galaxy S23 Ultra', 'Android 14 (UP1A.231005.007.S918BXXU3CXD3)', 'android', '14'],
+  ['Galaxy S24 Ultra', 'Android 15 (AP3A.240905.015.A2.S928BXXU4BYC1)', 'android', '15'],
+  ['Galaxy S23 Ultra', 'Android 14; Build/UP1A.231005.007.S918BXXU3CXD3', 'android', '14'],
+  ['Galaxy S23 Ultra', 'Android 14 Build/UP1A.231005.007.S918BXXU3CXD3', 'android', '14'],
+  ['Surface Pro 9', 'Windows 11 Pro 23H2 64-bit', 'windows', '11-23h2-w'],
+  ['Surface Pro 9', 'Windows 11 Pro 23H2 32-bit', 'windows', '11-23h2-w'],
+  ['Surface Pro 9', 'Windows 11 Pro 23H2 64 bit', 'windows', '11-23h2-w'],
+  ['Surface Pro 9', 'Windows 11 Pro 23H2 (KB5034765, KB5034467)', 'windows', '11-23h2-w'],
+  ['Surface Pro 9', 'Windows 11 Pro 23H2 (KB5034765; KB5034467)', 'windows', '11-23h2-w'],
+  ['Surface Pro 9', 'Windows 11 Pro 23H2 (x64, KB5034765)', 'windows', '11-23h2-w'],
+  ['Surface Pro 9', 'Windows 11 Pro 23H2 (64-bit, KB5034765)', 'windows', '11-23h2-w'],
+  ['Raspberry Pi 4', 'Debian 12 64-bit', 'debian', '12'],
+  ['Galaxy S21', 'Android 13 (G991BXXU7EWCA)', 'android', '13'],
+  ['Galaxy S21', 'Android 13 (G991BXXU7EWCA, One UI 5.1)', 'android', '13'],
+  ['Galaxy S23', 'Android 14 (S918BXXS6CXH7)', 'android', '14'],
+  ['Galaxy A54', 'Android 14 (A546BXXU9CXJ1)', 'android', '14'],
+  ['Pixel 8', 'Android 14; Build/UP1A.231005.007', 'android', '14'],
+  ['Pixel 8', 'Android 14 Build/UP1A.231005.007', 'android', '14'],
+  ['Pixel 8', 'Android 14 (Build/UP1A.231005.007)', 'android', '14'],
+  ['Pixel 8', 'Android 14; Build/TP1A.220624.014', 'android', '14'],
+  ['Pixel 8', 'Android 14; Build/N2G48H', 'android', '14'],
+  ['iPhone 15', 'iOS 17.5.1 arm64e', 'ios', '17'],
+  ['iPhone 15', 'iOS 17.5.1 (21F90, arm64e)', 'ios', '17'],
+  ['iPad Air 5', 'iPadOS 17.5.1 arm64e', 'ipados', '17'],
+])(
+  'confirms installed_on without unchecked notice for %s %s',
+  async (product, version, os, cycle) => {
+    const { data, text } = await callTool(checkVersionsTool, {
+      items: [{ product, version }, { product: `${product} ${version}` }],
+    });
+    for (const row of data.results) {
+      expect(row.related).toContainEqual(
+        expect.objectContaining({
+          relation: 'installed_on',
+          product: os,
+          cycle: expect.objectContaining({ name: cycle }),
+        }),
+      );
+    }
+    expect(data.notice).toBeUndefined();
+    expect(text).toContain(`installed_on: \`${os}\``);
+    expect(text).not.toContain('not checked');
+  },
+);
+
+it.each([
+  ['Surface Pro 9', 'Windows 11 Pro 23H2 64-bit 24H2'],
+  ['Surface Pro 9', 'Windows 11 Pro 23H2 64 bit 24H2'],
+  ['Surface Pro 9', 'Windows 11 Pro 23H2 (KB5034765, 24H2)'],
+  ['Surface Pro 9', 'Windows 11 Pro 23H2 (KB5034765, Office 2019)'],
+  ['Surface Pro 9', 'Windows 11 Pro 23H2, KB5034765 now/24H2'],
+  ['Galaxy S21', 'Android 13 (14)'],
+  ['Galaxy S23 Ultra', 'Android 14 (UP1A.231005.007.S918BXXU3CXD3) now 15'],
+  ['Galaxy S21', 'Android 13 (G991BXXU7EWCA) now 14'],
+  ['Galaxy S21', 'Android 13 (G991BXXU7EWCA, 14)'],
+  ['Galaxy S21', 'Android 13 (G991BXXU7EWCA) (14)'],
+  ['Pixel 8', 'Android 14; Build/UP1A.231005.007 now 15'],
+  ['Pixel 8', 'Android 14 Build/UP1A.231005.007 now 15'],
+  ['Pixel 8', 'Android 14; API 34 now/15'],
+  ['Pixel 8', 'Android 14; API 34 Android/15'],
+  ['iPhone 12', 'iOS 14; Safari 14 now/17'],
+  ['iPhone 15', 'iOS 16 / 17'],
+  ['iPhone 15', 'iOS 17.5.1 arm64e now 18'],
+])(
+  'withholds installed_on for conflicting or parenthesized-product OS text %s %s',
+  async (product, version) => {
+    for (const result of deviceInputForms(product, version)) {
+      expect(result.host).toBeUndefined();
+    }
+    const { data, text } = await callTool(checkVersionsTool, {
+      items: [{ product, version }, { product: `${product} ${version}` }],
+    });
+    for (const row of data.results) {
+      expect(row.related?.some((r) => r.relation === 'installed_on')).not.toBe(true);
+    }
+    expect(data.notice).toBeDefined();
+    expect(text).not.toContain('installed_on:');
+    expect(text).toContain('not checked');
+  },
+);

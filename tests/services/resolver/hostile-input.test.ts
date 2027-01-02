@@ -5,8 +5,12 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
+import { confirmsDeviceSystem } from '@/services/resolver/find-host.js';
+import { findImage } from '@/services/resolver/find-image.js';
 import { findOthers } from '@/services/resolver/find-others.js';
-import { splitList } from '@/services/resolver/list-parts.js';
+import { inventoryRows } from '@/services/resolver/inventory-rows.js';
+import { isSystemDetail } from '@/services/resolver/known-words.js';
+import { firstRequirement, splitList } from '@/services/resolver/list-parts.js';
 import { packageRows } from '@/services/resolver/package-tree.js';
 import { resolve } from '@/services/resolver/resolve.js';
 import type { CycleHit } from '@/services/resolver/resolver-types.js';
@@ -152,6 +156,7 @@ describe('a range or list far longer than any text the tools take', () => {
   });
 
   it('scales linearly across new range, HCL block, and lockfile scanners', { timeout: 0 }, () => {
+    const index = catalogIndex();
     const python = productNamed('python');
     const terraform = productNamed('terraform');
     const read = (): CycleHit => ({ kind: 'none', nearest: [] });
@@ -176,6 +181,214 @@ describe('a range or list far longer than any text the tools take', () => {
       [
         'manifest comparison',
         (n) => () => findInRange(python, `Version: "${',<a:'.repeat(n / 4)}>"`, read),
+      ],
+      [
+        'prompt scanner long line',
+        (n) => () => inventoryRows(`user@host:~$ ${'a'.repeat(n)}\n3.8.10`, index, 'python'),
+      ],
+      [
+        'prompt scanner unclosed opener',
+        (n) => () => inventoryRows(`[${'a'.repeat(n)}\n3.8.10`, index, 'python'),
+      ],
+      [
+        'prompt scanner unclosed paren venv',
+        (n) => () =>
+          inventoryRows(`(${'a'.repeat(n)} user@host:~$ node -v\nv18.16.0`, index, 'nodejs'),
+      ],
+      [
+        'prompt scanner repeated line breaks',
+        (n) => () =>
+          inventoryRows(`1> select @@version\n${'  \r\n'.repeat(n / 4)}`, index, 'mssqlserver'),
+      ],
+      [
+        'prompt scanner SQL borders',
+        (n) => () =>
+          inventoryRows(`mysql> select @@version;\n${'| '.repeat(n / 2)}`, index, 'mysql'),
+      ],
+      [
+        'prompt scanner repeated REPL and SQL continuations',
+        (n) => () => inventoryRows(`${'>>> x\n'.repeat(n / 6)}3.8.10`, index, 'python'),
+      ],
+      [
+        'prompt scanner section marks',
+        (n) => () => inventoryRows(`${'§1 x'.repeat(n / 4)}\ny`, index, 'python'),
+      ],
+      [
+        'name/version repeated colons',
+        (n) => () =>
+          findInRange(
+            python,
+            `Name: a ${'k:v '.repeat(n / 4)}Version: 3.8.10`,
+            read,
+            undefined,
+            index,
+          ),
+      ],
+      [
+        'name/version multi-record CRLF',
+        (n) => () =>
+          inventoryRows(`Name: a\n${'  \r\n'.repeat(n / 4)}Version: 3.8.10`, index, 'python'),
+      ],
+      [
+        'apt madison repeated pipes',
+        (n) => () => findInRange(python, `${'|'.repeat(n)}`, read, undefined, index),
+      ],
+      [
+        'apt madison long package',
+        (n) => () =>
+          findInRange(
+            python,
+            `${'a'.repeat(n / 3)} | 1.0 | http://x y Packages`,
+            read,
+            undefined,
+            index,
+          ),
+      ],
+      [
+        'maven bare repeated tags',
+        (n) => () =>
+          findInRange(
+            productNamed('log4j'),
+            `<groupId>a</groupId>${'<x>1</x>'.repeat(n / 8)}<version>2.17.1</version>`,
+            read,
+            undefined,
+            index,
+          ),
+      ],
+      [
+        'maven unclosed comment',
+        (n) => () =>
+          findInRange(
+            productNamed('log4j'),
+            `<groupId>a</groupId><!--${'-'.repeat(n)}`,
+            read,
+            undefined,
+            index,
+          ),
+      ],
+      [
+        'inventory bare xml trailing',
+        (n) => () =>
+          inventoryRows(
+            `<groupId>${'a'.repeat(n / 2)}</groupId>\n${'  \r\n'.repeat(n / 8)}`,
+            index,
+            'log4j',
+          ),
+      ],
+      [
+        'lockfile long array',
+        (n) => () =>
+          findInRange(
+            productNamed('react'),
+            `{"lockfileVersion":3,"packages":{"":{"os":[${'"a",'.repeat(n / 4)}"b"]},"node_modules/react":{"version":"17.0.2"}}}`,
+            read,
+            undefined,
+            index,
+          ),
+      ],
+      [
+        'lockfile unclosed array',
+        (n) => () =>
+          findInRange(
+            productNamed('react'),
+            `{"packages":{"":{"os":[${'"a",'.repeat(n / 4)}`,
+            read,
+            undefined,
+            index,
+          ),
+      ],
+      [
+        'lockfile repeated empty keys and colons',
+        (n) => () =>
+          findInRange(
+            productNamed('react'),
+            `{"packages":{${'"":1,'.repeat(n / 5)}}}`,
+            read,
+            undefined,
+            index,
+          ),
+      ],
+      [
+        'suffixed version foreign guard',
+        (n) => () =>
+          findInRange(
+            productNamed('redis'),
+            `"ioredis": "5.0.0a${'-a'.repeat(n / 2)}!"`,
+            read,
+            undefined,
+            index,
+          ),
+      ],
+      [
+        'version label key splitter',
+        (n) => () =>
+          findInRange(
+            productNamed('postgresql'),
+            `"${'aA'.repeat(n / 2)}Version": "13.4"`,
+            read,
+            undefined,
+            index,
+          ),
+      ],
+      [
+        'prose requirement prefix',
+        (n) => () => firstRequirement(`Supports ${'1'.repeat(n)} minimum`),
+      ],
+      [
+        'spoken minimum range scan',
+        (n) => () => findInRange(python, `${'minimum : '.repeat(n / 10)}x`, read, undefined, index),
+      ],
+      ['spoken splitRange scan', (n) => () => splitRange(`python ${'min '.repeat(n / 4)}x`, 6)],
+      [
+        'centos stream tag',
+        (n) => () => findImage(index, `centos:centos${'stream'.repeat(n / 6)}`, ''),
+      ],
+      [
+        'device OS parenthesized detail list',
+        (n) => () => {
+          const pixel = productNamed('pixel');
+          const android = productNamed('android');
+          const cycle = android.cycles.find((c) => c.name === '14');
+          if (cycle) {
+            confirmsDeviceSystem(
+              index,
+              pixel,
+              { product: android, cycle },
+              `Android 14 (${'KB1, '.repeat(n / 5)}KB2)`,
+              true,
+            );
+          }
+        },
+      ],
+      ['system detail build slash', (n) => () => isSystemDetail(`Build/${'A'.repeat(n)}`)],
+      [
+        'shell prompt branch spaces',
+        (n) => () =>
+          inventoryRows(`alice@mac${' '.repeat(n)} (main) % node -v\nv20.11.1`, index, 'nodejs'),
+      ],
+      [
+        'root prompt spaces',
+        (n) => () =>
+          inventoryRows(`root@srv-01:~${' '.repeat(n)}# node -v\nv20.11.1`, index, 'nodejs'),
+      ],
+      [
+        'prose preposition spaces',
+        (n) => () => firstRequirement(`Supports Python from${' '.repeat(n)}x`),
+      ],
+      [
+        'maven xml leading comments',
+        (n) => () => inventoryRows(`${'<!--x-->\n'.repeat(n / 9)}a`, index, 'log4j'),
+      ],
+      [
+        'name/version epoch colons',
+        (n) => () =>
+          findInRange(
+            python,
+            `Name: a ${'1:2 '.repeat(n / 4)}Version: 1:3.11.4`,
+            read,
+            undefined,
+            index,
+          ),
       ],
     ];
     for (const [label, build] of cases) {

@@ -8,7 +8,7 @@ import type { Cycle, Product, SnapshotIndex } from '@/services/snapshot/snapshot
 import { cyclesOf } from './cycle-hit.js';
 import { findCycle, mayHoldCodename, namesCodename } from './find-cycle.js';
 import { searchModels } from './find-model.js';
-import { isSystemDetail } from './known-words.js';
+import { BUILD_SLASH_DETAIL, isSystemDetail } from './known-words.js';
 import { splitList } from './list-parts.js';
 import { nameKeysAt } from './name-keys.js';
 import { compact, compactEach, joinText, looksLikeVersion } from './normalize.js';
@@ -227,18 +227,52 @@ export function confirmsDeviceSystem(
   if (/[<>=~^!≥≤≠]/.test(first.text)) return false;
   const words = first.text.split(' ');
   const at = words.findIndex(looksLikeVersion);
-  // The hyphens in an Android patch date are not a range of OS versions.
+  // The hyphens in an Android patch date and the slash in Build/<id> are not ranges of OS versions.
   const release = words
     .slice(Math.max(0, at))
     .join(' ')
     .replace(/\bsecurity patch(?: level)?:? \d{4}-\d\d-\d\d\b/gi, '');
-  if (/\b(?:to|or|through)\b|[|/<>+~^–—]|\.x\b|\.\.|\d-\d/i.test(release)) return false;
+  const rangeCheck = release.replace(BUILD_SLASH_DETAIL, '');
+  if (/\b(?:to|or|through)\b|[|/<>+~^–—]|\.x\b|\.\.|\d-\d/i.test(rangeCheck)) return false;
   if (!host.cycle && (at < 0 || !namesModel)) return namesModel;
   const hit = findCycle(index, host.product, release);
   if (hit.kind === 'none' || hit.kind === 'version_needed' || hit.isRange) return false;
   if (host.cycle && (hit.kind !== 'matched' || hit.cycle !== host.cycle)) return false;
   // Windows editions can share the same release and build even when the track is unknown.
   return explainsNumbers(index, host, release, cyclesOf(hit));
+}
+
+interface DetailSegment {
+  readonly inParens: boolean;
+  readonly text: string;
+}
+
+/** Splits OS detail text into outer and bracketed segments; commas/semicolons split bracketed lists. */
+function detailSegments(text: string): DetailSegment[] {
+  const segments: DetailSegment[] = [];
+  let depth = 0;
+  let start = 0;
+  const push = (end: number, inParens: boolean) => {
+    const part = text.slice(start, end).trim();
+    if (part !== '') segments.push({ inParens, text: part });
+  };
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === '(' || ch === '[') {
+      push(i, depth > 0);
+      depth++;
+      start = i + 1;
+    } else if (ch === ')' || ch === ']') {
+      push(i, depth > 0);
+      if (depth > 0) depth--;
+      start = i + 1;
+    } else if (depth > 0 && (ch === ',' || ch === ';')) {
+      push(i, true);
+      start = i + 1;
+    }
+  }
+  push(text.length, depth > 0);
+  return segments;
 }
 
 /**
@@ -251,49 +285,69 @@ function explainsNumbers(
   text: string,
   releases?: readonly Cycle[],
 ): boolean {
-  const words = text.split(/[\s()[\]:]+/);
   const windows = WINDOWS_FAMILY.has(host.product.name);
-  let start = releases ? 1 : 0;
-  for (const [i, token] of words.entries()) {
-    if (i < start) continue;
-    // A caller can join the label to the number, e.g. "SDK31" or "now-17".
-    const numbered = /^(\p{L}*?)[-_]?(?:v\.?)?\d/iu.exec(token);
-    if (!numbered) continue;
-    const detail = words.slice(start, i).join(' ');
-    const label = compact(joinText(detail, numbered[1])).replace(/version$/, '');
-    start = i + 1;
-    if (
-      /^\d+(?:\.\d+)?-?(?:[kmgt]i?b|mm)$/i.test(token) ||
-      (/^\d+(?:\.\d+)?$/.test(token) && /^(?:[kmgt]i?b|mm)$/i.test(words[i + 1] ?? ''))
-    )
-      continue;
-    if (isSystemDetail(token) || isSystemDetail(joinText(detail, token))) continue;
-    if (
-      releases &&
-      host.product.tags.includes('apple') &&
-      /^\d{1,2}[A-Z]\d{2,5}[a-z]?$/i.test(token)
-    )
-      continue;
-    if (windows) {
-      // A build after a comma must agree with the same cycle as an inline build.
-      const build = /^(?:os)?build(?:id|number)?$/.test(label);
-      const candidates = releases ?? (host.cycle && [host.cycle]);
-      if (candidates?.every((cycle) => isWindowsCycleToken(cycle, token))) continue;
-      if (build) return false;
-      // A bare year can leave the edition open. It cannot select an LTSC cycle.
-      if (!host.cycle && releases && !label && /^20\d\d$/.test(token)) continue;
-    }
-    if (RELEASE_DETAILS.has(label)) continue;
-    if (host.product.tags.includes('apple') && label === 'safari') continue;
-    if (host.product.name === 'android') {
-      const code = host.cycle?.codename && compact(host.cycle.codename);
-      if (ANDROID_LABELS.has(code && label.startsWith(code) ? label.slice(code.length) : label))
+  let explained = Boolean(releases);
+  let skipFirst = Boolean(releases);
+  for (const { inParens, text: segment } of detailSegments(text)) {
+    const words = segment.split(/[\s:]+/);
+    let start = skipFirst && !inParens ? 1 : 0;
+    if (!inParens) skipFirst = false;
+    for (let i = start; i < words.length; i++) {
+      const token = words[i] ?? '';
+      if (!/\d/.test(token)) continue;
+      const detail = words.slice(start, i).join(' ');
+      const next = words[i + 1] ?? '';
+      if (next && isSystemDetail(`${token} ${next}`)) {
+        explained = true;
+        start = i + 2;
+        i++;
         continue;
+      }
+      if (isSystemDetail(token) || isSystemDetail(joinText(detail, token))) {
+        explained = true;
+        start = i + 1;
+        continue;
+      }
+      // A caller can join the label to the number, e.g. "SDK31" or "now-17".
+      const numbered = /^(\p{L}*?)[-_]?(?:v\.?)?\d/iu.exec(token);
+      if (!numbered) return false;
+      const label = compact(joinText(detail, numbered[1])).replace(/version$/, '');
+      start = i + 1;
+      explained = true;
+      if (
+        /^\d+(?:\.\d+)?-?(?:[kmgt]i?b|mm)$/i.test(token) ||
+        (/^\d+(?:\.\d+)?$/.test(token) && /^(?:[kmgt]i?b|mm)$/i.test(next))
+      )
+        continue;
+      if (
+        releases &&
+        host.product.tags.includes('apple') &&
+        /^\d{1,2}[A-Z]\d{2,5}[a-z]?$/i.test(token)
+      )
+        continue;
+      if (windows) {
+        // A build after a comma must agree with the same cycle as an inline build.
+        const build = /^(?:os)?build(?:id|number)?$/.test(label);
+        const candidates = releases ?? (host.cycle && [host.cycle]);
+        if (candidates?.every((cycle) => isWindowsCycleToken(cycle, token))) continue;
+        if (build) return false;
+        // A bare year can leave the edition open. It cannot select an LTSC cycle.
+        if (!host.cycle && releases && !label && /^20\d\d$/.test(token)) continue;
+      }
+      if (RELEASE_DETAILS.has(label)) continue;
+      if (host.product.tags.includes('apple') && label === 'safari') continue;
+      if (host.product.name === 'android') {
+        const code = host.cycle?.codename && compact(host.cycle.codename);
+        if (ANDROID_LABELS.has(code && label.startsWith(code) ? label.slice(code.length) : label))
+          continue;
+      }
+      // Never accept an unextracted separate product inside parentheses, where findOthers skips it.
+      if (inParens) return false;
+      const named = index.names.get(label);
+      if (!named || named.some((product) => product.category === 'os')) return false;
     }
-    const named = index.names.get(label);
-    if (!named || named.some((product) => product.category === 'os')) return false;
   }
-  return start > 0;
+  return explained;
 }
 
 /** A separate catalog product, optionally followed by a single release token. */

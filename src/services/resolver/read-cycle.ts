@@ -21,6 +21,10 @@ import { SEPARATE_MAC_EDITIONS, WINDOWS_FAMILY } from './resolver-tables.js';
 import type { CycleHit } from './resolver-types.js';
 import { VersionText } from './spelled-text.js';
 
+/** Sign or spoken range bound confirming that two intersecting fields still describe a range. */
+const RANGE_BOUND =
+  /[<>~^≥≤≠+]|!=|\b(?:or|to|through|between|minimum|min|maximum|max|at least|at most|up to|from|since|above|below|before|under|prior to|than)\b/i;
+
 /**
  * Finds the cycle both fields mean. When they name different cycles, the answer covers both and never
  * picks one: `iPhone 12` with version `17` is not an iPhone 17. The same goes for a field that is
@@ -100,21 +104,17 @@ function readFields(index: SnapshotIndex, product: Product, fields: Fields): Cyc
     );
     if (shared.length === 0) return oneOf(either);
     // Combining two fields must not let the more precise end of a range win as an installed patch.
-    if (
-      /[<>~^≥≤≠]|!=/.test(both.text) &&
-      (('isRange' in fromPhrase && fromPhrase.isRange) ||
-        ('isRange' in fromVersion && fromVersion.isRange))
-    ) {
-      if (fromPhrase.kind === 'matched' && !fromPhrase.isRange && shared.includes(fromPhrase.cycle))
+    const phraseIsRange = 'isRange' in fromPhrase && fromPhrase.isRange === true;
+    const versionIsRange = 'isRange' in fromVersion && fromVersion.isRange === true;
+    if (phraseIsRange || versionIsRange) {
+      if (fromPhrase.kind === 'matched' && !phraseIsRange && shared.includes(fromPhrase.cycle))
         return { ...fromPhrase, exactText: fromPhrase.exactText ?? phrase };
-      if (
-        fromVersion.kind === 'matched' &&
-        !fromVersion.isRange &&
-        shared.includes(fromVersion.cycle)
-      )
+      if (fromVersion.kind === 'matched' && !versionIsRange && shared.includes(fromVersion.cycle))
         return { ...fromVersion, exactText: fromVersion.exactText ?? version };
-      const hit = fromCandidates(shared, 'version');
-      return hit.kind === 'matched' || hit.kind === 'ambiguous' ? { ...hit, isRange: true } : hit;
+      if ((phraseIsRange && versionIsRange) || RANGE_BOUND.test(both.text)) {
+        const hit = fromCandidates(shared, 'version');
+        return hit.kind === 'matched' || hit.kind === 'ambiguous' ? { ...hit, isRange: true } : hit;
+      }
     }
     const agreed = [together, fromVersion, fromPhrase].find(
       (hit) => hit.kind === 'matched' && shared.includes(hit.cycle),

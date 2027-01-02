@@ -9,6 +9,22 @@ interface Element {
 }
 
 const COORDINATE = /^(groupid|artifactid|version)$/;
+const EXACT_MAVEN_VERSION = /^v?\d+(?:\.\d+)*$/i;
+
+function readDependencyVersion(
+  fields: ReadonlyMap<string, string>,
+  packages: ReadonlySet<string>,
+  current: string | undefined,
+): string | null | undefined {
+  const group = fields.get('groupid');
+  const artifact = fields.get('artifactid');
+  if (!group || !artifact || !packages.has(`${group}/${artifact}`.toLowerCase())) return current;
+  const release = fields.get('version');
+  if (!release || !EXACT_MAVEN_VERSION.test(release) || (current && release !== current)) {
+    return null;
+  }
+  return release;
+}
 
 /** Refuse partial XML and conflicting releases. No entities, includes or property evaluation. */
 export function mavenVersion(text: string, packages: ReadonlySet<string>): string | null {
@@ -16,6 +32,7 @@ export function mavenVersion(text: string, packages: ReadonlySet<string>): strin
   if (lone?.[1]) return lone[1];
 
   const stack: Element[] = [];
+  const rootFields = new Map<string, string>();
   let version: string | undefined;
   let cursor = 0;
   while (cursor < text.length) {
@@ -48,18 +65,25 @@ export function mavenVersion(text: string, packages: ReadonlySet<string>): strin
     const item = stack.pop();
     if (!item || item.name !== tag.slice(1)) return null;
     const parent = stack.at(-1);
-    if (parent?.name === 'dependency' && COORDINATE.test(item.name)) {
-      if (parent.fields.has(item.name)) return null;
-      parent.fields.set(item.name, value);
+    if (COORDINATE.test(item.name)) {
+      if (!parent) {
+        if (rootFields.has(item.name)) return null;
+        rootFields.set(item.name, value);
+      } else if (parent.name === 'dependency') {
+        if (parent.fields.has(item.name)) return null;
+        parent.fields.set(item.name, value);
+      }
     }
     if (item.name !== 'dependency') continue;
-    const group = item.fields.get('groupid');
-    const artifact = item.fields.get('artifactid');
-    if (!group || !artifact || !packages.has(`${group}/${artifact}`.toLowerCase())) continue;
-    const release = item.fields.get('version');
-    if (!release || !/^v?\d+(?:\.\d+)*$/i.test(release) || (version && release !== version))
-      return null;
-    version = release;
+    const next = readDependencyVersion(item.fields, packages, version);
+    if (next === null) return null;
+    version = next;
   }
-  return stack.length ? null : (version ?? null);
+  if (stack.length) return null;
+  if (rootFields.size > 0) {
+    const next = readDependencyVersion(rootFields, packages, version);
+    if (next === null) return null;
+    version = next;
+  }
+  return version ?? null;
 }

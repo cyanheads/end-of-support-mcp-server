@@ -47,7 +47,7 @@ export function findImage(
   const source = { kind: 'image', ...(tag && { tag }) } as const;
   const identify = (products: readonly Product[]) => {
     if (tag && products.some((p) => p.name === 'centos')) {
-      const stream = /^(?:stream-?(\d*)|(\d+)-?stream)(?:[.-]|$)/.exec(tag);
+      const stream = /^(?:centos[-_]?)?(?:stream[-_]?(\d*)|(\d+)[-_]?stream)(?:[._-]|$)/.exec(tag);
       if (stream) {
         const product = index.byName.get('centos-stream');
         return toIdentifierHit(index, product ? [product] : [], {

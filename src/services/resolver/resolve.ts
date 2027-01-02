@@ -142,11 +142,16 @@ function resolveWhole(index: SnapshotIndex, product: string, version: string): R
   return namesRelease(alternate) ? alternate : found;
 }
 
+/** Explicit CentOS Stream spellings outside `/` and `:` image boundaries. */
+const CENTOS_STREAM =
+  /(^|[ (["'])centos(?:(?:[ _-]linux)?(?:[ _-]release)?[ _-]?(\d+(?:\.\d+)*)[ _-]?(?:stream|\(stream\))|[ _-](?:stream|\(stream\))(?:[ _-]release)?[ _-]?(\d+(?:\.\d+)*|\(\d+(?:\.\d+)*\)))(?=$|[ ,;.!?)\]"'])/gi;
+
 /** Put the release qualifier inside the name before the text is split into software and host. */
 function normalizeStream(text: string): string {
   return text.replace(
-    /(^| )centos (?:release )?(?:(\d+)[ -]stream\b|stream(?: release |-| ?)(\d+)\b)/gi,
-    '$1CentOS Stream $2$3',
+    CENTOS_STREAM,
+    (_, lead: string, before: string | undefined, after: string | undefined) =>
+      `${lead}CentOS Stream ${(before ?? after ?? '').replaceAll(/[()]/g, '')}`,
   );
 }
 
@@ -169,14 +174,16 @@ function resolveFields(
         find,
       );
   const stream =
-    /^centos(?: \d+)?$/i.test(text) &&
-    /^(?:(?:centos )?stream(?: |$|-?\d)|\d+[ -]stream\b)/i.test(sent.text);
+    /^centos(?: linux)?(?: \d+)?$/i.test(text) &&
+    /^(?:(?:centos[ _-]?)?stream(?:$|[ _-]|\d)|\d+(?:\.\d+)*[ _-]?(?:stream\b|\(stream\)))/i.test(
+      sent.text,
+    );
   const hit =
     managed ??
     (stream
       ? find(
-          text.replace(/^centos/i, 'CentOS Stream'),
-          sent.text.replace(/^(?:centos )?stream[ -]?/i, ''),
+          text.replace(/^centos(?: linux)?/i, 'CentOS Stream'),
+          sent.text.replace(/^(?:centos[ _-]?)?stream[ _-]?/i, ''),
         )
       : find(text, sent.text));
   if (hit.kind === 'product' && hit.product.category === 'device') {
