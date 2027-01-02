@@ -2,6 +2,10 @@
 
 All notable changes to this project. Each entry links to its full per-version file in [changelog/](changelog/).
 
+## [0.1.9](changelog/0.1.x/0.1.9.md) — 2027-01-01
+
+Fixes resolver matching for pasted prompts, inventory rows, manifests, version labels, prose requirements, CentOS Stream, and device OS details. Policy archive loads retry on backoff with distinct unloaded and stale notices.
+
 ## [0.1.8](changelog/0.1.x/0.1.8.md) — 2026-12-31
 
 Product lookups include support policy text. Version checks distinguish installed releases from requirements and neighboring inventory entries.
