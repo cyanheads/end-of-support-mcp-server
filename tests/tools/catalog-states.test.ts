@@ -170,7 +170,7 @@ describe('with a copy that could not be refreshed', () => {
     expect(data.notice?.split('\n')).toEqual([
       '"99" was not used to pick a cycle. Check it with lifecycle_check_versions.',
       '18 ended cycles are not shown. Set include_ended to true to include them.',
-      'Policy text is unavailable for this product. See product_url for the page.',
+      'Policy text has not loaded yet. Repeat the call shortly, or see product_url for the page.',
       STALE,
     ]);
   });

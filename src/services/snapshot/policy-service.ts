@@ -11,55 +11,80 @@ import {
   withRetry,
 } from '@cyanheads/mcp-ts-core/utils';
 import { readPolicyArchive } from './policy-archive.js';
+import { FAILURE_DELAYS_MS } from './snapshot-service.js';
 
 const ARCHIVE_URL =
   'https://codeload.github.com/endoflife-date/endoflife.date/tar.gz/refs/heads/master';
-const DAY_MS = 24 * 60 * 60 * 1000;
+const MINUTE_MS = 60 * 1000;
+const DAY_MS = 24 * 60 * MINUTE_MS;
+
+const UNLOADED_NOTICE =
+  'Policy text has not loaded yet. Repeat the call shortly, or see product_url for the page.';
+const UNAVAILABLE_NOTICE =
+  'Policy text is unavailable for this product. See product_url for the page.';
+const STALE_NOTICE =
+  'Policy text could not be refreshed. Check product_url for the current policy.';
+const STALE_ABSENT_NOTICE =
+  'Policy text could not be refreshed and none is held for this product. Check product_url for the current policy.';
 
 /** One in-memory archive shared by the server. A failed refresh keeps the previous copy. */
 class PolicyService {
-  private policies: ReadonlyMap<string, string> = new Map();
+  private policies: ReadonlyMap<string, string> | undefined;
   private stale = false;
+  private started = false;
+  private failedLoads = 0;
   private readonly shutdown = new AbortController();
   private running: Promise<void> | undefined;
   private timer: NodeJS.Timeout | undefined;
 
   /** Begin refreshing in the background without holding up setup. */
   start(): void {
+    if (this.started || this.shutdown.signal.aborted) return;
+    this.started = true;
     this.refresh();
-    this.timer = setInterval(() => this.refresh(), DAY_MS);
-    this.timer.unref();
   }
 
   /** Stop future loads and cancel an outstanding request. */
   async stop(): Promise<void> {
-    clearInterval(this.timer);
     this.shutdown.abort();
+    clearTimeout(this.timer);
+    this.timer = undefined;
     await this.running;
   }
 
   /** Return immediately even if a refresh is still in progress. */
   lookup(name: string): { text: string | null; notice?: string } {
+    if (this.policies === undefined) {
+      return { text: null, notice: UNLOADED_NOTICE };
+    }
     const text = this.policies.get(name);
-    if (!text)
+    if (text === undefined) {
       return {
         text: null,
-        notice: 'Policy text is unavailable for this product. See product_url for the page.',
+        notice: this.stale ? STALE_ABSENT_NOTICE : UNAVAILABLE_NOTICE,
       };
-    return this.stale
-      ? {
-          text,
-          notice: 'Policy text could not be refreshed. Check product_url for the current policy.',
-        }
-      : { text };
+    }
+    return this.stale ? { text, notice: STALE_NOTICE } : { text };
   }
 
   /** Join an in-flight refresh or run a single load. */
   refresh(): Promise<void> {
+    if (this.shutdown.signal.aborted) return Promise.resolve();
     this.running ??= this.load().finally(() => {
       this.running = undefined;
     });
     return this.running;
+  }
+
+  private schedule(delayMs: number): void {
+    clearTimeout(this.timer);
+    this.timer = undefined;
+    if (this.shutdown.signal.aborted) return;
+    this.timer = setTimeout(() => {
+      this.timer = undefined;
+      this.refresh();
+    }, delayMs);
+    this.timer.unref();
   }
 
   private async load(): Promise<void> {
@@ -84,20 +109,29 @@ class PolicyService {
         },
       );
       if (this.shutdown.signal.aborted) return;
-      if (pages.size < this.policies.size * 0.8) {
+      if (this.policies && pages.size < this.policies.size * 0.8) {
         throw serializationError(
           'The endoflife.date archive has far fewer pages than the previous copy.',
         );
       }
       this.policies = pages;
       this.stale = false;
+      this.failedLoads = 0;
+      if (this.started) this.schedule(DAY_MS);
     } catch (error) {
       if (this.shutdown.signal.aborted) return;
-      this.stale = true;
+      if (this.policies !== undefined) this.stale = true;
       logger.warning('Policy text refresh failed', {
         ...context,
-        extra: { error: error instanceof Error ? error.name : 'unknown', held: this.policies.size },
+        extra: {
+          error: error instanceof Error ? error.name : 'unknown',
+          held: this.policies?.size ?? 0,
+        },
       });
+      if (this.started) {
+        this.schedule(FAILURE_DELAYS_MS[this.failedLoads] ?? FAILURE_DELAYS_MS.at(-1) ?? MINUTE_MS);
+        this.failedLoads++;
+      }
     }
   }
 }

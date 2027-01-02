@@ -36,7 +36,9 @@ const MIN_KEPT_SHARE = 0.8;
 
 const REFRESH_INTERVAL_MS = 24 * 60 * MINUTE_MS;
 /** Waits between background loads while they fail. The last one repeats. */
-const FAILURE_DELAYS_MS = [1, 2, 5, 10, 30].map((minutes) => minutes * MINUTE_MS);
+export const FAILURE_DELAYS_MS: readonly number[] = [1, 2, 5, 10, 30].map(
+  (minutes) => minutes * MINUTE_MS,
+);
 
 /** How long a call waits for a first copy. */
 const FIRST_COPY_WAIT_MS = 10 * SECOND_MS;
